@@ -23,7 +23,7 @@ def project_status() -> dict:
     return {
         "project": "BidLens AI",
         "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "scheduled TED sync (single web process)"],
+        "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "best-effort six-hour TED sync while the web process is awake"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
@@ -32,14 +32,14 @@ def project_status() -> dict:
             {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
             {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
         ],
-        "important_limit": "TED notices can be imported on demand through sync_ted_opportunities. Recurring ingestion, durable shared storage, alerts, authentication and billing are not implemented. No bidding or payment is performed.",
+        "important_limit": "TED notices can be imported on demand through sync_ted_opportunities. A best-effort in-process sync runs every six hours while the Render free web process remains awake; sleeping or restarts interrupt it. SQLite is ephemeral on this plan. Alerts, authentication, billing and bid submission are not implemented.",
     }
 
 @mcp.tool()
 def list_supported_sources() -> list:
     """List global procurement sources and their current integration status."""
     return [
-        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"implemented (manual sync)"},
+        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"implemented (manual MCP sync plus best-effort in-process schedule)"},
         {"name":"SAM.gov","coverage":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"Public API key required","integration_status":"planned"},
         {"name":"UNGM","coverage":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required","integration_status":"planned"},
         {"name":"World Bank","coverage":"Global projects","url":"https://financesone.worldbank.org/d/DS00979","access":"Public dataset/API; verify reuse terms","integration_status":"planned"},
