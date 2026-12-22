@@ -2,15 +2,11 @@ services:
   - type: web
     name: ahmedkarol-ai-mcp
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    disk:
-      name: ahmedkarol-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: DATABASE_PATH
-        value: /var/data/ahmedkarol.db
+        value: /tmp/ahmedkarol.db
       - key: PORT
         value: "10000"
