@@ -1,10 +1,11 @@
 services:
-  - type: pserv
+  - type: web
     name: ahmedkarol-ai-mcp
     runtime: docker
     plan: starter
     dockerfilePath: ./Dockerfile
     dockerContext: .
+    healthCheckPath: /mcp
     disk:
       name: ahmedkarol-data
       mountPath: /var/data
@@ -12,3 +13,5 @@ services:
     envVars:
       - key: DATABASE_PATH
         value: /var/data/ahmedkarol.db
+      - key: PORT
+        value: "10000"
