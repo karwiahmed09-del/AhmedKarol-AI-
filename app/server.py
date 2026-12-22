@@ -1,3 +1,4 @@
+import os
 from mcp.server.fastmcp import FastMCP
 from app.db import enqueue, list_queue
 
@@ -9,7 +10,7 @@ def project_status() -> dict:
     return {
         "project": "AhmedKarol AI",
         "stage": "foundation",
-        "implemented": ["MCP server", "SQLite content queue", "Arabic production brief template"],
+        "implemented": ["remote MCP server", "SQLite content queue", "Arabic production brief template"],
         "pending_integrations": [
             "YouTube OAuth and upload",
             "Arabic male text-to-speech provider",
@@ -56,4 +57,9 @@ def list_content_queue(limit: int = 50) -> list:
     return list_queue(limit)
 
 if __name__ == "__main__":
-    mcp.run()
+    mcp.run(
+        transport="streamable-http",
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "10000")),
+        path="/mcp",
+    )
