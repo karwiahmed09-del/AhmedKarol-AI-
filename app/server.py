@@ -3,7 +3,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from app.db import (
     enqueue, list_queue, save_opportunity, list_opportunities,
-    save_company_profile, list_company_profiles
+    save_company_profile, list_company_profiles as get_company_profiles
 )
 
 mcp = FastMCP(
@@ -56,7 +56,7 @@ def create_company_profile(name: str, sectors: str, regions: str = "",
 @mcp.tool()
 def list_company_profiles() -> list:
     """List saved company profiles."""
-    return list_company_profiles()
+    return get_company_profiles()
 
 @mcp.tool()
 def create_content_brief(topic: str, fmt: str = "long", audience: str = "الجمهور العربي") -> dict:
