@@ -117,3 +117,42 @@ def save_company_profile(name: str, sectors: str, regions: str = "", keywords: s
 def list_company_profiles():
     with connect() as conn:
         return [dict(r) for r in conn.execute("SELECT * FROM company_profiles ORDER BY id DESC").fetchall()]
+
+
+def match_opportunities_for_company(profile_id: int, limit: int = 100):
+    """Return open opportunities ranked by deterministic keyword overlap."""
+    with connect() as conn:
+        profile = conn.execute(
+            "SELECT * FROM company_profiles WHERE id=?", (profile_id,)
+        ).fetchone()
+        if not profile:
+            raise ValueError("Company profile not found")
+        rows = conn.execute(
+            "SELECT * FROM opportunities WHERE status='open' ORDER BY COALESCE(deadline, '9999-12-31') ASC LIMIT ?",
+            (max(1, min(int(limit), 500)),)
+        ).fetchall()
+
+    terms = []
+    for field in ("sectors", "regions", "keywords"):
+        terms.extend(part.strip().casefold() for part in (profile[field] or "").replace(";", ",").split(",") if part.strip())
+    ranked = []
+    for row in rows:
+        item = dict(row)
+        haystack = " ".join(str(item.get(k) or "") for k in
+                            ("title", "buyer", "category", "region", "summary")).casefold()
+        matched = sorted({term for term in terms if term in haystack})
+        score = round(100 * len(matched) / max(1, len(set(terms))))
+        if not terms:
+            score = 0
+        item["match_score"] = score
+        item["matched_terms"] = matched
+        ranked.append(item)
+    return sorted(ranked, key=lambda x: (x["match_score"], x.get("deadline") or "9999"), reverse=True)
+
+
+def database_stats() -> dict:
+    with connect() as conn:
+        opportunities = conn.execute("SELECT COUNT(*) FROM opportunities").fetchone()[0]
+        profiles = conn.execute("SELECT COUNT(*) FROM company_profiles").fetchone()[0]
+        queued = conn.execute("SELECT COUNT(*) FROM content_queue WHERE status='queued'").fetchone()[0]
+    return {"opportunities": opportunities, "company_profiles": profiles, "queued_content": queued}
