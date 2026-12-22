@@ -21,7 +21,7 @@ def project_status() -> dict:
     return {
         "project": "BidLens AI",
         "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "search tools"],
+        "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "search tools", "TED Search API connector", "manual TED sync tool"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
@@ -30,14 +30,14 @@ def project_status() -> dict:
             {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
             {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
         ],
-        "important_limit": "Opportunity collection is not automated yet; records must currently be imported or entered. No bidding or payment is performed.",
+        "important_limit": "TED notices can be imported on demand through sync_ted_opportunities. Recurring ingestion, durable shared storage, alerts, authentication and billing are not implemented. No bidding or payment is performed.",
     }
 
 @mcp.tool()
 def list_supported_sources() -> list:
     """List global procurement sources and their current integration status."""
     return [
-        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"planned"},
+        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"implemented (manual sync)"},
         {"name":"SAM.gov","coverage":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"Public API key required","integration_status":"planned"},
         {"name":"UNGM","coverage":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required","integration_status":"planned"},
         {"name":"World Bank","coverage":"Global projects","url":"https://financesone.worldbank.org/d/DS00979","access":"Public dataset/API; verify reuse terms","integration_status":"planned"},
@@ -52,7 +52,7 @@ def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY pub
     for opportunity in result["opportunities"]:
         save_opportunity(opportunity)
         saved += 1
-    return {key: value for key, value in result.items() if key != "opportunities"} | {"imported": saved}
+    return {key: value for key, value in result.items() if key != "opportunities"} | {"processed": saved, "note": "Records are upserted by source and source_id; processed is not a count of newly created records."}
 
 
 @mcp.tool()
