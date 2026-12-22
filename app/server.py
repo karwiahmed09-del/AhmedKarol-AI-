@@ -1,10 +1,12 @@
 import os
+import logging
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from app.sources.ted import search_ted
 from app.db import (
     enqueue, list_queue, save_opportunity, list_opportunities,
-    save_company_profile, list_company_profiles as get_company_profiles
+    save_company_profile, list_company_profiles as get_company_profiles,
+    match_opportunities_for_company, database_stats
 )
 
 mcp = FastMCP(
@@ -21,7 +23,7 @@ def project_status() -> dict:
     return {
         "project": "BidLens AI",
         "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "search tools", "TED Search API connector", "manual TED sync tool"],
+        "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "scheduled TED sync (single web process)"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
@@ -45,14 +47,24 @@ def list_supported_sources() -> list:
     ]
 
 @mcp.tool()
-def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY publication-date DESC", limit: int = 50, page: int = 1) -> dict:
-    """Fetch one page of active public TED notices and import them into BidLens AI."""
-    result = search_ted(query=query, limit=limit, page=page)
-    saved = 0
-    for opportunity in result["opportunities"]:
-        save_opportunity(opportunity)
-        saved += 1
-    return {key: value for key, value in result.items() if key != "opportunities"} | {"processed": saved, "note": "Records are upserted by source and source_id; processed is not a count of newly created records."}
+def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY publication-date DESC", limit: int = 100, page: int = 1, max_pages: int = 5) -> dict:
+    """Fetch up to five pages of recent active TED notices and import them."""
+    limit = max(1, min(int(limit), 100))
+    max_pages = max(1, min(int(max_pages), 10))
+    processed = fetched = pages = 0
+    total = None
+    for current_page in range(max(1, int(page)), max(1, int(page)) + max_pages):
+        result = search_ted(query=query, limit=limit, page=current_page)
+        pages += 1
+        fetched += result["fetched"]
+        total = result.get("total_notice_count", total)
+        for opportunity in result["opportunities"]:
+            save_opportunity(opportunity)
+            processed += 1
+        if result["fetched"] < limit:
+            break
+    return {"source": "TED", "total_notice_count": total, "pages_checked": pages,
+            "fetched": fetched, "processed": processed, "status": "success"}
 
 
 @mcp.tool()
@@ -85,6 +97,18 @@ def list_company_profiles() -> list:
     """List saved company profiles."""
     return get_company_profiles()
 
+
+@mcp.tool()
+def match_opportunities_for_company_profile(profile_id: int, limit: int = 100) -> list:
+    """Rank open tenders against a saved company profile using transparent keyword overlap."""
+    return match_opportunities_for_company(profile_id, limit)
+
+
+@mcp.tool()
+def database_overview() -> dict:
+    """Return counts of stored tenders, company profiles and queued content."""
+    return database_stats()
+
 @mcp.tool()
 def create_content_brief(topic: str, fmt: str = "long", audience: str = "الجمهور العربي") -> dict:
     """Create an Arabic faceless video production brief."""
@@ -107,6 +131,8 @@ def list_content_queue(limit: int = 50) -> list:
     return list_queue(limit)
 
 if __name__ == "__main__":
+    from app.scheduler import start_scheduler
+    start_scheduler(lambda: sync_ted_opportunities(limit=100, max_pages=5))
     mcp.settings.host="0.0.0.0"
     mcp.settings.port=int(os.getenv("PORT","10000"))
     mcp.settings.streamable_http_path="/mcp"
