@@ -1,6 +1,7 @@
 import os
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from app.sources.ted import search_ted
 from app.db import (
     enqueue, list_queue, save_opportunity, list_opportunities,
     save_company_profile, list_company_profiles as get_company_profiles
@@ -42,6 +43,17 @@ def list_supported_sources() -> list:
         {"name":"World Bank","coverage":"Global projects","url":"https://financesone.worldbank.org/d/DS00979","access":"Public dataset/API; verify reuse terms","integration_status":"planned"},
         {"name":"HAICOP / TUNEPS","coverage":"Tunisia","url":"https://www.tuneps.tn/","access":"Verify access and reuse terms","integration_status":"planned"}
     ]
+
+@mcp.tool()
+def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY publication-date DESC", limit: int = 50, page: int = 1) -> dict:
+    """Fetch one page of active public TED notices and import them into BidLens AI."""
+    result = search_ted(query=query, limit=limit, page=page)
+    saved = 0
+    for opportunity in result["opportunities"]:
+        save_opportunity(opportunity)
+        saved += 1
+    return {key: value for key, value in result.items() if key != "opportunities"} | {"imported": saved}
+
 
 @mcp.tool()
 def add_opportunity(source: str, source_id: str, title: str, url: str,
