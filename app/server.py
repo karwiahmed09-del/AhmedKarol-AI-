@@ -57,9 +57,7 @@ def list_content_queue(limit: int = 50) -> list:
     return list_queue(limit)
 
 if __name__ == "__main__":
-    mcp.run(
-        transport="streamable-http",
-        host="0.0.0.0",
-        port=int(os.getenv("PORT", "10000")),
-        path="/mcp",
-    )
+    mcp.settings.host = "0.0.0.0"
+    mcp.settings.port = int(os.getenv("PORT", "10000"))
+    mcp.settings.streamable_http_path = "/mcp"
+    mcp.run(transport="streamable-http")
