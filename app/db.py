@@ -147,7 +147,7 @@ def match_opportunities_for_company(profile_id: int, limit: int = 100):
         item["match_score"] = score
         item["matched_terms"] = matched
         ranked.append(item)
-    return sorted(ranked, key=lambda x: (x["match_score"], x.get("deadline") or "9999"), reverse=True)
+    return sorted(ranked, key=lambda x: (-x["match_score"], x.get("deadline") or "9999"))
 
 
 def database_stats() -> dict:
