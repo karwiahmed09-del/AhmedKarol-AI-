@@ -33,6 +33,17 @@ def project_status() -> dict:
     }
 
 @mcp.tool()
+def list_supported_sources() -> list:
+    """List global procurement sources and their current integration status."""
+    return [
+        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"planned"},
+        {"name":"SAM.gov","coverage":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"Public API key required","integration_status":"planned"},
+        {"name":"UNGM","coverage":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required","integration_status":"planned"},
+        {"name":"World Bank","coverage":"Global projects","url":"https://financesone.worldbank.org/d/DS00979","access":"Public dataset/API; verify reuse terms","integration_status":"planned"},
+        {"name":"HAICOP / TUNEPS","coverage":"Tunisia","url":"https://www.tuneps.tn/","access":"Verify access and reuse terms","integration_status":"planned"}
+    ]
+
+@mcp.tool()
 def add_opportunity(source: str, source_id: str, title: str, url: str,
                     buyer: str = "", category: str = "", region: str = "",
                     published_at: str = "", deadline: str = "",
