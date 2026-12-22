@@ -1,35 +1,31 @@
 # BidLens AI — Global Procurement Intelligence
 
-BidLens AI is being designed as a multilingual, multi-country procurement intelligence product. It helps suppliers discover relevant public tenders, understand requirements, track deadlines and match opportunities to company profiles.
+BidLens AI is a global-first procurement discovery and company-fit platform.
 
-## Global-first strategy
-The data model and product are country-neutral. Country-specific sources are added as independent connectors, with source attribution, original links, publication/deadline timestamps, country, language, currency and reuse-policy metadata.
+## Implemented MVP
+- Remote MCP server over Streamable HTTP at `/mcp`.
+- SQLite registry with source/source-ID upsert deduplication.
+- Official TED Search API v3 read-only connector.
+- `sync_ted_opportunities`: manually fetch up to 10 pages (maximum 100 notices each).
+- Best-effort in-process TED sync every six hours by default.
+- Company profiles, keyword-overlap opportunity matching and database overview.
+- Original content brief and queue tools.
+- GitHub Actions unit-test workflow.
 
 ## Candidate official sources
-- European Union: TED Search API — published notices can be searched anonymously: https://docs.ted.europa.eu/api/latest/search.html
-- United States: SAM.gov Get Opportunities API — public API key required: https://open.gsa.gov/api/get-opportunities-public-api/
-- United Nations: UNGM Notices API — OAuth access token required: https://developer.ungm.org/Article/GetNotices
-- Global development projects: World Bank Procurement Notices dataset/API — public dataset; verify applicable reuse terms: https://financesone.worldbank.org/d/DS00979
-- Tunisia: HAICOP / TUNEPS — integration pending; verify access and reuse terms.
+- TED EU: https://docs.ted.europa.eu/api/latest/search.html
+- SAM.gov: https://open.gsa.gov/api/get-opportunities-public-api/ (API key required)
+- UNGM: https://developer.ungm.org/ (OAuth access required)
+- World Bank procurement: https://financesone.worldbank.org/d/DS00979 (check dataset reuse terms)
+- Tunisia HAICOP/TUNEPS: https://www.tuneps.tn/ (not integrated)
 
-These are candidate sources, not all active integrations. Each connector must respect rate limits, authentication, robots/access rules, source terms and applicable data licenses. Always retain source URL and timestamps and avoid implying endorsement by issuing bodies.
+## Limits
+The current Render free web service uses ephemeral storage. SQLite data can be lost on restart/redeploy, and free web services may sleep while idle. The in-process scheduler is best-effort, not a guaranteed 24/7 scheduler. Production requires durable PostgreSQL/persistent storage and a durable scheduled worker. Authentication, email delivery, billing, AI document extraction, and bid submission are not implemented.
 
-## Current MVP
-- Remote MCP server over Streamable HTTP at `/mcp`.
-- SQLite opportunity registry with source/source-id deduplication.
-- Company profiles and keyword search.
-- MCP tools to add/search opportunities and manage company profiles.
-- `list_supported_sources` describes source candidates and their access requirements.
+## Run
+```bash
+python -m pip install -r requirements.txt
+python -m app.server
+```
 
-## Not implemented yet
-- Automated ingestion/scheduling from external sources.
-- Global normalized taxonomy, country/currency/language normalization.
-- AI extraction from tender attachments and eligibility scoring.
-- Personalized alerts and customer dashboard.
-- Authentication, subscriptions, billing, durable database and backups.
-
-The current Render free deployment uses ephemeral storage. Do not use it for production customer records or promise uninterrupted monitoring. This MVP is not yet an autonomous revenue-generating service and does not submit bids on behalf of users.
-
-## Operating locally
-`docker build -t bidlens .`
-`docker run -p 10000:10000 -e PORT=10000 bidlens`
+Set `DATABASE_PATH` to a writable persistent location and optionally `TED_SYNC_INTERVAL_SECONDS` (default 21600).
