@@ -1,73 +1,86 @@
 import os
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
-from app.db import enqueue, list_queue
+from app.db import (
+    enqueue, list_queue, save_opportunity, list_opportunities,
+    save_company_profile, list_company_profiles
+)
 
 mcp = FastMCP(
-    "AhmedKarol AI",
+    "BidLens AI",
     transport_security=TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
-        allowed_hosts=[
-            "ahmedkarol-ai-mcp.onrender.com",
-            "ahmedkarol-ai-mcp.onrender.com:*",
-        ],
+        allowed_hosts=["ahmedkarol-ai-mcp.onrender.com", "ahmedkarol-ai-mcp.onrender.com:*"],
     ),
 )
 
 @mcp.tool()
 def project_status() -> dict:
-    """Show current project stage and integrations still required."""
+    """Show BidLens AI project stage and enabled capabilities."""
     return {
-        "project": "AhmedKarol AI",
-        "stage": "foundation",
-        "implemented": ["remote MCP server", "SQLite content queue", "Arabic production brief template"],
-        "pending_integrations": [
-            "YouTube OAuth and upload",
-            "Arabic male text-to-speech provider",
-            "licensed stock footage or video generation",
-            "FFmpeg rendering worker",
-            "YouTube Analytics and comments",
+        "project": "BidLens AI",
+        "stage": "MVP foundation",
+        "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "search tools"],
+        "official_sources_to_integrate": [
+            "https://www.marchespublics.gov.tn/fr/appels-doffres",
+            "https://www.tuneps.tn/"
         ],
-        "automatic_publication_enabled": False,
+        "important_limit": "Opportunity collection is not automated yet; records must currently be imported or entered. No bidding or payment is performed.",
     }
+
+@mcp.tool()
+def add_opportunity(source: str, source_id: str, title: str, url: str,
+                    buyer: str = "", category: str = "", region: str = "",
+                    published_at: str = "", deadline: str = "",
+                    estimated_value: str = "", summary: str = "") -> dict:
+    """Save a public procurement opportunity using its public source URL."""
+    return save_opportunity({
+        "source":source, "source_id":source_id, "title":title, "url":url,
+        "buyer":buyer, "category":category, "region":region,
+        "published_at":published_at, "deadline":deadline,
+        "estimated_value":estimated_value, "summary":summary, "status":"open"
+    })
+
+@mcp.tool()
+def search_opportunities(query: str = "", region: str = "", limit: int = 50) -> list:
+    """Search saved opportunities by keyword and Tunisian region."""
+    return list_opportunities(query, region, limit)
+
+@mcp.tool()
+def create_company_profile(name: str, sectors: str, regions: str = "",
+                           keywords: str = "", email: str = "") -> dict:
+    """Create a buyer profile to match relevant opportunities."""
+    profile_id=save_company_profile(name,sectors,regions,keywords,email)
+    return {"id":profile_id,"status":"created"}
+
+@mcp.tool()
+def list_company_profiles() -> list:
+    """List saved company profiles."""
+    return list_company_profiles()
 
 @mcp.tool()
 def create_content_brief(topic: str, fmt: str = "long", audience: str = "الجمهور العربي") -> dict:
-    """Create a production brief for an Arabic faceless long video or Short."""
-    if not topic.strip():
-        raise ValueError("topic is required")
-    if fmt not in ("long", "short"):
-        raise ValueError("fmt must be 'long' or 'short'")
-    return {
-        "channel": "AhmedKarol",
-        "topic": topic.strip(),
-        "format": fmt,
-        "audience": audience,
-        "language": "Arabic",
-        "visual_style": "مشاهد واقعية دون ظهور إنسان",
-        "voice": "تعليق صوتي عربي رجالي احترافي",
-        "deliverables": [
-            "hook", "script", "scene-by-scene plan", "voiceover text",
-            "title", "description", "tags", "thumbnail brief"
-        ],
-    }
+    """Create an Arabic faceless video production brief."""
+    if not topic.strip() or fmt not in ("long", "short"):
+        raise ValueError("topic is required; fmt must be long or short")
+    return {"channel":"AhmedKarol","topic":topic.strip(),"format":fmt,"audience":audience,
+            "language":"Arabic","visual_style":"مشاهد واقعية دون ظهور إنسان",
+            "voice":"تعليق صوتي عربي رجالي احترافي"}
 
 @mcp.tool()
 def enqueue_content(title: str, brief: str, fmt: str = "long") -> dict:
-    """Add a content item to the production queue; does not publish it."""
-    if not title.strip() or not brief.strip():
-        raise ValueError("title and brief are required")
-    if fmt not in ("long", "short"):
-        raise ValueError("fmt must be 'long' or 'short'")
-    return {"id": enqueue(title.strip(), fmt, brief.strip()), "status": "queued"}
+    """Add a video brief to the legacy content queue; does not publish it."""
+    if not title.strip() or not brief.strip() or fmt not in ("long","short"):
+        raise ValueError("valid title, brief and format are required")
+    return {"id":enqueue(title.strip(),fmt,brief.strip()),"status":"queued"}
 
 @mcp.tool()
 def list_content_queue(limit: int = 50) -> list:
-    """List queued content items."""
+    """List queued video content."""
     return list_queue(limit)
 
 if __name__ == "__main__":
-    mcp.settings.host = "0.0.0.0"
-    mcp.settings.port = int(os.getenv("PORT", "10000"))
-    mcp.settings.streamable_http_path = "/mcp"
+    mcp.settings.host="0.0.0.0"
+    mcp.settings.port=int(os.getenv("PORT","10000"))
+    mcp.settings.streamable_http_path="/mcp"
     mcp.run(transport="streamable-http")
