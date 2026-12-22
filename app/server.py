@@ -1,8 +1,18 @@
 import os
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from app.db import enqueue, list_queue
 
-mcp = FastMCP("AhmedKarol AI")
+mcp = FastMCP(
+    "AhmedKarol AI",
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "ahmedkarol-ai-mcp.onrender.com",
+            "ahmedkarol-ai-mcp.onrender.com:*",
+        ],
+    ),
+)
 
 @mcp.tool()
 def project_status() -> dict:
