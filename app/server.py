@@ -22,8 +22,12 @@ def project_status() -> dict:
         "stage": "MVP foundation",
         "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "search tools"],
         "official_sources_to_integrate": [
-            "https://www.marchespublics.gov.tn/fr/appels-doffres",
-            "https://www.tuneps.tn/"
+            {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
+            {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
+            {"name":"UNGM","country_scope":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required"},
+            {"name":"World Bank Procurement Notices","country_scope":"Global projects","url":"https://financesone.worldbank.org/d/DS00979","access":"public dataset/API; check dataset terms"},
+            {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
+            {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
         ],
         "important_limit": "Opportunity collection is not automated yet; records must currently be imported or entered. No bidding or payment is performed.",
     }
@@ -43,7 +47,7 @@ def add_opportunity(source: str, source_id: str, title: str, url: str,
 
 @mcp.tool()
 def search_opportunities(query: str = "", region: str = "", limit: int = 50) -> list:
-    """Search saved opportunities by keyword and Tunisian region."""
+    """Search saved opportunities by keyword and country, region or location."""
     return list_opportunities(query, region, limit)
 
 @mcp.tool()
