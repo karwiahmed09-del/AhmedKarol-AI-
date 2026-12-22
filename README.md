@@ -10,7 +10,13 @@ BidLens AI is a global-first procurement discovery and company-fit platform.
 - Best-effort in-process TED sync every six hours by default.
 - Company profiles, keyword-overlap opportunity matching and database overview.
 - Original content brief and queue tools.
-- GitHub Actions unit-test workflow.
+- GitHub Actions CI for Python compilation, unit tests and production Docker image build validation.
+
+## Deployment responsibilities
+- **GitHub** is the source of truth for code, change history, automated tests and Docker build validation. Every push to `main` and every pull request runs the CI workflow.
+- **Render** runs the deployed web service and provides the public HTTPS endpoint. Automatic deployment from the connected `main` branch is enabled; Render should deploy only code that passes the repository's CI checks when branch protection is configured to require the workflow.
+- The GitHub Docker build is a validation step, not a separate image registry or deployment. Render continues to build and run the repository's Dockerfile.
+- Keep application secrets in the relevant provider's secret store; do not commit credentials to GitHub.
 
 ## Candidate official sources
 - TED EU: https://docs.ted.europa.eu/api/latest/search.html
