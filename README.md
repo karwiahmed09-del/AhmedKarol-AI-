@@ -8,7 +8,7 @@ BidLens AI is a global-first procurement discovery and company-fit platform.
 - Official TED Search API v3 read-only connector.
 - Official World Bank Procurement Notices API read-only connector (no key required; CC BY 4.0 attribution).
 - `sync_ted_opportunities`: manually fetch up to 10 pages (maximum 100 notices each).
-- Best-effort in-process TED sync every six hours by default.
+- Best-effort in-process TED and World Bank sync every six hours by default.
 - Company profiles, keyword-overlap opportunity matching and database overview.
 - Original content brief and queue tools.
 - GitHub Actions CI for Python compilation, unit tests and production Docker image build validation.
