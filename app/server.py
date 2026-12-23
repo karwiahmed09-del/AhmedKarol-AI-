@@ -52,7 +52,8 @@ def list_supported_sources() -> list:
 
 @mcp.tool()
 def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY publication-date DESC", limit: int = 100, page: int = 1, max_pages: int = 5) -> dict:
-    """Fetch up to five pages of recent active TED notices and import them."""
+    """Trigger the shared, rate-limited TED and World Bank import into persistent Supabase storage."""
+    return remote_sync()
     limit = max(1, min(int(limit), 100))
     max_pages = max(1, min(int(max_pages), 10))
     processed = fetched = pages = 0
@@ -74,7 +75,8 @@ def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY pub
 
 @mcp.tool()
 def sync_world_bank_opportunities(query: str = "", country: str = "", limit: int = 100, pages: int = 2, offset: int = 0) -> dict:
-    """Fetch and import public World Bank procurement notices. The source is global in country coverage and requires no API key."""
+    """Trigger the shared, rate-limited TED and World Bank import into persistent Supabase storage."""
+    return remote_sync()
     limit = max(1, min(int(limit), 100))
     pages = max(1, min(int(pages), 10))
     fetched = processed = checked = 0
@@ -186,7 +188,7 @@ async def landing_page(request: Request) -> HTMLResponse:
 a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px}.brand{font-weight:800;letter-spacing:.3px;font-size:20px}.brand b{color:var(--accent)}.pill{border:1px solid #285c57;color:var(--accent);border-radius:99px;padding:5px 12px;font-size:12px}
 .hero{padding:90px 0 66px;max-width:780px}.eyebrow{color:var(--accent);font-weight:700;letter-spacing:1.5px;text-transform:uppercase;font-size:12px}h1{font-size:clamp(42px,7vw,72px);line-height:1.04;letter-spacing:-2px;margin:18px 0}p{color:var(--muted)}.hero p{font-size:19px;max-width:650px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}.btn{display:inline-block;text-decoration:none;border-radius:10px;padding:12px 18px;font-weight:700;background:var(--accent);color:#062019}.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:30px 0 70px}.card{background:linear-gradient(145deg,#10243a,#0b1727);border:1px solid var(--line);border-radius:16px;padding:22px}.card strong{display:block;font-size:18px;margin-bottom:7px}.card p{margin:0;font-size:14px}.section{padding:28px 0 54px}.section h2{font-size:30px;letter-spacing:-.5px}.sources{display:flex;gap:10px;flex-wrap:wrap}.source{border:1px solid var(--line);padding:9px 14px;border-radius:9px;color:#c4d4e5}.foot{border-top:1px solid var(--line);padding:22px 0;color:var(--muted);font-size:13px}
-[dir=rtl]{font-family:Tahoma,Arial,sans-serif}@media(max-width:600px){.hero{padding:60px 0 45px}.nav{gap:10px}}
+[dir=rtl]{font-family:Tahoma,Arial,sans-serif}@media(max-width:600px){.hero{padding:60px 0 45px}.nav{gap:10px}#search-form{grid-template-columns:1fr!important}}
 </style></head><body><main class="wrap">
 <header class="nav"><div class="brand">BidLens <b>AI</b></div><span class="pill">GLOBAL PROCUREMENT INTELLIGENCE</span></header>
 <section class="hero"><div class="eyebrow">A clearer way to find opportunity</div>
