@@ -15,12 +15,12 @@ The MCP endpoint is a protocol endpoint for compatible clients, not a browser ch
 
 ## Data index — audit snapshot, 23 December 2026
 
-The persistent opportunities table contains 1,994 records at the latest verified check (2026-12-23 20:30 UTC):
-- TED (European Union): 915 unique notices from the latest 30-day active search window.
-- World Bank Procurement Notices: 1,000 most recently indexed records from the official API.
-- UK Contracts Finder: 79 unique notices; 63 currently marked open.
+The persistent opportunities table contains 2,217 records at the latest verified check (2026-12-23 20:33 UTC):
+- TED (European Union): 1,138 unique notices in the active search window.
+- World Bank Procurement Notices: 1,000 most recently indexed records; 892 marked open after deadline/status checks.
+- UK Contracts Finder: 79 unique notices; 63 marked open.
 
-The TED/World Bank sync completed successfully at 20:30:39 UTC, importing 1,000 TED and 1,000 World Bank page records (upserted by source and source ID). UK Contracts Finder was fetched through the database egress path and 243 releases were examined across three pages, resolving to 79 unique tender IDs. Two pg_cron jobs fetch and process this source every six hours (at minutes 20 and 25); the TED/World Bank sync remains at minute 15. The health API reports per-source counts and open counts. The geographic labels are not guaranteed to be unique sovereign countries. Deadline fields are missing from a significant share of source notices (especially TED and World Bank); the UI labels these as "not listed" and users must verify the official notice before bidding.
+The TED/World Bank sync completed successfully at 20:33:09 UTC, importing 1,000 records from each API page window (upserted by source and source ID). TED's active search returned 1,138 unique indexed notices after upsert. UK Contracts Finder was fetched through the database egress path and 243 releases were examined across three pages, resolving to 79 unique tender IDs. Two pg_cron jobs fetch and process this source every six hours (at minutes 20 and 25); the TED/World Bank sync remains at minute 15. The health API reports per-source counts and open counts, and its 134 geographic labels are not equivalent to 134 sovereign countries. Deadline fields are absent from many source notices (687 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
 
 These are indexed public notices, not a complete global tender feed. Users must verify amendments, eligibility and deadlines at the issuing authority's source.
 
