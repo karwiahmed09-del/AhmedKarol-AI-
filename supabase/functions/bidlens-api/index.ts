@@ -24,6 +24,14 @@ function first(v: unknown): string {
   }
   return String(v).trim();
 }
+function deadlinePassed(value: string): boolean {
+  if (!value) return false;
+  const normalized = /^\\d{4}-\\d{2}-\\d{2}/.test(value)
+    ? value.slice(0, 10) + "T23:59:59Z"
+    : value;
+  const parsed = Date.parse(normalized);
+  return Number.isFinite(parsed) && parsed < Date.now();
+}
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: cors });
 }
@@ -32,6 +40,7 @@ async function tedPage(page: number) {
   const fields = [
     "publication-number", "publication-date", "notice-title", "buyer-name",
     "buyer-country", "classification-cpv", "deadline-receipt-tender-date-lot",
+    "deadline", "deadline-date-lot", "deadline-date-part",
     "estimated-value-proc", "estimated-value-cur-proc", "notice-type",
   ];
   const res = await fetch("https://api.ted.europa.eu/v3/notices/search", {
@@ -50,15 +59,16 @@ async function tedPage(page: number) {
   return (payload.notices ?? []).flatMap((item: Record<string, unknown>) => {
     const id = first(item["publication-number"]);
     if (!id) return [];
+    const deadline = first(item["deadline-receipt-tender-date-lot"] || item["deadline"] || item["deadline-date-lot"] || item["deadline-date-part"]);
     return [{
       source: "TED", source_id: id,
       title: first(item["notice-title"]) || "TED notice " + id,
       url: "https://ted.europa.eu/en/notice/" + encodeURIComponent(id),
       buyer: first(item["buyer-name"]), category: first(item["classification-cpv"]),
       region: first(item["buyer-country"]), published_at: first(item["publication-date"]),
-      deadline: first(item["deadline-receipt-tender-date-lot"]),
+      deadline,
       estimated_value: [first(item["estimated-value-proc"]), first(item["estimated-value-cur-proc"])].filter(Boolean).join(" "),
-      summary: "Imported from the official TED Search API v3.", status: "open",
+      summary: "Imported from the official TED Search API v3.", status: deadlinePassed(deadline) ? "closed" : "open",
     }];
   });
 }
@@ -80,6 +90,7 @@ async function worldBankPage(offset: number) {
     if (!id) return [];
     const title = first(item.bid_description || item.notice_text || item.project_name) || "World Bank notice " + id;
     const status = first(item.notice_status).toLowerCase();
+    const deadline = first(item.submission_deadline_date || item.deadline_date);
     return [{
       source: "World Bank", source_id: id, title,
       url: "https://projects.worldbank.org/en/projects-operations/procurement-detail/" + encodeURIComponent(id),
@@ -87,13 +98,14 @@ async function worldBankPage(offset: number) {
       category: first(item.notice_type || item.procurement_category),
       region: first(item.project_ctry_name || item.country_name),
       published_at: first(item.noticedate || item.publication_date),
-      deadline: first(item.submission_deadline_date || item.deadline_date),
+      deadline,
       estimated_value: "",
       summary: "Public notice from the World Bank Procurement Notices API. Verify the official notice before bidding.",
-      status: ["cancelled", "canceled", "closed"].includes(status) ? "closed" : "open",
+      status: ["cancelled", "canceled", "closed"].includes(status) || deadlinePassed(deadline) ? "closed" : "open",
     }];
   });
 }
+
 
 
 async function generateAlerts() {
@@ -187,7 +199,7 @@ async function sync(force = false) {
 
   let tedCount = 0, wbCount = 0;
   try {
-    for (let page = 1; page <= 3; page++) {
+    for (let page = 1; page <= 10; page++) {
       const items = await tedPage(page);
       if (items.length) {
         const { error } = await supabase.from("opportunities").upsert(items, { onConflict: "source,source_id" });
@@ -196,7 +208,7 @@ async function sync(force = false) {
       }
       if (items.length < 100) break;
     }
-    for (let offset = 0; offset < 200; offset += 100) {
+    for (let offset = 0; offset < 1000; offset += 100) {
       const items = await worldBankPage(offset);
       if (items.length) {
         const { error } = await supabase.from("opportunities").upsert(items, { onConflict: "source,source_id" });
@@ -205,6 +217,7 @@ async function sync(force = false) {
       }
       if (items.length < 100) break;
     }
+
     const alertStats = await generateAlerts();
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
@@ -227,24 +240,51 @@ Deno.serve(async (req: Request) => {
   const action = url.searchParams.get("action") || (req.method === "POST" ? "sync" : "health");
   try {
     if (action === "health" && req.method === "GET") {
-      const [{ count: opportunities }, { data: state }] = await Promise.all([
+      const [{ count: opportunities }, { data: state }, { data: firstRows, error: firstError, count: rowCount }] = await Promise.all([
         supabase.from("opportunities").select("*", { count: "exact", head: true }),
-        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status").eq("id", true).maybeSingle(),
+        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error").eq("id", true).maybeSingle(),
+        supabase.from("opportunities").select("source,region,status", { count: "exact" }).range(0, 999),
       ]);
-      return json({ status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0, sync: state ?? null });
+      if (firstError) throw firstError;
+      const pageCount = Math.ceil((rowCount ?? 0) / 1000);
+      const remainingPages = await Promise.all(Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+        supabase.from("opportunities").select("source,region,status").range((index + 1) * 1000, (index + 2) * 1000 - 1)
+      ));
+      for (const page of remainingPages) if (page.error) throw page.error;
+      const sourceRows = [...(firstRows ?? []), ...remainingPages.flatMap(page => page.data ?? [])];
+      const bySource = new Map<string, { records: number; open: number; countries: Set<string> }>();
+      for (const row of sourceRows) {
+        const key = String(row.source || "Unknown");
+        const entry = bySource.get(key) ?? { records: 0, open: 0, countries: new Set<string>() };
+        entry.records++;
+        if (row.status === "open") entry.open++;
+        if (row.region) entry.countries.add(String(row.region));
+        bySource.set(key, entry);
+      }
+      const sources = [...bySource.entries()].map(([name, value]) => ({
+        name, records: value.records, open: value.open, countries: value.countries.size,
+      })).sort((a, b) => b.records - a.records);
+      return json({
+        status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0,
+        countries: new Set((sourceRows ?? []).map((row: any) => row.region).filter(Boolean)).size,
+        sources, sync: state ?? null,
+      });
     }
     if (action === "search" && req.method === "GET") {
-      const q = (url.searchParams.get("q") || "").trim().slice(0, 120).replace(/[(),.%]/g, " ").replace(/\s+/g, " ").trim();
-      const region = (url.searchParams.get("region") || "").trim().slice(0, 80).replace(/[(),.%]/g, " ").trim();
+      const q = (url.searchParams.get("q") || "").trim().slice(0, 120).replace(/[\\\\%_(),.*]/g, " ").replace(/\\s+/g, " ").trim();
+      const region = (url.searchParams.get("region") || "").trim().slice(0, 80).replace(/[\\\\%_(),.*]/g, " ").trim();
+      const source = (url.searchParams.get("source") || "").trim().slice(0, 80);
+      const offset = Math.max(0, Math.min(Number(url.searchParams.get("offset") || 0), 10000));
       const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || 50), 100));
       let query = supabase.from("opportunities")
-        .select("id,source,source_id,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status")
-        .eq("status", "open").order("published_at", { ascending: false }).limit(limit);
+        .select("id,source,source_id,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status", { count: "exact" })
+        .eq("status", "open").order("published_at", { ascending: false }).range(offset, offset + limit - 1);
       if (q) query = query.or("title.ilike.%"+q+"%,buyer.ilike.%"+q+"%,category.ilike.%"+q+"%,summary.ilike.%"+q+"%");
       if (region) query = query.ilike("region", "%"+region+"%");
-      const { data, error } = await query;
+      if (source) query = query.eq("source", source);
+      const { data, error, count } = await query;
       if (error) throw error;
-      return json({ status: "ok", count: data?.length ?? 0, opportunities: data ?? [] });
+      return json({ status: "ok", count: count ?? 0, limit, offset, opportunities: data ?? [] });
     }
     if (action === "sync" && req.method === "POST") {
       const supplied = req.headers.get("x-bidlens-sync-secret") || "";
