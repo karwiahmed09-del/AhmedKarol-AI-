@@ -328,10 +328,8 @@ async function loadAssistantHistory(){
  assistantConversationId=d.conversation_id||"";
  if(!(d.messages||[]).length){const empty=document.createElement("div");empty.className="empty";empty.textContent="Ask about tender requirements, deadlines, guarantees, eligibility or your company profile.";box.append(empty)}
  else (d.messages||[]).forEach(m=>addAssistantMessage(m.role,m.content,m.sources||[]));
- const mode=await documentIntel("chat",{message:"What is the current assistant mode?"});
- assistantConversationId=mode.conversation_id||assistantConversationId;
  const note=$("assistant-mode-note");
- if(mode.ai_configured){note.textContent="Generative AI is active. Answers use the selected company's profile and analysed tender documents.";note.classList.remove("error")}
+ if(d.ai_configured){note.textContent="Generative AI is active. Answers use the selected company's profile and analysed tender documents.";note.classList.remove("error")}
  else {note.textContent="Document extraction and source retrieval are active. Generative AI is not yet connected: add OPENAI_API_KEY to Supabase Edge Function secrets to enable full conversational analysis.";note.classList.add("error")}
 }
 let assistantConversationId="";
