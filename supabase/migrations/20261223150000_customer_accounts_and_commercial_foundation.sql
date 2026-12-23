@@ -81,12 +81,12 @@ language sql
 stable
 security definer
 set search_path = public, pg_temp
-as $
+as $function$
   select exists (
     select 1 from public.organizations o
     where o.id = target_org and o.created_by = auth.uid()
   );
-$;
+$function$;
 
 grant execute on function public.is_bid_lens_org_member(uuid) to authenticated;
 grant execute on function public.is_bid_lens_org_admin(uuid) to authenticated;
