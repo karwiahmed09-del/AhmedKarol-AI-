@@ -33,17 +33,17 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - Organization-scoped saved tender searches and row-level security.
 - Matching of saved searches against open indexed opportunities.
 - In-app alerts stored per user, with duplicate prevention.
-- Protected customer-portal Edge Function requiring a valid user JWT.
+- Protected customer-portal Edge Function requiring a valid user JWT.\n- Separate platform-administrator registry and restricted owner console.\n- Manual procurement sync gated by a private 256-bit shared credential; scheduled sync uses the same protected path.\n- Server-role-only database RPCs for platform-admin checks and sync credential retrieval.\n- Indexes for previously unindexed foreign-key columns.
 - MCP tools for search, sync, health/status and prototype workflows.
 - GitHub source control and Render deployment.
 
 ## Known limitations and launch requirements
 
-- Supabase Auth's Site URL / Additional Redirect URLs must include the production URL `https://ahmedkarol-ai-mcp.onrender.com` and the workspace callback `https://ahmedkarol-ai-mcp.onrender.com/app`. Until this dashboard setting is confirmed, email confirmation and password-reset links may fall back to an incorrect URL.
+- Supabase Auth Site URL still needs to be changed from `http://localhost:3000` to `https://ahmedkarol-ai-mcp.onrender.com`; Additional Redirect URLs should include the production root and `/app`. Until this dashboard setting is confirmed, email confirmation and password-reset links may fall back to an incorrect URL.\n- Supabase Auth leaked-password protection remains disabled and must be enabled in Auth security settings.
 - The owner account is confirmed, and a default `BidLens AI` workspace has been created with the account assigned the `owner` role and the free plan.
 - In-app alerts are implemented; outbound email, SMS and WhatsApp delivery are not implemented.
 - Subscription tables and plan labels exist, but pricing, checkout and payment collection are not implemented.
-- There is no embedded conversational AI assistant yet. The `/mcp` endpoint is for external MCP-compatible clients and should not be presented as a browser chat button.
+- There is no embedded conversational AI assistant yet. No LLM provider is configured, so tender-document analysis and AI eligibility scoring remain unavailable. The `/mcp` endpoint is for external MCP-compatible clients and should not be presented as a browser chat button.
 - AI document reading, compliance/eligibility analysis, bid drafting and bid submission are not implemented.
 - TED and World Bank are the only integrated sources. SAM.gov, UNGM, HAICOP and TUNEPS remain planned.
 - Matching is transparent keyword/region matching, not a legal eligibility decision or a trained AI ranking model.
@@ -67,3 +67,25 @@ World Bank Procurement Notices data is attributed to the World Bank and used und
 python -m pip install -r requirements.txt
 python -m app.server
 ```
+
+
+## Platform administration and security update — 23 December 2026
+
+The initial platform administrator is provisioned separately from company workspace roles. The platform console is exposed only to that administrator after a server-side database check; ordinary workspace owners do not inherit platform-admin privileges.
+
+The public data API still supports public read-only health/search. The privileged ingestion action now requires a random 256-bit credential held in the non-exposed `private` schema. The six-hour pg_cron job sends that credential without embedding it in GitHub source code. Service-role-only RPCs expose the credential only to backend service-role clients. The public health response no longer includes internal sync error text.
+
+The owner console includes a restricted Platform Administration view with aggregate counts, workspace/subscription summaries, sync status and a manual sync control. CI covers Python compilation/unit tests and Docker image validation.
+
+## Remaining external launch dependencies
+
+These cannot be truthfully activated without provider credentials, verified sender domains, commercial decisions or source access:
+
+- LLM provider API key and model choice for document extraction, eligibility analysis and tender Q&A.
+- Email provider API key and verified sender domain for outbound notifications and password-related branded mail.
+- Payment provider account, legal business details, currency, tax/invoice policy and approved plan pricing.
+- API credentials or approved access for SAM.gov; source-specific access/review for UNGM, HAICOP and TUNEPS.
+- Supabase Auth production Site URL and leaked-password protection settings.
+- End-to-end acceptance tests using a real authenticated browser session and a customer-created saved search.
+
+Render remains on its free single-instance plan, which can sleep when idle. A production launch should use a persistent paid hosting plan, monitoring/alerting and tested backups.
