@@ -15,12 +15,13 @@ The MCP endpoint is a protocol endpoint for compatible clients, not a browser ch
 
 ## Data index — audit snapshot, 23 December 2026
 
-The persistent opportunities table contains 2,217 records at the latest verified check (2026-12-23 20:33 UTC):
-- TED (European Union): 1,138 unique notices in the active search window.
+The persistent opportunities table contains 2,316 records at the latest verified check (2026-12-23 20:39 UTC):
+- TED (European Union): 1,138 indexed notices.
 - World Bank Procurement Notices: 1,000 most recently indexed records; 892 marked open after deadline/status checks.
 - UK Contracts Finder: 79 unique notices; 63 marked open.
+- UK Find a Tender: 99 unique notices; 91 marked open.
 
-The TED/World Bank sync completed successfully at 20:33:09 UTC, importing 1,000 records from each API page window (upserted by source and source ID). TED's active search returned 1,138 unique indexed notices after upsert. UK Contracts Finder was fetched through the database egress path and 243 releases were examined across three pages, resolving to 79 unique tender IDs. Two pg_cron jobs fetch and process this source every six hours (at minutes 20 and 25); the TED/World Bank sync remains at minute 15. The health API reports per-source counts and open counts, and its 134 geographic labels are not equivalent to 134 sovereign countries. Deadline fields are absent from many source notices (687 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
+TED and World Bank sync successfully through the protected Supabase Edge API; the latest verified run imported 1,000 records from each API page window. UK Contracts Finder and UK Find a Tender are fetched through Supabase database egress and processed by private SQL functions because their public OCDS APIs work from database egress. Each UK source has two pg_cron jobs for fetch and process, every six hours. The health API reports per-source counts and open counts; its 134 geographic labels are not equivalent to 134 sovereign countries. Deadline fields are absent from many TED and World Bank notices (687 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
 
 These are indexed public notices, not a complete global tender feed. Users must verify amendments, eligibility and deadlines at the issuing authority's source.
 
@@ -28,7 +29,7 @@ These are indexed public notices, not a complete global tender feed. Users must 
 
 - Public tender search by keyword and region, with official source links.
 - Persistent procurement index in Supabase Postgres.
-- Official-source ingestion from TED Search API v3, World Bank Procurement Notices API and UK Contracts Finder OCDS API.
+- Official-source ingestion from TED Search API v3, World Bank Procurement Notices API, UK Contracts Finder OCDS API and UK Find a Tender OCDS API.
 - Customer authentication using Supabase Auth.
 - Customer workspace creation with an owner membership.
 - Organization-scoped saved tender searches and row-level security.
@@ -51,7 +52,7 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - Subscription tables and plan labels exist, but pricing, checkout and payment collection are not implemented.
 - There is no embedded conversational AI assistant yet. No LLM provider is configured, so tender-document analysis and AI eligibility scoring remain unavailable. The `/mcp` endpoint is for external MCP-compatible clients and should not be presented as a browser chat button.
 - A private Supabase Storage bucket for procurement documents is provisioned with organization-scoped RLS. The customer document UI for upload/list/download/delete is deployed on Render; signed-in end-to-end testing of actual file operations remains pending. AI document reading, compliance/eligibility analysis, bid drafting and bid submission are not implemented.
-- Active sources: TED, World Bank Procurement Notices and UK Contracts Finder. SAM.gov needs an API key; UNGM needs OAuth credentials; HAICOP/TUNEPS access and reuse conditions remain to be validated. These sources are not yet connected.
+- Active sources: TED, World Bank Procurement Notices, UK Contracts Finder and UK Find a Tender. SAM.gov needs an API key; UNGM needs OAuth credentials; HAICOP/TUNEPS access and reuse conditions remain to be validated. These sources are not yet connected.
 - Matching is transparent keyword/region matching, not a legal eligibility decision or a trained AI ranking model.
 - The unused local SQLite database and in-process scheduler prototypes have been removed; all persistent customer and tender data lives in Supabase.
 
@@ -61,7 +62,7 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - **Supabase** is the persistent backend: Postgres, Auth, RLS, Edge Functions, private secrets, pg_cron and the tender index. A private `bidlens-documents` bucket is provisioned (50 MB/file limit, PDF/Office/text MIME allowlist) with organization-member access and owner/admin deletion policies. The upload/list/download/delete interface is included in the live Render deploy; actual upload/download/delete still needs a signed-in acceptance test.
 - **Render** currently runs the Python Streamable HTTP MCP server and serves the landing page/customer portal. It is not the database and must not be treated as durable storage.
 - Supabase Edge Functions are API/data-processing runtimes, not general frontend hosting: HTML responses are rewritten to plain text on the normal project URL. Supabase custom domains are a paid API-domain feature and are explicitly not intended for hosting frontend apps. GitHub Pages is also unsuitable for this commercial SaaS because GitHub policy excludes sites primarily facilitating commercial transactions or commercial SaaS, and Pages cannot run Python server code.
-- The public data API is read-only for health/search, supports source filtering and offset pagination, and reports source coverage. Privileged TED/World Bank ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule. UK Contracts Finder ingestion runs via two private database functions because its API blocks Supabase Edge Function egress but accepts Supabase database egress.
+- The public data API is read-only for health/search, supports source filtering and offset pagination, and reports source coverage. Privileged TED/World Bank ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule. UK Contracts Finder and UK Find a Tender ingestion run via private database functions because their public APIs are reachable from Supabase database egress; the contracts data API rejects Edge Function egress.
 - The public MCP tool surface is now read-only for tender search/status. The previous local SQLite write tools and duplicate in-process sync scheduler were removed from production exposure.
 
 ## Data attribution
