@@ -15,7 +15,8 @@ create table if not exists private.runtime_secrets (
 revoke all on all tables in schema private from public, anon, authenticated;
 grant select on private.platform_admins, private.runtime_secrets to service_role;
 
--- Bootstrap the initial platform administrator separately in the private database schema.\ninsert into private.runtime_secrets(name, secret)
+-- Bootstrap the initial platform administrator separately after account creation; do not hardcode an account ID.
+insert into private.runtime_secrets(name, secret)
 values ('sync_api', encode(extensions.gen_random_bytes(32), 'hex'))
 on conflict (name) do nothing;
 
