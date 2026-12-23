@@ -54,46 +54,13 @@ def list_supported_sources() -> list:
 def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY publication-date DESC", limit: int = 100, page: int = 1, max_pages: int = 5) -> dict:
     """Trigger the shared, rate-limited TED and World Bank import into persistent Supabase storage."""
     return remote_sync()
-    limit = max(1, min(int(limit), 100))
-    max_pages = max(1, min(int(max_pages), 10))
-    processed = fetched = pages = 0
-    total = None
-    for current_page in range(max(1, int(page)), max(1, int(page)) + max_pages):
-        result = search_ted(query=query, limit=limit, page=current_page)
-        pages += 1
-        fetched += result["fetched"]
-        total = result.get("total_notice_count", total)
-        for opportunity in result["opportunities"]:
-            save_opportunity(opportunity)
-            processed += 1
-        if result["fetched"] < limit:
-            break
-    return {"source": "TED", "total_notice_count": total, "pages_checked": pages,
-            "fetched": fetched, "processed": processed, "status": "success"}
-
 
 
 @mcp.tool()
 def sync_world_bank_opportunities(query: str = "", country: str = "", limit: int = 100, pages: int = 2, offset: int = 0) -> dict:
     """Trigger the shared, rate-limited TED and World Bank import into persistent Supabase storage."""
     return remote_sync()
-    limit = max(1, min(int(limit), 100))
-    pages = max(1, min(int(pages), 10))
-    fetched = processed = checked = 0
-    total = 0
-    for page_index in range(pages):
-        result = search_world_bank_notices(query=query, country=country, rows=limit, offset=max(0, int(offset)) + page_index * limit)
-        checked += 1
-        fetched += result["fetched"]
-        total = result["total_notice_count"]
-        for item in result["opportunities"]:
-            save_opportunity(item)
-            processed += 1
-        if result["fetched"] < limit:
-            break
-    return {"source":"World Bank","total_notice_count":total,"pages_checked":checked,
-            "fetched":fetched,"processed":processed,"status":"success",
-            "attribution":"World Bank Procurement Notices API (CC BY 4.0; attribution required)."}
+
 
 @mcp.tool()
 def add_opportunity(source: str, source_id: str, title: str, url: str,
