@@ -15,11 +15,12 @@ The MCP endpoint is a protocol endpoint for compatible clients, not a browser ch
 
 ## Data index — audit snapshot, 23 December 2026
 
-The persistent opportunities table contains 540 records:
-- TED (European Union): 340
-- World Bank Procurement Notices: 200
+The persistent opportunities table contains 619 records at the latest verified check (2026-12-23 20:26 UTC):
+- TED (European Union): 340 records; 29 distinct location values.
+- World Bank Procurement Notices: 200 records; 55 distinct location values.
+- UK Contracts Finder: 79 records; 4 distinct location values (63 currently marked open).
 
-The latest recorded import completed successfully at 2026-12-23 18:15 UTC. TED's latest import timestamp was 18:15 UTC; the World Bank import timestamp was 12:18 UTC. A Supabase pg_cron job named `bidlens-ai-global-sync` is active on a six-hour schedule (`15 */6 * * *`).
+The global sync for TED and World Bank completed successfully at 20:26 UTC. UK Contracts Finder was fetched through the database egress path and 243 releases were examined/upserted across three pages, resolving to 79 unique tender IDs. Two pg_cron jobs now fetch and process this source every six hours (at minutes 20 and 25); the TED/World Bank sync remains at minute 15. The API health response now reports per-source counts, open counts, and geographic labels. Geographic labels are not guaranteed to be unique sovereign countries.
 
 These are indexed public notices, not a complete global tender feed. Users must verify amendments, eligibility and deadlines at the issuing authority's source.
 
@@ -27,7 +28,7 @@ These are indexed public notices, not a complete global tender feed. Users must 
 
 - Public tender search by keyword and region, with official source links.
 - Persistent procurement index in Supabase Postgres.
-- Official-source ingestion from TED Search API v3 and World Bank Procurement Notices API.
+- Official-source ingestion from TED Search API v3, World Bank Procurement Notices API and UK Contracts Finder OCDS API.
 - Customer authentication using Supabase Auth.
 - Customer workspace creation with an owner membership.
 - Organization-scoped saved tender searches and row-level security.
@@ -49,15 +50,15 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - In-app alerts are implemented; outbound email, SMS and WhatsApp delivery are not implemented.
 - Subscription tables and plan labels exist, but pricing, checkout and payment collection are not implemented.
 - There is no embedded conversational AI assistant yet. No LLM provider is configured, so tender-document analysis and AI eligibility scoring remain unavailable. The `/mcp` endpoint is for external MCP-compatible clients and should not be presented as a browser chat button.
-- A private Supabase Storage bucket for procurement documents is provisioned with organization-scoped RLS, but the customer upload/list/download UI, AI document reading, compliance/eligibility analysis, bid drafting and bid submission are not implemented.
-- TED and World Bank are the only integrated sources. SAM.gov, UNGM, HAICOP and TUNEPS remain planned.
+- A private Supabase Storage bucket for procurement documents is provisioned with organization-scoped RLS. The latest GitHub code adds a customer document UI for upload/list/download/delete; production deployment and signed-in end-to-end testing remain pending. AI document reading, compliance/eligibility analysis, bid drafting and bid submission are not implemented.
+- Active sources: TED, World Bank Procurement Notices and UK Contracts Finder. SAM.gov needs an API key; UNGM needs OAuth credentials; HAICOP/TUNEPS access and reuse conditions remain to be validated. These sources are not yet connected.
 - Matching is transparent keyword/region matching, not a legal eligibility decision or a trained AI ranking model.
 - The unused local SQLite database and in-process scheduler prototypes have been removed; all persistent customer and tender data lives in Supabase.
 
 ## Architecture and platform responsibilities
 
 - **GitHub** is the source-of-truth repository: application code, Supabase Edge Functions, SQL migrations, tests and CI. It is not a runtime server.
-- **Supabase** is the persistent backend: Postgres, Auth, RLS, Edge Functions, private secrets, pg_cron and the tender index. A private `bidlens-documents` bucket is provisioned (50 MB/file limit, PDF/Office/text MIME allowlist) with organization-member access and owner/admin deletion policies. The portal upload/list/download interface is not implemented yet.
+- **Supabase** is the persistent backend: Postgres, Auth, RLS, Edge Functions, private secrets, pg_cron and the tender index. A private `bidlens-documents` bucket is provisioned (50 MB/file limit, PDF/Office/text MIME allowlist) with organization-member access and owner/admin deletion policies. The GitHub branch contains the upload/list/download/delete interface; verify the current Render deploy before calling it live.
 - **Render** currently runs the Python Streamable HTTP MCP server and serves the landing page/customer portal. It is not the database and must not be treated as durable storage.
 - Supabase Edge Functions are API/data-processing runtimes, not general frontend hosting: HTML responses are rewritten to plain text on the normal project URL. Supabase custom domains are a paid API-domain feature and are explicitly not intended for hosting frontend apps. GitHub Pages is also unsuitable for this commercial SaaS because GitHub policy excludes sites primarily facilitating commercial transactions or commercial SaaS, and Pages cannot run Python server code.
 - The public data API is read-only for health/search. Privileged ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule.
