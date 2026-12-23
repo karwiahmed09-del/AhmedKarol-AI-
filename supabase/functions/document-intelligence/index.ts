@@ -71,6 +71,9 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method === "GET" && new URL(req.url).searchParams.get("action") === "health") {
+    return json({ status: "ok", service: "BidLens document intelligence", ai_configured: Boolean(Deno.env.get("OPENAI_API_KEY")), supported_formats: ["PDF", "DOCX", "XLSX", "XLS", "CSV", "TXT"], ocr_enabled: false });
+  }
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "Authentication required" }, 401);
