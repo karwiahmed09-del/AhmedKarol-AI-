@@ -165,9 +165,16 @@ def list_content_queue(limit: int = 50) -> list:
     """List queued video content."""
     return list_queue(limit)
 
+def run_scheduled_sync() -> dict:
+    """Run a bounded refresh of both enabled public procurement sources."""
+    ted_result = sync_ted_opportunities(limit=100, max_pages=5)
+    world_bank_result = sync_world_bank_opportunities(limit=100, pages=2)
+    return {"ted":ted_result, "world_bank":world_bank_result}
+
+
 if __name__ == "__main__":
     from app.scheduler import start_scheduler
-    start_scheduler(lambda: sync_ted_opportunities(limit=100, max_pages=5))
+    start_scheduler(run_scheduled_sync)
     mcp.settings.host="0.0.0.0"
     mcp.settings.port=int(os.getenv("PORT","10000"))
     mcp.settings.streamable_http_path="/mcp"
