@@ -27,11 +27,13 @@ class RemoteApiTests(unittest.TestCase):
     @patch("app.remote.urlopen")
     def test_search_encodes_query_and_limits_results(self, mocked):
         mocked.return_value = Response({"status":"ok","count":1,"opportunities":[{"title":"Road works"}]})
-        result = remote.remote_search("road & bridge", "DE", 500)
+        result = remote.remote_search("road & bridge", "DE", 500, "TED", 60)
         self.assertEqual(result["count"], 1)
         request = mocked.call_args.args[0]
         self.assertIn("road+%26+bridge", request.full_url)
         self.assertIn("limit=100", request.full_url)
+        self.assertIn("source=TED", request.full_url)
+        self.assertIn("offset=60", request.full_url)
 
 
 if __name__ == "__main__":
