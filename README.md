@@ -97,3 +97,14 @@ These cannot be truthfully activated without provider credentials, verified send
 - End-to-end acceptance tests using a real authenticated browser session and a customer-created saved search.
 
 The current web/MCP process still depends on Render. A migration to another runtime must first prove Streamable HTTP compatibility, browser authentication redirects, health checks and the full customer workflow before the existing service is retired.
+
+
+## Multi-company SaaS workspace
+
+The product is designed as a multi-tenant SaaS: one platform administrator manages BidLens AI, while each customer company receives an isolated organization workspace. A user can belong to multiple companies and switch the active workspace. New account registration collects the person's name and company name; when email confirmation is enabled, the company name is retained as onboarding metadata and the user completes workspace creation after signing in.
+
+Workspace owners and administrators maintain the private company capability profile. All company members can read that profile and run tender assessments. Company data is scoped by organization membership and RLS; alerts are filtered to the active organization.
+
+Team management supports owner/admin member lists, invitations by hashed one-time token, seven-day expiry, exact invited-email matching, role-limited invitations, cancellation and member removal. Invitation delivery is currently by copyable link; outbound email delivery is not configured.
+
+Known launch dependencies: configure Supabase Auth leaked-password protection (currently flagged by the project security advisor); configure an email provider/template for automatic invitations and account emails; configure a payment provider before charging subscriptions; and complete a real two-account invitation/tenant-isolation acceptance test. Tender document AI extraction and bid drafting remain separate upcoming modules.
