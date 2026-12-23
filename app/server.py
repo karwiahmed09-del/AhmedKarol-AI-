@@ -4,6 +4,8 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from app.sources.ted import search_ted
 from app.sources.world_bank import search_world_bank_notices
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, JSONResponse
 from app.db import (
     enqueue, list_queue, save_opportunity, list_opportunities,
     save_company_profile, list_company_profiles as get_company_profiles,
@@ -24,12 +26,12 @@ def project_status() -> dict:
     return {
         "project": "BidLens AI",
         "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "SQLite local storage with optional Supabase PostgreSQL backend", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "World Bank Procurement Notices API connector", "best-effort six-hour TED sync while the web process is awake"],
+        "implemented": ["remote MCP server", "SQLite local storage with optional Supabase PostgreSQL backend", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "World Bank Procurement Notices API connector", "best-effort six-hour TED and World Bank sync while the web process is awake"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
             {"name":"UNGM","country_scope":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required"},
-            {"name":"World Bank Procurement Notices","country_scope":"Global projects","url":"https://financesone.worldbank.org/d/DS00979","access":"public dataset/API; check dataset terms"},
+            {"name":"World Bank Procurement Notices","country_scope":"World Bank-financed projects across borrower countries","url":"https://search.worldbank.org/api/v2/procnotices","access":"official public API; no key required"},
             {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
             {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
         ],
@@ -171,6 +173,46 @@ def run_scheduled_sync() -> dict:
     world_bank_result = sync_world_bank_opportunities(limit=100, pages=2)
     return {"ted":ted_result, "world_bank":world_bank_result}
 
+
+
+@mcp.custom_route("/", methods=["GET"])
+async def landing_page(request: Request) -> HTMLResponse:
+    """Public BidLens AI product landing page."""
+    return HTMLResponse("""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="BidLens AI discovers public procurement opportunities and helps businesses find tenders that fit.">
+<title>BidLens AI — Find the right tender</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--panel:#0d1b2c;--line:#1d344b;--text:#edf5ff;--muted:#9bb0c5;--accent:#69e0bd}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% 0%,#153b4a 0,transparent 38%),var(--bg);color:var(--text);font:16px/1.6 Inter,system-ui,sans-serif}
+a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px}.brand{font-weight:800;letter-spacing:.3px;font-size:20px}.brand b{color:var(--accent)}.pill{border:1px solid #285c57;color:var(--accent);border-radius:99px;padding:5px 12px;font-size:12px}
+.hero{padding:90px 0 66px;max-width:780px}.eyebrow{color:var(--accent);font-weight:700;letter-spacing:1.5px;text-transform:uppercase;font-size:12px}h1{font-size:clamp(42px,7vw,72px);line-height:1.04;letter-spacing:-2px;margin:18px 0}p{color:var(--muted)}.hero p{font-size:19px;max-width:650px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}.btn{display:inline-block;text-decoration:none;border-radius:10px;padding:12px 18px;font-weight:700;background:var(--accent);color:#062019}.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:30px 0 70px}.card{background:linear-gradient(145deg,#10243a,#0b1727);border:1px solid var(--line);border-radius:16px;padding:22px}.card strong{display:block;font-size:18px;margin-bottom:7px}.card p{margin:0;font-size:14px}.section{padding:28px 0 54px}.section h2{font-size:30px;letter-spacing:-.5px}.sources{display:flex;gap:10px;flex-wrap:wrap}.source{border:1px solid var(--line);padding:9px 14px;border-radius:9px;color:#c4d4e5}.foot{border-top:1px solid var(--line);padding:22px 0;color:var(--muted);font-size:13px}
+[dir=rtl]{font-family:Tahoma,Arial,sans-serif}@media(max-width:600px){.hero{padding:60px 0 45px}.nav{gap:10px}}
+</style></head><body><main class="wrap">
+<header class="nav"><div class="brand">BidLens <b>AI</b></div><span class="pill">GLOBAL PROCUREMENT INTELLIGENCE</span></header>
+<section class="hero"><div class="eyebrow">A clearer way to find opportunity</div>
+<h1>Find the right tender.<br><span style="color:var(--accent)">Before it passes you by.</span></h1>
+<p>BidLens AI brings public procurement opportunities into one searchable workspace, helping businesses discover relevant tenders, understand deadlines and focus on opportunities that fit their capabilities.</p>
+<div class="actions"><a class="btn" href="/mcp">Connect AI assistant</a><a class="btn secondary" href="#how">Explore the platform</a></div>
+</section>
+<section class="grid" id="how"><article class="card"><strong>Discover</strong><p>Search public procurement notices from official sources in one place.</p></article><article class="card"><strong>Match</strong><p>Compare tender keywords, sectors and locations with a company profile.</p></article><article class="card"><strong>Prioritize</strong><p>Review deadlines, buyers and source documents before deciding to bid.</p></article><article class="card"><strong>Stay informed</strong><p>Build a repeatable workflow for tracking new opportunities.</p></article></section>
+<section class="section"><div class="eyebrow">Official data connections</div><h2>Built on public procurement sources</h2><div class="sources"><span class="source">TED · European Union</span><span class="source">World Bank · Global projects</span><span class="source">More sources planned</span></div><p>Always verify eligibility, documents and deadlines on the issuing authority's official notice.</p></section>
+<footer class="foot">© 2026 BidLens AI · Independent procurement discovery tool. Not affiliated with TED or the World Bank.</footer>
+</main></body></html>""")
+
+@mcp.custom_route("/health", methods=["GET"])
+async def health_check(request: Request) -> JSONResponse:
+    """Health endpoint for Render monitoring."""
+    try:
+        stats = database_stats()
+        return JSONResponse({"status":"ok","service":"BidLens AI","database":"connected",
+                             "storage":"postgres" if os.getenv("DATABASE_URL") else "sqlite_ephemeral",
+                             "counts":stats})
+    except Exception as exc:
+        logging.exception("Health check database failure")
+        return JSONResponse({"status":"degraded","service":"BidLens AI",
+                             "database":"error","error":type(exc).__name__}, status_code=503)
 
 if __name__ == "__main__":
     from app.scheduler import start_scheduler
