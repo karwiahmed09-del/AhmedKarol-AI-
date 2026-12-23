@@ -33,13 +33,18 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - Organization-scoped saved tender searches and row-level security.
 - Matching of saved searches against open indexed opportunities.
 - In-app alerts stored per user, with duplicate prevention.
-- Protected customer-portal Edge Function requiring a valid user JWT.\n- Separate platform-administrator registry and restricted owner console.\n- Manual procurement sync gated by a private 256-bit shared credential; scheduled sync uses the same protected path.\n- Server-role-only database RPCs for platform-admin checks and sync credential retrieval.\n- Indexes for previously unindexed foreign-key columns.
-- MCP tools for search, sync, health/status and prototype workflows.
+- Protected customer-portal Edge Function requiring a valid user JWT.
+- Separate platform-administrator registry and restricted owner console.
+- Manual procurement sync gated by a private 256-bit shared credential; scheduled sync uses the same protected path.
+- Server-role-only database RPCs for platform-admin checks and sync credential retrieval.
+- Indexes for previously unindexed foreign-key columns.
+- Read-only MCP tools for procurement search and data health; ingestion is controlled by the authenticated owner console and Supabase scheduler.
 - GitHub source control and Render deployment.
 
 ## Known limitations and launch requirements
 
-- Supabase Auth Site URL still needs to be changed from `http://localhost:3000` to `https://ahmedkarol-ai-mcp.onrender.com`; Additional Redirect URLs should include the production root and `/app`. Until this dashboard setting is confirmed, email confirmation and password-reset links may fall back to an incorrect URL.\n- Supabase Auth leaked-password protection remains disabled and must be enabled in Auth security settings.
+- Supabase Auth Site URL still needs to be changed from `http://localhost:3000` to `https://ahmedkarol-ai-mcp.onrender.com`; Additional Redirect URLs should include the production root and `/app`. Until this dashboard setting is confirmed, email confirmation and password-reset links may fall back to an incorrect URL.
+- Supabase Auth leaked-password protection remains disabled and must be enabled in Auth security settings.
 - The owner account is confirmed, and a default `BidLens AI` workspace has been created with the account assigned the `owner` role and the free plan.
 - In-app alerts are implemented; outbound email, SMS and WhatsApp delivery are not implemented.
 - Subscription tables and plan labels exist, but pricing, checkout and payment collection are not implemented.
@@ -47,15 +52,17 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - AI document reading, compliance/eligibility analysis, bid drafting and bid submission are not implemented.
 - TED and World Bank are the only integrated sources. SAM.gov, UNGM, HAICOP and TUNEPS remain planned.
 - Matching is transparent keyword/region matching, not a legal eligibility decision or a trained AI ranking model.
-- Company-profile and content-queue legacy functions still use local SQLite and are not durable customer features on Render free.
+- Legacy SQLite modules remain in the repository for local tests but are no longer exposed as public MCP write tools or used by the customer workspace.
 - Render free may sleep after inactivity; cold starts can occur.
 
-## Architecture
+## Architecture and platform responsibilities
 
-- **GitHub** stores source code and migrations.
-- **Render** hosts the web application and MCP transport.
-- **Supabase** stores the opportunity index, authentication, customer workspaces, saved searches and alerts; pg_cron runs scheduled ingestion.
-- The public data API uses a service-role credential server-side. The customer portal uses publishable credentials and validates the signed-in user's JWT.
+- **GitHub** is the source-of-truth repository: application code, Supabase Edge Functions, SQL migrations, tests and CI. It is not a runtime server.
+- **Supabase** is the persistent backend: Postgres, Auth, RLS, Edge Functions, Vault/private secrets, Storage, pg_cron and the tender index.
+- **Render** currently runs the Python Streamable HTTP MCP server and serves the landing page/customer portal. It is not the database and must not be treated as durable storage.
+- The Supabase project does not provide a general-purpose frontend website host through Edge Functions: HTML responses are rewritten to plain text on the normal project URL, and Supabase explicitly says Edge Functions are for APIs/data processing rather than serving websites. A static frontend could be evaluated on GitHub Pages, but that would not replace the Python MCP runtime by itself.
+- The public data API is read-only for health/search. Privileged ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule.
+- The public MCP tool surface is now read-only for tender search/status. The previous local SQLite write tools and duplicate in-process sync scheduler were removed from production exposure.
 
 ## Data attribution
 
@@ -75,7 +82,7 @@ The initial platform administrator is provisioned separately from company worksp
 
 The public data API still supports public read-only health/search. The privileged ingestion action now requires a random 256-bit credential held in the non-exposed `private` schema. The six-hour pg_cron job sends that credential without embedding it in GitHub source code. Service-role-only RPCs expose the credential only to backend service-role clients. The public health response no longer includes internal sync error text.
 
-The owner console includes a restricted Platform Administration view with aggregate counts, workspace/subscription summaries, sync status and a manual sync control. CI covers Python compilation/unit tests and Docker image validation.
+The owner console includes a restricted Platform Administration view with aggregate counts, workspace/subscription summaries, sync status and a manual sync control. CI covers Python compilation/unit tests and Docker image validation. Production migrations are now named to match the versions recorded in the Supabase migration history.
 
 ## Remaining external launch dependencies
 
@@ -88,4 +95,4 @@ These cannot be truthfully activated without provider credentials, verified send
 - Supabase Auth production Site URL and leaked-password protection settings.
 - End-to-end acceptance tests using a real authenticated browser session and a customer-created saved search.
 
-Render remains on its free single-instance plan, which can sleep when idle. A production launch should use a persistent paid hosting plan, monitoring/alerting and tested backups.
+The current web/MCP process still depends on Render. A migration to another runtime must first prove Streamable HTTP compatibility, browser authentication redirects, health checks and the full customer workflow before the existing service is retired.
