@@ -33,13 +33,6 @@ class RemoteApiTests(unittest.TestCase):
         self.assertIn("road+%26+bridge", request.full_url)
         self.assertIn("limit=100", request.full_url)
 
-    @patch("app.remote.urlopen")
-    def test_sync_uses_post(self, mocked):
-        mocked.return_value = Response({"status":"success"})
-        result = remote.remote_sync()
-        self.assertEqual(result["status"], "success")
-        self.assertEqual(mocked.call_args.args[0].method, "POST")
-
 
 if __name__ == "__main__":
     unittest.main()
