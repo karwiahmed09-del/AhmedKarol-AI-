@@ -7,9 +7,5 @@ services:
     dockerContext: .
     healthCheckPath: /health
     envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: DATABASE_PATH
-        value: /tmp/ahmedkarol.db
       - key: PORT
         value: "10000"
