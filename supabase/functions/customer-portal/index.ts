@@ -102,7 +102,11 @@ Deno.serve(async (req: Request) => {
 
     if (req.method === "POST" && action === "create-organization") {
       const body = await req.json();
-      const { data, error } = await client.rpc("create_bid_lens_organization", { org_name: String(body.name ?? "") });
+      if (!adminClient) return json({ error: "Workspace service is temporarily unavailable" }, 503);
+      const { data, error } = await adminClient.rpc("create_bid_lens_organization_for_user", {
+        target_user: user.id,
+        org_name: String(body.name ?? ""),
+      });
       if (error) throw error;
       return json({ organization_id: data, status: "created" }, 201);
     }
