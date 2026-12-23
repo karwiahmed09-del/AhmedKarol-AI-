@@ -1,4 +1,5 @@
 name: CI
+# Full validation: Python tests, Supabase Edge TypeScript, and production Docker image.
 
 on:
   push:
