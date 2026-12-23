@@ -140,6 +140,16 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       return json({ status: "deleted" });
     }
+    if (req.method === "PATCH" && action === "update-search") {
+      const body = await req.json();
+      if (typeof body.id !== "string" || typeof body.is_active !== "boolean") return json({ error: "id and is_active are required" }, 400);
+      const { data, error } = await client.from("saved_searches")
+        .update({ is_active: body.is_active, updated_at: new Date().toISOString() })
+        .eq("id", body.id).select("id,is_active").single();
+      if (error) throw error;
+      return json({ search: data });
+    }
+
 
     if (req.method === "GET" && action === "alerts") {
       const { data, error } = await client.from("alert_events").select("id,organization_id,opportunity_id,title,body,source_url,read_at,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
