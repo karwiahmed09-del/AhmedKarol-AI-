@@ -3,6 +3,7 @@ import logging
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from app.sources.ted import search_ted
+from app.sources.world_bank import search_world_bank_notices
 from app.db import (
     enqueue, list_queue, save_opportunity, list_opportunities,
     save_company_profile, list_company_profiles as get_company_profiles,
@@ -23,7 +24,7 @@ def project_status() -> dict:
     return {
         "project": "BidLens AI",
         "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "SQLite local storage with optional Supabase PostgreSQL backend", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "best-effort six-hour TED sync while the web process is awake"],
+        "implemented": ["remote MCP server", "SQLite local storage with optional Supabase PostgreSQL backend", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "World Bank Procurement Notices API connector", "best-effort six-hour TED sync while the web process is awake"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
@@ -42,7 +43,7 @@ def list_supported_sources() -> list:
         {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"implemented (manual MCP sync plus best-effort in-process schedule)"},
         {"name":"SAM.gov","coverage":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"Public API key required","integration_status":"planned"},
         {"name":"UNGM","coverage":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required","integration_status":"planned"},
-        {"name":"World Bank","coverage":"Global projects","url":"https://financesone.worldbank.org/d/DS00979","access":"Public dataset/API; verify reuse terms","integration_status":"planned"},
+        {"name":"World Bank","coverage":"World Bank-financed projects in 100+ borrower countries","url":"https://search.worldbank.org/api/v2/procnotices","access":"Official public API; no key required","integration_status":"implemented"},
         {"name":"HAICOP / TUNEPS","coverage":"Tunisia","url":"https://www.tuneps.tn/","access":"Verify access and reuse terms","integration_status":"planned"}
     ]
 
@@ -66,6 +67,28 @@ def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY pub
     return {"source": "TED", "total_notice_count": total, "pages_checked": pages,
             "fetched": fetched, "processed": processed, "status": "success"}
 
+
+
+@mcp.tool()
+def sync_world_bank_opportunities(query: str = "", country: str = "", limit: int = 100, pages: int = 2, offset: int = 0) -> dict:
+    """Fetch and import public World Bank procurement notices. The source is global in country coverage and requires no API key."""
+    limit = max(1, min(int(limit), 100))
+    pages = max(1, min(int(pages), 10))
+    fetched = processed = checked = 0
+    total = 0
+    for page_index in range(pages):
+        result = search_world_bank_notices(query=query, country=country, rows=limit, offset=max(0, int(offset)) + page_index * limit)
+        checked += 1
+        fetched += result["fetched"]
+        total = result["total_notice_count"]
+        for item in result["opportunities"]:
+            save_opportunity(item)
+            processed += 1
+        if result["fetched"] < limit:
+            break
+    return {"source":"World Bank","total_notice_count":total,"pages_checked":checked,
+            "fetched":fetched,"processed":processed,"status":"success",
+            "attribution":"World Bank Procurement Notices API (CC BY 4.0; attribution required)."}
 
 @mcp.tool()
 def add_opportunity(source: str, source_id: str, title: str, url: str,
