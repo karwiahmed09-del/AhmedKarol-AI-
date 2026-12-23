@@ -9,7 +9,7 @@ BidLens AI is an early public beta for discovering public procurement notices fr
 - Health endpoint: https://ahmedkarol-ai-mcp.onrender.com/health
 - MCP endpoint for compatible external AI clients: https://ahmedkarol-ai-mcp.onrender.com/mcp
 - Persistent data and authentication: Supabase project in EU Central
-- Hosting: Render free web service
+- Hosting: Render web service (current website and MCP runtime)
 
 The MCP endpoint is a protocol endpoint for compatible clients, not a browser chatbot. The website's main call to action opens the customer workspace.
 
