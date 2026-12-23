@@ -13,9 +13,21 @@ class ServerTests(unittest.TestCase):
     def test_procurement_tools_are_registered(self):
         tools = mcp._tool_manager.list_tools()
         names = {tool.name for tool in tools}
-        self.assertIn("sync_ted_opportunities", names)
-        self.assertIn("sync_world_bank_opportunities", names)
+        self.assertIn("search_opportunities", names)
         self.assertIn("database_health", names)
+        self.assertIn("database_overview", names)
+
+    def test_public_mcp_does_not_expose_privileged_or_legacy_writes(self):
+        names = {tool.name for tool in mcp._tool_manager.list_tools()}
+        forbidden = {
+            "sync_ted_opportunities",
+            "sync_world_bank_opportunities",
+            "sync_global_opportunities",
+            "add_opportunity",
+            "create_company_profile",
+            "enqueue_content",
+        }
+        self.assertTrue(forbidden.isdisjoint(names))
 
 
 if __name__ == "__main__":
