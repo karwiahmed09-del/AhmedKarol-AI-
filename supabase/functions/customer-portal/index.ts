@@ -28,6 +28,15 @@ Deno.serve(async (req: Request) => {
     const { data: authData, error: authError } = await client.auth.getUser(token);
     if (authError || !authData.user) return json({ error: "Invalid or expired session" }, 401);
     const user = authData.user;
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    const adminClient = serviceKey ? createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+    const isPlatformAdmin = async () => {
+      if (!adminClient) return false;
+      const { data, error } = await adminClient.schema("private").from("platform_admins")
+        .select("user_id").eq("user_id", user.id).maybeSingle();
+      if (error) throw error;
+      return Boolean(data);
+    };
     const url = new URL(req.url);
     const action = url.searchParams.get("action") || "bootstrap";
 
@@ -43,7 +52,8 @@ Deno.serve(async (req: Request) => {
         ? await client.from("subscriptions").select("organization_id,plan_code,status,current_period_end").in("organization_id", orgIds)
         : { data: [], error: null };
       if (subError) throw subError;
-      return json({ user: { id: user.id, email: user.email }, profile, memberships: memberships ?? [], subscriptions: subscriptions ?? [] });
+      const platformAdmin = await isPlatformAdmin();
+      return json({ user: { id: user.id, email: user.email }, profile, memberships: memberships ?? [], subscriptions: subscriptions ?? [], is_platform_admin: platformAdmin });
     }
 
     if (req.method === "PATCH" && action === "profile") {
@@ -55,6 +65,34 @@ Deno.serve(async (req: Request) => {
         .select("id,full_name").single();
       if (error) throw error;
       return json({ profile: data });
+    }
+
+    if (action === "admin-overview" && req.method === "GET") {
+      if (!(await isPlatformAdmin()) || !adminClient) return json({ error: "Platform administrator access required" }, 403);
+      const [{ count: opportunityCount }, { data: organizations, error: orgError }, { data: memberships, error: memberError }, { data: subscriptions, error: subError }, { count: searchCount }, { count: alertCount }, { data: syncState, error: syncError }] = await Promise.all([
+        adminClient.from("opportunities").select("id", { count: "exact", head: true }),
+        adminClient.from("organizations").select("id,name,created_at").order("created_at", { ascending: false }).limit(100),
+        adminClient.from("organization_members").select("organization_id,user_id,role"),
+        adminClient.from("subscriptions").select("organization_id,plan_code,status"),
+        adminClient.from("saved_searches").select("id", { count: "exact", head: true }),
+        adminClient.from("alert_events").select("id", { count: "exact", head: true }),
+        adminClient.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error").eq("id", true).maybeSingle(),
+      ]);
+      if (orgError || memberError || subError || syncError) throw orgError || memberError || subError || syncError;
+      return json({ metrics: { opportunities: opportunityCount ?? 0, organizations: organizations?.length ?? 0, members: memberships?.length ?? 0, searches: searchCount ?? 0, alerts: alertCount ?? 0 }, organizations: organizations ?? [], memberships: memberships ?? [], subscriptions: subscriptions ?? [], sync: syncState ?? null });
+    }
+
+    if (action === "admin-sync" && req.method === "POST") {
+      if (!(await isPlatformAdmin()) || !adminClient) return json({ error: "Platform administrator access required" }, 403);
+      const { data: stored, error: secretError } = await adminClient.schema("private").from("runtime_secrets").select("secret").eq("name", "sync_api").maybeSingle();
+      if (secretError || !stored?.secret) throw secretError || new Error("Sync credential is not configured");
+      const response = await fetch(supabaseUrl + "/functions/v1/bidlens-api?action=sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": anonKey, "x-bidlens-sync-secret": stored.secret },
+        body: "{}",
+      });
+      const result = await response.json();
+      return json({ result }, response.ok ? 200 : response.status);
     }
 
     if (req.method === "GET" && action === "plans") {
