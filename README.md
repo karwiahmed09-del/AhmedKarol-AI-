@@ -53,12 +53,11 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - TED and World Bank are the only integrated sources. SAM.gov, UNGM, HAICOP and TUNEPS remain planned.
 - Matching is transparent keyword/region matching, not a legal eligibility decision or a trained AI ranking model.
 - Legacy SQLite modules remain in the repository for local tests but are no longer exposed as public MCP write tools or used by the customer workspace.
-- Render free may sleep after inactivity; cold starts can occur.
 
 ## Architecture and platform responsibilities
 
 - **GitHub** is the source-of-truth repository: application code, Supabase Edge Functions, SQL migrations, tests and CI. It is not a runtime server.
-- **Supabase** is the persistent backend: Postgres, Auth, RLS, Edge Functions, Vault/private secrets, Storage, pg_cron and the tender index.
+- **Supabase** is the persistent backend: Postgres, Auth, RLS, Edge Functions, private secrets, pg_cron and the tender index. Storage is available in the project, but no Storage bucket has been provisioned yet.
 - **Render** currently runs the Python Streamable HTTP MCP server and serves the landing page/customer portal. It is not the database and must not be treated as durable storage.
 - The Supabase project does not provide a general-purpose frontend website host through Edge Functions: HTML responses are rewritten to plain text on the normal project URL, and Supabase explicitly says Edge Functions are for APIs/data processing rather than serving websites. A static frontend could be evaluated on GitHub Pages, but that would not replace the Python MCP runtime by itself.
 - The public data API is read-only for health/search. Privileged ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule.
