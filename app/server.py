@@ -175,7 +175,7 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
 <div id="search-results" class="grid" style="margin:18px 0 35px"></div>
 </section>
 <section class="section"><div class="eyebrow">Official data connections</div><h2>Built on public procurement sources</h2><div class="sources"><span class="source">TED · European Union</span><span class="source">World Bank · Global projects</span><span class="source">More sources planned</span></div><p>Always verify eligibility, documents and deadlines on the issuing authority's official notice.</p></section>
-<footer class="foot">© 2026 BidLens AI · Independent procurement discovery tool. Not affiliated with TED or the World Bank.</footer>
+<footer class="foot">© 2026 BidLens AI · Independent procurement discovery tool. World Bank Procurement Notices data is attributed to the World Bank and used under CC BY 4.0. Not affiliated with TED or the World Bank.</footer>
 </main>
 <script>
 (function(){
