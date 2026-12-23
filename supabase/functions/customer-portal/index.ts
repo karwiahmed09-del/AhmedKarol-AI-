@@ -127,7 +127,6 @@ Deno.serve(async (req: Request) => {
         .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
       if (actorError) throw actorError;
       if (!actor || !["owner","admin"].includes(actor.role) || (role === "admin" && actor.role !== "owner")) return json({ error: "You do not have permission to grant this role." }, 403);
-      const { data: existing } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1 });
       const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
       const rawToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, "0")).join("");
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawToken));
