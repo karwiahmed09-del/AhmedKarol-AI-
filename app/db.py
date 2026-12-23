@@ -10,11 +10,17 @@ def connect():
         import psycopg
         from psycopg.rows import dict_row
         conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
-        original_execute = conn.execute
-        def execute(sql, params=()):
-            return original_execute(sql.replace("?", "%s"), params)
-        conn.execute = execute
-        return conn
+        class ConnectionAdapter:
+            def __init__(self, raw):
+                self.raw = raw
+            def __enter__(self):
+                self.raw.__enter__()
+                return self
+            def __exit__(self, *args):
+                return self.raw.__exit__(*args)
+            def execute(self, sql, params=()):
+                return self.raw.execute(sql.replace("?", "%s"), params)
+        return ConnectionAdapter(conn)
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
