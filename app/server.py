@@ -23,7 +23,7 @@ def project_status() -> dict:
     return {
         "project": "BidLens AI",
         "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "SQLite storage", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "best-effort six-hour TED sync while the web process is awake"],
+        "implemented": ["remote MCP server", "SQLite local storage with optional Supabase PostgreSQL backend", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "best-effort six-hour TED sync while the web process is awake"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
@@ -32,7 +32,7 @@ def project_status() -> dict:
             {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
             {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
         ],
-        "important_limit": "TED notices can be imported on demand through sync_ted_opportunities. A best-effort in-process sync runs every six hours while the Render free web process remains awake; sleeping or restarts interrupt it. SQLite is ephemeral on this plan. Alerts, authentication, billing and bid submission are not implemented.",
+        "important_limit": "TED notices can be imported on demand through sync_ted_opportunities. A best-effort in-process sync runs every six hours while the Render free web process remains awake; sleeping or restarts interrupt it. Render free storage is ephemeral unless DATABASE_URL points to Supabase PostgreSQL. Alerts, authentication, billing and bid submission are not implemented.",
     }
 
 @mcp.tool()
@@ -103,6 +103,18 @@ def match_opportunities_for_company_profile(profile_id: int, limit: int = 100) -
     """Rank open tenders against a saved company profile using transparent keyword overlap."""
     return match_opportunities_for_company(profile_id, limit)
 
+
+
+@mcp.tool()
+def database_health() -> dict:
+    """Check database connectivity and report the active storage backend without exposing credentials."""
+    from app.db import DATABASE_URL, connect
+    with connect() as conn:
+        row = conn.execute("SELECT 1 AS ok").fetchone()
+    return {"status":"ok" if row else "error",
+            "backend":"supabase_postgres" if DATABASE_URL else "sqlite_ephemeral_on_render_free",
+            "persistent":bool(DATABASE_URL),
+            "note":"Configure DATABASE_URL in Render to enable persistent Supabase PostgreSQL storage." if not DATABASE_URL else "Connected to PostgreSQL."}
 
 @mcp.tool()
 def database_overview() -> dict:
