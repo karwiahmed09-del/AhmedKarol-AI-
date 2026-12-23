@@ -15,7 +15,7 @@ The MCP endpoint is a protocol endpoint for compatible clients, not a browser ch
 
 ## Data index — audit snapshot, 23 December 2026
 
-The persistent opportunities table contains 2,316 records at the latest verified check (2026-12-23 20:39 UTC):
+The persistent opportunities table contains 2,366 records at the latest verified check (2026-12-23 20:39 UTC):
 - TED (European Union): 1,138 indexed notices.
 - World Bank Procurement Notices: 1,000 most recently indexed records; 892 marked open after deadline/status checks.
 - UK Contracts Finder: 79 unique notices; 63 marked open.
@@ -63,7 +63,7 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - **Render** currently runs the Python Streamable HTTP MCP server and serves the landing page/customer portal. It is not the database and must not be treated as durable storage.
 - Supabase Edge Functions are API/data-processing runtimes, not general frontend hosting: HTML responses are rewritten to plain text on the normal project URL. Supabase custom domains are a paid API-domain feature and are explicitly not intended for hosting frontend apps. GitHub Pages is also unsuitable for this commercial SaaS because GitHub policy excludes sites primarily facilitating commercial transactions or commercial SaaS, and Pages cannot run Python server code.
 - The public data API is read-only for health/search, supports source filtering and offset pagination, and reports source coverage. Privileged TED/World Bank ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule. UK Contracts Finder and UK Find a Tender ingestion run via private database functions because their public APIs are reachable from Supabase database egress; the contracts data API rejects Edge Function egress.
-- The public MCP tool surface is now read-only for tender search/status. The previous local SQLite write tools and duplicate in-process sync scheduler were removed from production exposure.
+- The public MCP tool surface is now read-only for tender search/status. The previous local SQLite write tools and duplicate in-process sync scheduler were removed from production exposure.\n- Company capability profiles are stored per workspace with RLS; owner/admin users can save sectors, geographic coverage, keywords, delivery capabilities, certifications and optional turnover.\n- Tender-fit assessments compare company terms, geography, deadline availability and record completeness using a transparent rules-based score; reports are saved per workspace with a pre-bid checklist, strengths, risks and missing information. This is preliminary screening, not an AI legal decision or a win-probability prediction.\n- The owner workspace includes a Tender Intelligence view. Public tender cards link to the assessment flow after sign-in.\n- LLM-based tender-document extraction, clause-by-clause compliance review, bid drafting and statistical win-probability models remain pending; they require a configured model provider and secure API credential, plus document parsing and evaluation tests.
 
 ## Data attribution
 
