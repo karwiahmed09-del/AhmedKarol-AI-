@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
       const fullName = String(body.full_name ?? "").trim().slice(0, 120);
       if (fullName.length < 2) return json({ error: "Full name must contain at least 2 characters." }, 400);
       const { data, error } = await client.from("user_profiles")
-        .upsert({ id: user.id, full_name: fullName, updated_at: new Date().toISOString() }, { onConflict: "id" })
+        .update({ full_name: fullName, updated_at: new Date().toISOString() }).eq("id", user.id)
         .select("id,full_name").single();
       if (error) throw error;
       return json({ profile: data });
