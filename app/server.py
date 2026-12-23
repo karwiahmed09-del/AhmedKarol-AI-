@@ -27,7 +27,7 @@ def project_status() -> dict:
     return {
         "project": "BidLens AI",
         "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "SQLite local storage with optional Supabase PostgreSQL backend", "opportunity registry", "company profiles", "keyword-based company matching", "database metrics", "TED Search API connector", "World Bank Procurement Notices API connector", "best-effort six-hour TED and World Bank sync while the web process is awake"],
+        "implemented": ["remote MCP server", "persistent Supabase procurement index", "public Supabase Edge API for health and search", "Supabase pg_cron six-hour ingestion schedule", "official TED Search API connector", "official World Bank Procurement Notices API connector", "global opportunity search", "interactive public tender search page", "GitHub Actions tests and Docker build validation", "Render deployment"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
@@ -36,17 +36,17 @@ def project_status() -> dict:
             {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
             {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
         ],
-        "important_limit": "TED notices can be imported on demand through sync_ted_opportunities. A best-effort in-process sync starts 30 seconds after each web-process start and then repeats every six hours; Render free sleeps after inactivity, so this is not a guaranteed schedule. Data is ephemeral until DATABASE_URL is configured. Render free storage is ephemeral until DATABASE_URL points to Supabase PostgreSQL. Alerts, authentication, billing, customer-facing accounts and bid submission are not implemented.",
+        "important_limit": "Tender records are stored persistently in Supabase and refreshed by a Supabase pg_cron job every six hours. Company profiles and the video content queue still use local SQLite and are not persistent on Render free. Authentication, customer accounts, email alerts, billing, AI document extraction and bid submission are not implemented.",
     }
 
 @mcp.tool()
 def list_supported_sources() -> list:
     """List global procurement sources and their current integration status."""
     return [
-        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"implemented (manual MCP sync plus best-effort in-process schedule)"},
+        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"implemented (Supabase Edge Function plus six-hour pg_cron schedule)"},
         {"name":"SAM.gov","coverage":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"Public API key required","integration_status":"planned"},
         {"name":"UNGM","coverage":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required","integration_status":"planned"},
-        {"name":"World Bank","coverage":"World Bank-financed projects in 100+ borrower countries","url":"https://search.worldbank.org/api/v2/procnotices","access":"Official public API; no key required","integration_status":"implemented"},
+        {"name":"World Bank","coverage":"World Bank-financed projects in 100+ borrower countries","url":"https://search.worldbank.org/api/v2/procnotices","access":"Official public API; no key required","integration_status":"implemented (Supabase Edge Function plus six-hour pg_cron schedule)"},
         {"name":"HAICOP / TUNEPS","coverage":"Tunisia","url":"https://www.tuneps.tn/","access":"Verify access and reuse terms","integration_status":"planned"}
     ]
 
