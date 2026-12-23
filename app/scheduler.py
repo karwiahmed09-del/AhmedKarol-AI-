@@ -23,10 +23,10 @@ def start_scheduler(job: Callable[[], dict]) -> None:
         time.sleep(30)
         while True:
             try:
-                log.info("Scheduled TED sync result: %s", job())
+                log.info("Scheduled procurement sync result (TED + World Bank): %s", job())
             except Exception:
                 log.exception("Scheduled TED sync failed")
             time.sleep(interval)
 
     threading.Thread(target=runner, name="bidlens-ted-sync", daemon=True).start()
-    log.info("Best-effort TED scheduler started; interval_seconds=%s", interval)
+    log.info("Best-effort procurement scheduler started; interval_seconds=%s", interval)
