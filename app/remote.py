@@ -29,6 +29,3 @@ def remote_health() -> dict:
 
 def remote_search(query: str = "", region: str = "", limit: int = 50) -> dict:
     return _request("search", {"q":query[:120], "region":region[:80], "limit":max(1,min(int(limit),100))})
-
-def remote_sync() -> dict:
-    return _request("sync", method="POST")
