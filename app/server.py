@@ -19,27 +19,29 @@ def project_status() -> dict:
     """Show BidLens AI project stage and enabled capabilities."""
     return {
         "project": "BidLens AI",
-        "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "persistent Supabase procurement index", "public Supabase Edge API for health and search", "Supabase pg_cron six-hour ingestion schedule", "official TED Search API connector", "official World Bank Procurement Notices API connector", "global opportunity search", "interactive public tender search page", "GitHub Actions tests and Docker build validation", "Render-hosted MCP transport"],
+        "stage": "Global procurement beta",
+        "implemented": ["remote MCP server", "persistent Supabase procurement index", "public Supabase Edge API for health and search", "Supabase pg_cron six-hour ingestion schedule", "official TED Search API connector", "official World Bank Procurement Notices API connector", "UK Contracts Finder OCDS connector via Supabase pg_net and pg_cron", "global opportunity search", "interactive public tender search page", "GitHub Actions tests and Docker build validation", "Render-hosted MCP transport"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
-            {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
+            {"name":"UK Contracts Finder","country_scope":"United Kingdom","url":"https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search","access":"official public OCDS API; no key; ingestion active"},
+            {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required; integration pending"},
             {"name":"UNGM","country_scope":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required"},
             {"name":"World Bank Procurement Notices","country_scope":"World Bank-financed projects across borrower countries","url":"https://search.worldbank.org/api/v2/procnotices","access":"official public API; no key required"},
             {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
             {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
         ],
-        "important_limit": "Tender and customer data are stored persistently in Supabase. Public MCP tools are read-only; manual ingestion is restricted to the authenticated platform-owner console and scheduled ingestion runs through Supabase pg_cron. A private document bucket is provisioned, but the customer upload/list/download interface, outbound email, billing, AI document extraction and bid submission are not implemented.",
+        "important_limit": "Live ingestion currently covers TED (European Union), World Bank-financed procurement (international borrower countries) and UK Contracts Finder. This is not every public tender worldwide. SAM.gov requires an API key; UNGM requires OAuth credentials; Tunisian HAICOP/TUNEPS access and reuse conditions need validation. Customer document storage UI exists in the Render app; real end-to-end upload/download still needs a signed-in user test. Email delivery, billing, AI document extraction and bid submission are not yet production-ready.",
     }
 
 @mcp.tool()
 def list_supported_sources() -> list:
     """List global procurement sources and their current integration status."""
     return [
-        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"implemented (Supabase Edge Function plus six-hour pg_cron schedule)"},
+        {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"active; six-hour ingestion"},
         {"name":"SAM.gov","coverage":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"Public API key required","integration_status":"planned"},
         {"name":"UNGM","coverage":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required","integration_status":"planned"},
         {"name":"World Bank","coverage":"World Bank-financed projects in 100+ borrower countries","url":"https://search.worldbank.org/api/v2/procnotices","access":"Official public API; no key required","integration_status":"implemented (Supabase Edge Function plus six-hour pg_cron schedule)"},
+        {"name":"UK Contracts Finder","coverage":"United Kingdom public procurement","url":"https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search","access":"Official public OCDS API; no key required","integration_status":"active; six-hour fetch and ingestion"},
         {"name":"HAICOP / TUNEPS","coverage":"Tunisia","url":"https://www.tuneps.tn/","access":"Verify access and reuse terms","integration_status":"planned"}
     ]
 
@@ -88,7 +90,7 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
 <section class="grid" id="how"><article class="card"><strong>Discover</strong><p>Search public procurement notices from official sources in one place.</p></article><article class="card"><strong>Match</strong><p>Compare tender keywords, sectors and locations with a company profile.</p></article><article class="card"><strong>Prioritize</strong><p>Review deadlines, buyers and source documents before deciding to bid.</p></article><article class="card"><strong>Stay informed</strong><p>Build a repeatable workflow for tracking new opportunities.</p></article></section>
 <section class="section" id="live-search">
 <div class="eyebrow">Live procurement index</div><h2>Search real opportunities</h2>
-<p>Search the persistent index collected from official TED and World Bank sources.</p>
+<p>Search a persistent index of public notices collected from official TED, World Bank and UK Contracts Finder sources. Coverage is international but not yet exhaustive; additional country systems are being integrated.</p>
 <form id="search-form" style="display:grid;grid-template-columns:2fr 1fr auto;gap:10px;margin:22px 0">
 <input id="search-q" aria-label="Keywords" placeholder="Keywords, service, construction…" style="min-width:0;padding:13px;border-radius:9px;border:1px solid var(--line);background:#0d1b2c;color:var(--text)">
 <input id="search-region" aria-label="Country or region" placeholder="Country / region" style="min-width:0;padding:13px;border-radius:9px;border:1px solid var(--line);background:#0d1b2c;color:var(--text)">
@@ -96,7 +98,7 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
 <div id="search-status" role="status" aria-live="polite">Loading latest opportunities…</div>
 <div id="search-results" class="grid" style="margin:18px 0 35px"></div>
 </section>
-<section class="section"><div class="eyebrow">Official data connections</div><h2>Built on public procurement sources</h2><div class="sources"><span class="source">TED · European Union</span><span class="source">World Bank · Global projects</span><span class="source">More sources planned</span></div><p>Always verify eligibility, documents and deadlines on the issuing authority's official notice.</p></section>
+<section class="section"><div class="eyebrow">Official data connections</div><h2>Built on public procurement sources</h2><div class="sources"><span class="source">TED · European Union</span><span class="source">World Bank · International projects</span><span class="source">UK Contracts Finder · United Kingdom</span></div><p>Always verify eligibility, documents and deadlines on the issuing authority's official notice.</p></section>
 <footer class="foot">© 2026 BidLens AI · Independent procurement discovery tool. World Bank Procurement Notices data is attributed to the World Bank and used under CC BY 4.0. Not affiliated with TED or the World Bank.</footer>
 </main>
 <script>
