@@ -1,0 +1,128 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+  "Content-Type": "application/json; charset=utf-8",
+};
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: cors });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const authHeader = req.headers.get("Authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  if (!token) return json({ error: "Authentication required" }, 401);
+
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
+    const client = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: "Bearer " + token } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: authData, error: authError } = await client.auth.getUser(token);
+    if (authError || !authData.user) return json({ error: "Invalid or expired session" }, 401);
+    const user = authData.user;
+    const url = new URL(req.url);
+    const action = url.searchParams.get("action") || "bootstrap";
+
+    if (req.method === "GET" && action === "bootstrap") {
+      const [{ data: profile, error: profileError }, { data: memberships, error: memberError }] = await Promise.all([
+        client.from("user_profiles").select("id,full_name").eq("id", user.id).maybeSingle(),
+        client.from("organization_members").select("organization_id,role,organizations(id,name,created_at)").eq("user_id", user.id),
+      ]);
+      if (profileError) throw profileError;
+      if (memberError) throw memberError;
+      const orgIds = (memberships ?? []).map((m: any) => m.organization_id);
+      const { data: subscriptions, error: subError } = orgIds.length
+        ? await client.from("subscriptions").select("organization_id,plan_code,status,current_period_end").in("organization_id", orgIds)
+        : { data: [], error: null };
+      if (subError) throw subError;
+      return json({ user: { id: user.id, email: user.email }, profile, memberships: memberships ?? [], subscriptions: subscriptions ?? [] });
+    }
+
+    if (req.method === "GET" && action === "plans") {
+      const { data, error } = await client.from("plan_catalog").select("code,display_name,monthly_price_usd,features").eq("is_public", true).order("code");
+      if (error) throw error;
+      return json({ plans: data ?? [] });
+    }
+
+    if (req.method === "POST" && action === "create-organization") {
+      const body = await req.json();
+      const { data, error } = await client.rpc("create_bid_lens_organization", { org_name: String(body.name ?? "") });
+      if (error) throw error;
+      return json({ organization_id: data, status: "created" }, 201);
+    }
+
+    if (req.method === "GET" && action === "saved-searches") {
+      const orgId = url.searchParams.get("organization_id");
+      if (!orgId) return json({ error: "organization_id is required" }, 400);
+      const { data, error } = await client.from("saved_searches").select("*").eq("organization_id", orgId).order("created_at", { ascending: false });
+      if (error) throw error;
+      return json({ searches: data ?? [] });
+    }
+
+    if (req.method === "POST" && action === "save-search") {
+      const body = await req.json();
+      const { data, error } = await client.from("saved_searches").insert({
+        organization_id: body.organization_id,
+        created_by: user.id,
+        name: String(body.name ?? ""),
+        query: String(body.query ?? ""),
+        region: String(body.region ?? ""),
+        filters: body.filters && typeof body.filters === "object" ? body.filters : {},
+      }).select("*").single();
+      if (error) throw error;
+      return json({ search: data }, 201);
+    }
+
+    if (req.method === "DELETE" && action === "delete-search") {
+      const id = url.searchParams.get("id");
+      if (!id) return json({ error: "id is required" }, 400);
+      const { error } = await client.from("saved_searches").delete().eq("id", id);
+      if (error) throw error;
+      return json({ status: "deleted" });
+    }
+
+    if (req.method === "GET" && action === "alerts") {
+      const { data, error } = await client.from("alert_events").select("id,organization_id,opportunity_id,title,body,source_url,read_at,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
+      if (error) throw error;
+      return json({ alerts: data ?? [] });
+    }
+
+    if (req.method === "POST" && action === "mark-alert-read") {
+      const body = await req.json();
+      const { error } = await client.from("alert_events").update({ read_at: new Date().toISOString() }).eq("id", body.id).eq("user_id", user.id);
+      if (error) throw error;
+      return json({ status: "updated" });
+    }
+
+    if (req.method === "GET" && action === "preferences") {
+      const { data, error } = await client.from("notification_preferences").select("email_enabled,frequency").eq("user_id", user.id).maybeSingle();
+      if (error) throw error;
+      return json({ preferences: data ?? { email_enabled: true, frequency: "daily" } });
+    }
+
+    if (req.method === "PATCH" && action === "preferences") {
+      const body = await req.json();
+      const frequency = ["instant","daily","weekly","off"].includes(body.frequency) ? body.frequency : "daily";
+      const { data, error } = await client.from("notification_preferences").upsert({
+        user_id: user.id,
+        email_enabled: body.email_enabled !== false,
+        frequency,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" }).select("email_enabled,frequency").single();
+      if (error) throw error;
+      return json({ preferences: data });
+    }
+
+    return json({ error: "Not found" }, 404);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "Unexpected error" }, 400);
+  }
+});
