@@ -4,7 +4,7 @@ BidLens AI is a global-first procurement discovery and company-fit platform.
 
 ## Implemented MVP
 - Remote MCP server over Streamable HTTP at `/mcp`.
-- SQLite registry with source/source-ID upsert deduplication.
+- PostgreSQL persistence on Supabase (with SQLite fallback for local development), source/source-ID upsert deduplication.
 - Official TED Search API v3 read-only connector.
 - `sync_ted_opportunities`: manually fetch up to 10 pages (maximum 100 notices each).
 - Best-effort in-process TED sync every six hours by default.
@@ -26,7 +26,7 @@ BidLens AI is a global-first procurement discovery and company-fit platform.
 - Tunisia HAICOP/TUNEPS: https://www.tuneps.tn/ (not integrated)
 
 ## Limits
-The current Render free web service uses ephemeral storage. SQLite data can be lost on restart/redeploy, and free web services may sleep while idle. The in-process scheduler is best-effort, not a guaranteed 24/7 scheduler. Production requires durable PostgreSQL/persistent storage and a durable scheduled worker. Authentication, email delivery, billing, AI document extraction, and bid submission are not implemented.
+Supabase project `BidLens-AI` is provisioned in the Frankfurt-adjacent EU Central region with the initial PostgreSQL schema. Set `DATABASE_URL` in the Render service to the Supabase PostgreSQL connection string (use the Supabase Dashboard's Connect panel and database password); do not commit it. Until this secret is configured, the service falls back to SQLite, which is ephemeral on Render free. The in-process scheduler is best-effort, not a guaranteed 24/7 scheduler. A durable scheduled worker is still required for guaranteed ingestion. Authentication, email delivery, billing, AI document extraction, and bid submission are not implemented.
 
 ## Run
 ```bash
@@ -34,4 +34,4 @@ python -m pip install -r requirements.txt
 python -m app.server
 ```
 
-Set `DATABASE_PATH` to a writable persistent location and optionally `TED_SYNC_INTERVAL_SECONDS` (default 21600).
+For Supabase, set `DATABASE_URL` to the PostgreSQL connection string. Otherwise `DATABASE_PATH` selects local SQLite. Optionally set `TED_SYNC_INTERVAL_SECONDS` (default 21600).
