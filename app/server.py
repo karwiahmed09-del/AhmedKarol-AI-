@@ -6,6 +6,7 @@ from app.sources.ted import search_ted
 from app.sources.world_bank import search_world_bank_notices
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
+from app.remote import remote_health, remote_search, remote_sync
 from app.db import (
     enqueue, list_queue, save_opportunity, list_opportunities,
     save_company_profile, list_company_profiles as get_company_profiles,
@@ -106,9 +107,14 @@ def add_opportunity(source: str, source_id: str, title: str, url: str,
     })
 
 @mcp.tool()
-def search_opportunities(query: str = "", region: str = "", limit: int = 50) -> list:
-    """Search saved opportunities by keyword and country, region or location."""
-    return list_opportunities(query, region, limit)
+def search_opportunities(query: str = "", region: str = "", limit: int = 50) -> dict:
+    """Search the persistent Supabase-backed global procurement index."""
+    return remote_search(query, region, limit)
+
+@mcp.tool()
+def sync_global_opportunities() -> dict:
+    """Trigger the rate-limited global TED and World Bank sync stored in Supabase."""
+    return remote_sync()
 
 @mcp.tool()
 def create_company_profile(name: str, sectors: str, regions: str = "",
@@ -132,19 +138,13 @@ def match_opportunities_for_company_profile(profile_id: int, limit: int = 100) -
 
 @mcp.tool()
 def database_health() -> dict:
-    """Check database connectivity and report the active storage backend without exposing credentials."""
-    from app.db import DATABASE_URL, connect
-    with connect() as conn:
-        row = conn.execute("SELECT 1 AS ok").fetchone()
-    return {"status":"ok" if row else "error",
-            "backend":"supabase_postgres" if DATABASE_URL else "sqlite_ephemeral_on_render_free",
-            "persistent":bool(DATABASE_URL),
-            "note":"Configure DATABASE_URL in Render to enable persistent Supabase PostgreSQL storage." if not DATABASE_URL else "Connected to PostgreSQL."}
+    """Check the persistent Supabase data API without exposing credentials."""
+    return remote_health()
 
 @mcp.tool()
 def database_overview() -> dict:
-    """Return counts of stored tenders, company profiles and queued content."""
-    return database_stats()
+    """Return persistent procurement index counts and sync status from Supabase."""
+    return remote_health()
 
 @mcp.tool()
 def create_content_brief(topic: str, fmt: str = "long", audience: str = "الجمهور العربي") -> dict:
@@ -168,10 +168,8 @@ def list_content_queue(limit: int = 50) -> list:
     return list_queue(limit)
 
 def run_scheduled_sync() -> dict:
-    """Run a bounded refresh of both enabled public procurement sources."""
-    ted_result = sync_ted_opportunities(limit=100, max_pages=5)
-    world_bank_result = sync_world_bank_opportunities(limit=100, pages=2)
-    return {"ted":ted_result, "world_bank":world_bank_result}
+    """Ask Supabase to run the rate-limited global procurement refresh."""
+    return remote_sync()
 
 
 
@@ -197,22 +195,68 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
 <div class="actions"><a class="btn" href="/mcp">Connect AI assistant</a><a class="btn secondary" href="#how">Explore the platform</a></div>
 </section>
 <section class="grid" id="how"><article class="card"><strong>Discover</strong><p>Search public procurement notices from official sources in one place.</p></article><article class="card"><strong>Match</strong><p>Compare tender keywords, sectors and locations with a company profile.</p></article><article class="card"><strong>Prioritize</strong><p>Review deadlines, buyers and source documents before deciding to bid.</p></article><article class="card"><strong>Stay informed</strong><p>Build a repeatable workflow for tracking new opportunities.</p></article></section>
+<section class="section" id="live-search">
+<div class="eyebrow">Live procurement index</div><h2>Search real opportunities</h2>
+<p>Search the persistent index collected from official TED and World Bank sources.</p>
+<form id="search-form" style="display:grid;grid-template-columns:2fr 1fr auto;gap:10px;margin:22px 0">
+<input id="search-q" aria-label="Keywords" placeholder="Keywords, service, construction…" style="min-width:0;padding:13px;border-radius:9px;border:1px solid var(--line);background:#0d1b2c;color:var(--text)">
+<input id="search-region" aria-label="Country or region" placeholder="Country / region" style="min-width:0;padding:13px;border-radius:9px;border:1px solid var(--line);background:#0d1b2c;color:var(--text)">
+<button class="btn" type="submit" style="border:0;cursor:pointer">Search</button></form>
+<div id="search-status" role="status" aria-live="polite">Loading latest opportunities…</div>
+<div id="search-results" class="grid" style="margin:18px 0 35px"></div>
+</section>
 <section class="section"><div class="eyebrow">Official data connections</div><h2>Built on public procurement sources</h2><div class="sources"><span class="source">TED · European Union</span><span class="source">World Bank · Global projects</span><span class="source">More sources planned</span></div><p>Always verify eligibility, documents and deadlines on the issuing authority's official notice.</p></section>
 <footer class="foot">© 2026 BidLens AI · Independent procurement discovery tool. Not affiliated with TED or the World Bank.</footer>
-</main></body></html>""")
+</main>
+<script>
+(function(){
+ const form=document.getElementById("search-form"), status=document.getElementById("search-status"), results=document.getElementById("search-results");
+ const esc=(v)=>String(v??"").slice(0,500);
+ async function search(){
+  status.textContent="Searching the live procurement index…"; results.replaceChildren();
+  const p=new URLSearchParams({q:document.getElementById("search-q").value,region:document.getElementById("search-region").value,limit:"30"});
+  try{
+   const r=await fetch("/api/opportunities?"+p.toString(),{headers:{"Accept":"application/json"}});
+   if(!r.ok) throw new Error("Search service unavailable ("+r.status+")");
+   const data=await r.json(); status.textContent=(data.count||0)+" opportunities found";
+   for(const item of (data.opportunities||[])){
+    const card=document.createElement("article"); card.className="card";
+    const title=document.createElement("strong"); title.textContent=esc(item.title);
+    const meta=document.createElement("p"); meta.textContent=[item.source,item.region,item.buyer].filter(Boolean).join(" · ");
+    const deadline=document.createElement("p"); deadline.textContent=item.deadline?("Deadline: "+esc(item.deadline)):"Deadline not listed";
+    const link=document.createElement("a"); link.href=esc(item.url); link.target="_blank"; link.rel="noopener noreferrer"; link.textContent="View official notice ↗"; link.style.color="var(--accent)";
+    card.append(title,meta,deadline,link); results.append(card);
+   }
+   if(!data.count) status.textContent="No matching notices. Try broader keywords or another region.";
+  }catch(e){status.textContent=e.message; }
+ }
+ form.addEventListener("submit",e=>{e.preventDefault();search()}); search();
+})();
+</script></body></html>""")
 
 @mcp.custom_route("/health", methods=["GET"])
 async def health_check(request: Request) -> JSONResponse:
     """Health endpoint for Render monitoring."""
     try:
-        stats = database_stats()
-        return JSONResponse({"status":"ok","service":"BidLens AI","database":"connected",
-                             "storage":"postgres" if os.getenv("DATABASE_URL") else "sqlite_ephemeral",
-                             "counts":stats})
+        stats = remote_health()
+        return JSONResponse({"status":"ok","service":"BidLens AI","database":"supabase_edge_api",
+                             "storage":"persistent_supabase","counts":stats})
     except Exception as exc:
-        logging.exception("Health check database failure")
+        logging.exception("Health check Supabase API failure")
         return JSONResponse({"status":"degraded","service":"BidLens AI",
                              "database":"error","error":type(exc).__name__}, status_code=503)
+
+@mcp.custom_route("/api/opportunities", methods=["GET"])
+async def opportunities_api(request: Request) -> JSONResponse:
+    """Search live opportunities from the persistent Supabase index."""
+    try:
+        q = request.query_params.get("q", "")
+        region = request.query_params.get("region", "")
+        limit = min(100, max(1, int(request.query_params.get("limit", "50"))))
+        return JSONResponse(remote_search(q, region, limit))
+    except Exception as exc:
+        logging.exception("Opportunity search failed")
+        return JSONResponse({"status":"error","error":type(exc).__name__}, status_code=502)
 
 if __name__ == "__main__":
     from app.scheduler import start_scheduler
