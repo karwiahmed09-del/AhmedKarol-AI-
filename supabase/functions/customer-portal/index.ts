@@ -70,7 +70,7 @@ Deno.serve(async (req: Request) => {
       if (!(await isPlatformAdmin()) || !adminClient) return json({ error: "Platform administrator access required" }, 403);
       const [{ count: opportunityCount }, { data: organizations, error: orgError }, { data: memberships, error: memberError }, { data: subscriptions, error: subError }, { count: searchCount }, { count: alertCount }, { data: syncState, error: syncError }] = await Promise.all([
         adminClient.from("opportunities").select("id", { count: "exact", head: true }),
-        adminClient.from("organizations").select("id,name,created_at").order("created_at", { ascending: false }).limit(100),
+        adminClient.from("organizations").select("id,name,created_at,created_by").order("created_at", { ascending: false }).limit(100),
         adminClient.from("organization_members").select("organization_id,user_id,role"),
         adminClient.from("subscriptions").select("organization_id,plan_code,status"),
         adminClient.from("saved_searches").select("id", { count: "exact", head: true }),
@@ -78,7 +78,11 @@ Deno.serve(async (req: Request) => {
         adminClient.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error").eq("id", true).maybeSingle(),
       ]);
       if (orgError || memberError || subError || syncError) throw orgError || memberError || subError || syncError;
-      return json({ metrics: { opportunities: opportunityCount ?? 0, organizations: organizations?.length ?? 0, members: memberships?.length ?? 0, searches: searchCount ?? 0, alerts: alertCount ?? 0 }, organizations: organizations ?? [], memberships: memberships ?? [], subscriptions: subscriptions ?? [], sync: syncState ?? null });
+      const organizationsWithOwners = await Promise.all((organizations ?? []).map(async (org: any) => {
+        const { data: ownerData } = await adminClient.auth.admin.getUserById(org.created_by);
+        return { ...org, owner_email: ownerData?.user?.email ?? "", owner_name: String(ownerData?.user?.user_metadata?.full_name ?? "") };
+      }));
+      return json({ metrics: { opportunities: opportunityCount ?? 0, organizations: organizations?.length ?? 0, members: memberships?.length ?? 0, searches: searchCount ?? 0, alerts: alertCount ?? 0 }, organizations: organizationsWithOwners, memberships: memberships ?? [], subscriptions: subscriptions ?? [], sync: syncState ?? null });
     }
 
     if (action === "admin-sync" && req.method === "POST") {
