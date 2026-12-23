@@ -46,6 +46,17 @@ Deno.serve(async (req: Request) => {
       return json({ user: { id: user.id, email: user.email }, profile, memberships: memberships ?? [], subscriptions: subscriptions ?? [] });
     }
 
+    if (req.method === "PATCH" && action === "profile") {
+      const body = await req.json();
+      const fullName = String(body.full_name ?? "").trim().slice(0, 120);
+      if (fullName.length < 2) return json({ error: "Full name must contain at least 2 characters." }, 400);
+      const { data, error } = await client.from("user_profiles")
+        .upsert({ id: user.id, full_name: fullName, updated_at: new Date().toISOString() }, { onConflict: "id" })
+        .select("id,full_name").single();
+      if (error) throw error;
+      return json({ profile: data });
+    }
+
     if (req.method === "GET" && action === "plans") {
       const { data, error } = await client.from("plan_catalog").select("code,display_name,monthly_price_usd,features").eq("is_public", true).order("code");
       if (error) throw error;
