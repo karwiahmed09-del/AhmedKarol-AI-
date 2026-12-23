@@ -223,7 +223,7 @@ Deno.serve(async (req: Request) => {
     if (action === "health" && req.method === "GET") {
       const [{ count: opportunities }, { data: state }] = await Promise.all([
         supabase.from("opportunities").select("*", { count: "exact", head: true }),
-        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error").eq("id", true).maybeSingle(),
+        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status").eq("id", true).maybeSingle(),
       ]);
       return json({ status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0, sync: state ?? null });
     }
