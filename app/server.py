@@ -218,8 +218,8 @@ body{margin:0;background:#07111f;color:#eef6ff;font:16px system-ui}.wrap{max-wid
 <p><a href="/">Return to public tender search</a></p></main>
 <script>
 (function(){
-const URL="https://kqnlpbqmlxwcjvaqujic.supabase.co",KEY="sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA",API=URL+"/functions/v1/customer-portal",APP_URL="https://ahmedkarol-ai-mcp.onrender.com";
-const sb=window.supabase.createClient(URL,KEY);let token="",orgId="",members=[];
+const SUPABASE_URL="https://kqnlpbqmlxwcjvaqujic.supabase.co",KEY="sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA",API=SUPABASE_URL+"/functions/v1/customer-portal",APP_URL="https://ahmedkarol-ai-mcp.onrender.com";
+const sb=window.supabase.createClient(SUPABASE_URL,KEY);let token="",orgId="",members=[];
 const $=id=>document.getElementById(id),msg=t=>$("msg").textContent=t;
 async function api(action,method,body,params){const u=new URL(API);u.searchParams.set("action",action);Object.entries(params||{}).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u,{method:method||"GET",headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
 async function load(){const d=await api("bootstrap");members=d.memberships||[];$("orgs").replaceChildren();members.forEach(m=>{const o=document.createElement("option");o.value=m.organization_id;o.textContent=m.organizations.name+" ("+m.role+")";$("orgs").append(o)});orgId=members.length?members[0].organization_id:"";if(orgId){$("orgs").value=orgId;await loadSearches();await loadAlerts()}const p=await api("plans");$("plan").textContent="Available plans: "+p.plans.map(x=>x.display_name).join(", ")+" — pricing and checkout are not yet configured."}
