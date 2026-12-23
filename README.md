@@ -108,3 +108,13 @@ Workspace owners and administrators maintain the private company capability prof
 Team management supports owner/admin member lists, invitations by hashed one-time token, seven-day expiry, exact invited-email matching, role-limited invitations, cancellation and member removal. Invitation delivery is currently by copyable link; outbound email delivery is not configured.
 
 Known launch dependencies: configure Supabase Auth leaked-password protection (currently flagged by the project security advisor); configure an email provider/template for automatic invitations and account emails; configure a payment provider before charging subscriptions; and complete a real two-account invitation/tenant-isolation acceptance test. Tender document AI extraction and bid drafting remain separate upcoming modules.
+
+
+## Tender document intelligence and company copilot
+
+- Added a private, company-scoped document analysis pipeline for PDF, DOCX, XLSX/XLS, CSV and TXT uploads. PDF text extraction, Word text extraction and spreadsheet sheet extraction run in the authenticated Supabase Edge Function; scanned PDFs still need OCR.
+- Extracted text is stored in `tender_document_analyses`, with detected sections for deadlines, eligibility, bid security, performance security, financial capacity, experience, technical requirements, award criteria, delivery, submission method and certificates.
+- Added private company copilot conversations and message history. Every request verifies the Supabase user token and active organization membership. Data tables have RLS; direct client writes are revoked and privileged writes run through the Edge Function.
+- The copilot retrieves excerpts from the selected company's analysed documents and company capability profile. Generative responses are optional and require an `OPENAI_API_KEY` secret in Supabase Edge Function secrets; no provider key is currently configured. Without it, the interface transparently provides source retrieval rather than pretending to generate AI answers.
+- The private storage bucket remains non-public and now accepts CSV MIME type.
+- Remaining for full AI production: configure the model provider key, test a real PDF/DOCX/XLSX upload using a signed-in company account, verify cross-company isolation with two independent accounts, and add OCR for scanned PDFs.
