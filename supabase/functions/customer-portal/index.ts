@@ -198,7 +198,7 @@ Deno.serve(async (req: Request) => {
         .from("organization_members").select("role")
         .eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
       if (memberError) throw memberError;
-      if (!member || !["owner","admin"].includes(member.role)) return json({ error: "Workspace owner or administrator access required." }, 403);
+      if (!member) return json({ error: "Workspace membership required." }, 403);
       if (req.method === "GET") {
         const { data, error } = await adminClient.from("bidlens_company_capabilities")
           .select("id,organization_id,company_name,sectors,operating_regions,keywords,capabilities,certifications,annual_turnover,turnover_currency,updated_at")
@@ -206,6 +206,7 @@ Deno.serve(async (req: Request) => {
         if (error) throw error;
         return json({ capabilities: data ?? null });
       }
+      if (!["owner","admin"].includes(member.role)) return json({ error: "Workspace owner or administrator access required to edit the company profile." }, 403);
       const body = await req.json();
       const payload = {
         organization_id: orgId, created_by: user.id,
@@ -237,7 +238,7 @@ Deno.serve(async (req: Request) => {
       const { data: member, error: memberError } = await adminClient.from("organization_members")
         .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
       if (memberError) throw memberError;
-      if (!member || !["owner","admin"].includes(member.role)) return json({ error: "Workspace owner or administrator access required." }, 403);
+      if (!member) return json({ error: "Workspace membership required." }, 403);
       const [{ data: company, error: companyError }, { data: tender, error: tenderError }] = await Promise.all([
         adminClient.from("bidlens_company_capabilities").select("*").eq("organization_id", orgId).maybeSingle(),
         adminClient.from("opportunities").select("id,source,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status").eq("id", opportunityId).maybeSingle()
