@@ -99,13 +99,13 @@ Deno.serve(async (req: Request) => {
         .select("id,title").eq("organization_id", orgId).eq("user_id", user.id)
         .order("updated_at", { ascending: false }).limit(1).maybeSingle();
       if (latestError) throw latestError;
-      if (!latest) return json({ conversation_id: null, messages: [] });
+      if (!latest) return json({ conversation_id: null, messages: [], ai_configured: Boolean(Deno.env.get("OPENAI_API_KEY")) });
       const { data: messages, error: messagesError } = await admin.from("bidlens_assistant_messages")
         .select("id,role,content,sources,created_at").eq("conversation_id", latest.id)
         .eq("organization_id", orgId).eq("user_id", user.id)
         .order("created_at", { ascending: true }).limit(40);
       if (messagesError) throw messagesError;
-      return json({ conversation_id: latest.id, title: latest.title, messages: messages ?? [] });
+      return json({ conversation_id: latest.id, title: latest.title, messages: messages ?? [], ai_configured: Boolean(Deno.env.get("OPENAI_API_KEY")) });
     }
 
     if (action === "extract") {
