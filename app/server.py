@@ -6,12 +6,7 @@ from app.sources.ted import search_ted
 from app.sources.world_bank import search_world_bank_notices
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
-from app.remote import remote_health, remote_search, remote_sync
-from app.db import (
-    enqueue, list_queue, save_opportunity, list_opportunities,
-    save_company_profile, list_company_profiles as get_company_profiles,
-    match_opportunities_for_company, database_stats
-)
+from app.remote import remote_health, remote_search
 
 mcp = FastMCP(
     "BidLens AI",
@@ -27,7 +22,7 @@ def project_status() -> dict:
     return {
         "project": "BidLens AI",
         "stage": "MVP foundation",
-        "implemented": ["remote MCP server", "persistent Supabase procurement index", "public Supabase Edge API for health and search", "Supabase pg_cron six-hour ingestion schedule", "official TED Search API connector", "official World Bank Procurement Notices API connector", "global opportunity search", "interactive public tender search page", "GitHub Actions tests and Docker build validation", "Render deployment"],
+        "implemented": ["remote MCP server", "persistent Supabase procurement index", "public Supabase Edge API for health and search", "Supabase pg_cron six-hour ingestion schedule", "official TED Search API connector", "official World Bank Procurement Notices API connector", "global opportunity search", "interactive public tender search page", "GitHub Actions tests and Docker build validation", "Render-hosted MCP transport"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required"},
@@ -50,58 +45,13 @@ def list_supported_sources() -> list:
         {"name":"HAICOP / TUNEPS","coverage":"Tunisia","url":"https://www.tuneps.tn/","access":"Verify access and reuse terms","integration_status":"planned"}
     ]
 
-@mcp.tool()
-def sync_ted_opportunities(query: str = "publication-date>=today(-7) SORT BY publication-date DESC", limit: int = 100, page: int = 1, max_pages: int = 5) -> dict:
-    """Trigger the shared, rate-limited TED and World Bank import into persistent Supabase storage."""
-    return remote_sync()
 
 
-@mcp.tool()
-def sync_world_bank_opportunities(query: str = "", country: str = "", limit: int = 100, pages: int = 2, offset: int = 0) -> dict:
-    """Trigger the shared, rate-limited TED and World Bank import into persistent Supabase storage."""
-    return remote_sync()
-
-
-@mcp.tool()
-def add_opportunity(source: str, source_id: str, title: str, url: str,
-                    buyer: str = "", category: str = "", region: str = "",
-                    published_at: str = "", deadline: str = "",
-                    estimated_value: str = "", summary: str = "") -> dict:
-    """Save a public procurement opportunity using its public source URL."""
-    return save_opportunity({
-        "source":source, "source_id":source_id, "title":title, "url":url,
-        "buyer":buyer, "category":category, "region":region,
-        "published_at":published_at, "deadline":deadline,
-        "estimated_value":estimated_value, "summary":summary, "status":"open"
-    })
 
 @mcp.tool()
 def search_opportunities(query: str = "", region: str = "", limit: int = 50) -> dict:
     """Search the persistent Supabase-backed global procurement index."""
     return remote_search(query, region, limit)
-
-@mcp.tool()
-def sync_global_opportunities() -> dict:
-    """Trigger the rate-limited global TED and World Bank sync stored in Supabase."""
-    return remote_sync()
-
-@mcp.tool()
-def create_company_profile(name: str, sectors: str, regions: str = "",
-                           keywords: str = "", email: str = "") -> dict:
-    """Create a buyer profile to match relevant opportunities."""
-    profile_id=save_company_profile(name,sectors,regions,keywords,email)
-    return {"id":profile_id,"status":"created"}
-
-@mcp.tool()
-def list_company_profiles() -> list:
-    """List saved company profiles."""
-    return get_company_profiles()
-
-
-@mcp.tool()
-def match_opportunities_for_company_profile(profile_id: int, limit: int = 100) -> list:
-    """Rank open tenders against a saved company profile using transparent keyword overlap."""
-    return match_opportunities_for_company(profile_id, limit)
 
 
 
@@ -114,32 +64,6 @@ def database_health() -> dict:
 def database_overview() -> dict:
     """Return persistent procurement index counts and sync status from Supabase."""
     return remote_health()
-
-@mcp.tool()
-def create_content_brief(topic: str, fmt: str = "long", audience: str = "الجمهور العربي") -> dict:
-    """Create an Arabic faceless video production brief."""
-    if not topic.strip() or fmt not in ("long", "short"):
-        raise ValueError("topic is required; fmt must be long or short")
-    return {"channel":"AhmedKarol","topic":topic.strip(),"format":fmt,"audience":audience,
-            "language":"Arabic","visual_style":"مشاهد واقعية دون ظهور إنسان",
-            "voice":"تعليق صوتي عربي رجالي احترافي"}
-
-@mcp.tool()
-def enqueue_content(title: str, brief: str, fmt: str = "long") -> dict:
-    """Add a video brief to the legacy content queue; does not publish it."""
-    if not title.strip() or not brief.strip() or fmt not in ("long","short"):
-        raise ValueError("valid title, brief and format are required")
-    return {"id":enqueue(title.strip(),fmt,brief.strip()),"status":"queued"}
-
-@mcp.tool()
-def list_content_queue(limit: int = 50) -> list:
-    """List queued video content."""
-    return list_queue(limit)
-
-def run_scheduled_sync() -> dict:
-    """Ask Supabase to run the rate-limited global procurement refresh."""
-    return remote_sync()
-
 
 
 @mcp.custom_route("/", methods=["GET"])
@@ -318,8 +242,6 @@ async def opportunities_api(request: Request) -> JSONResponse:
         return JSONResponse({"status":"error","error":type(exc).__name__}, status_code=502)
 
 if __name__ == "__main__":
-    from app.scheduler import start_scheduler
-    start_scheduler(run_scheduled_sync)
     mcp.settings.host="0.0.0.0"
     mcp.settings.port=int(os.getenv("PORT","10000"))
     mcp.settings.streamable_http_path="/mcp"
