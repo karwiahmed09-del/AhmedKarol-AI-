@@ -161,7 +161,7 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
 <section class="hero"><div class="eyebrow">A clearer way to find opportunity</div>
 <h1>Find the right tender.<br><span style="color:var(--accent)">Before it passes you by.</span></h1>
 <p>BidLens AI brings public procurement opportunities into one searchable workspace, helping businesses discover relevant tenders, understand deadlines and focus on opportunities that fit their capabilities.</p>
-<div class="actions"><a class="btn" href="/mcp">Connect AI assistant</a><a class="btn secondary" href="#how">Explore the platform</a></div>
+<div class="actions"><a class="btn" href="/app">Open customer workspace</a><a class="btn secondary" href="#how">Explore the platform</a></div>
 </section>
 <section class="grid" id="how"><article class="card"><strong>Discover</strong><p>Search public procurement notices from official sources in one place.</p></article><article class="card"><strong>Match</strong><p>Compare tender keywords, sectors and locations with a company profile.</p></article><article class="card"><strong>Prioritize</strong><p>Review deadlines, buyers and source documents before deciding to bid.</p></article><article class="card"><strong>Stay informed</strong><p>Build a repeatable workflow for tracking new opportunities.</p></article></section>
 <section class="section" id="live-search">
@@ -209,29 +209,35 @@ async def customer_portal(request: Request) -> HTMLResponse:
     """Authenticated customer workspace for BidLens AI."""
     return HTMLResponse("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BidLens AI Workspace</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><style>
 body{margin:0;background:#07111f;color:#eef6ff;font:16px system-ui}.wrap{max-width:850px;margin:35px auto;padding:20px}.card{background:#10243a;border:1px solid #294158;border-radius:14px;padding:20px;margin:15px 0}input,button{padding:12px;margin:5px;border-radius:8px;border:1px solid #294158}input{background:#081625;color:white}button{background:#69e0bd;color:#062019;font-weight:bold;cursor:pointer}a{color:#69e0bd}.muted{color:#9db1c7}.hidden{display:none}
-</style></head><body><main class="wrap"><h1>BidLens AI — Customer Workspace</h1><p class="muted">Create an account, open your company workspace and save tender searches.</p>
-<section id="auth" class="card"><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password (8+ characters)"><input id="name" placeholder="Full name (new accounts)"><br><button id="login">Sign in</button><button id="signup">Create account</button><p id="msg"></p></section>
+</style></head><body><main class="wrap"><h1>BidLens AI — Customer Workspace</h1><p class="muted">Sign in to your BidLens AI owner account to manage your company workspace and tender searches.</p>
+<section id="auth" class="card"><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password (8+ characters)"><input id="name" placeholder="Full name (new accounts)"><br><button id="login">Sign in</button><button id="signup">Create account</button><button id="reset">Forgot password?</button></section>
+<p id="msg" role="status" aria-live="polite"></p>
+<section id="recovery" class="card hidden"><h2>Set a new password</h2><input id="new-password" type="password" placeholder="New password (8+ characters)"><button id="update-password">Save new password</button></section>
 <section id="app" class="hidden"><button id="logout">Sign out</button><div class="card"><h2>Company workspace</h2><input id="org" placeholder="Company name"><button id="create">Create workspace</button><select id="orgs"></select><p id="plan" class="muted"></p></div>
 <div class="card"><h2>Save a tender search</h2><input id="sname" placeholder="Search name"><input id="query" placeholder="Keywords"><input id="region" placeholder="Country / region"><button id="save">Save search</button><div id="searches"></div><h2>Alerts</h2><button id="refresh-alerts">Refresh alerts</button><div id="alerts" class="muted">No alerts yet.</div></div></section>
 <p><a href="/">Return to public tender search</a></p></main>
 <script>
 (function(){
-const URL="https://kqnlpbqmlxwcjvaqujic.supabase.co",KEY="sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA",API=URL+"/functions/v1/customer-portal";
+const URL="https://kqnlpbqmlxwcjvaqujic.supabase.co",KEY="sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA",API=URL+"/functions/v1/customer-portal",APP_URL="https://ahmedkarol-ai-mcp.onrender.com";
 const sb=window.supabase.createClient(URL,KEY);let token="",orgId="",members=[];
 const $=id=>document.getElementById(id),msg=t=>$("msg").textContent=t;
 async function api(action,method,body,params){const u=new URL(API);u.searchParams.set("action",action);Object.entries(params||{}).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u,{method:method||"GET",headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
 async function load(){const d=await api("bootstrap");members=d.memberships||[];$("orgs").replaceChildren();members.forEach(m=>{const o=document.createElement("option");o.value=m.organization_id;o.textContent=m.organizations.name+" ("+m.role+")";$("orgs").append(o)});orgId=members.length?members[0].organization_id:"";if(orgId){$("orgs").value=orgId;await loadSearches();await loadAlerts()}const p=await api("plans");$("plan").textContent="Available plans: "+p.plans.map(x=>x.display_name).join(", ")+" — pricing and checkout are not yet configured."}
 async function loadSearches(){const d=await api("saved-searches","GET",null,{organization_id:orgId});$("searches").replaceChildren();(d.searches||[]).forEach(s=>{const p=document.createElement("p");p.textContent=s.name+" — "+s.query+" — "+s.region;$("searches").append(p)})}
 async function loadAlerts(){const d=await api("alerts");$("alerts").replaceChildren();if(!(d.alerts||[]).length){$("alerts").textContent="No alerts yet. New matches are checked during scheduled refresh.";return}(d.alerts||[]).forEach(a=>{const p=document.createElement("p");p.textContent=a.title+" — "+a.body;$("alerts").append(p)})}
-async function enter(s){token=s.access_token;$("auth").classList.add("hidden");$("app").classList.remove("hidden");await load()}
+async function enter(s){token=s.access_token;$("auth").classList.add("hidden");$("recovery").classList.add("hidden");$("app").classList.remove("hidden");await load()}
 $("login").onclick=async()=>{try{const {data,error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error)throw error;await enter(data.session)}catch(e){msg(e.message)}};
-$("signup").onclick=async()=>{try{const {data,error}=await sb.auth.signUp({email:$("email").value,password:$("password").value,options:{data:{full_name:$("name").value}}});if(error)throw error;if(data.session)await enter(data.session);else msg("Check your email to confirm the account, then sign in.")}catch(e){msg(e.message)}};
+$("signup").onclick=async()=>{try{const {data,error}=await sb.auth.signUp({email:$("email").value,password:$("password").value,options:{emailRedirectTo:APP_URL+"/app",data:{full_name:$("name").value}}});if(error)throw error;if(data.session)await enter(data.session);else msg("Confirmation email sent. Open the confirmation link, then return to this website and sign in.")}catch(e){msg(e.message)}};
+$("reset").onclick=async()=>{try{const email=$("email").value.trim();if(!email)throw Error("Enter your account email first.");const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL+"/app"});if(error)throw error;msg("Password reset email sent. Open its link to set a new password.")}catch(e){msg(e.message)}};
+$("update-password").onclick=async()=>{try{const password=$("new-password").value;if(password.length<8)throw Error("Use at least 8 characters.");const {error}=await sb.auth.updateUser({password});if(error)throw error;msg("Password updated.");const {data}=await sb.auth.getSession();if(data.session)await enter(data.session)}catch(e){msg(e.message)}};
+let recovering=false;
+sb.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY"){recovering=true;token=session?.access_token||"";$("auth").classList.add("hidden");$("app").classList.add("hidden");$("recovery").classList.remove("hidden");msg("Choose a new password for your account.")}});
 $("logout").onclick=async()=>{await sb.auth.signOut();token="";$("app").classList.add("hidden");$("auth").classList.remove("hidden")};
 $("create").onclick=async()=>{try{await api("create-organization","POST",{name:$("org").value});await load()}catch(e){msg(e.message)}};
 $("orgs").onchange=async()=>{orgId=$("orgs").value;await loadSearches();await loadAlerts()};
 $("refresh-alerts").onclick=async()=>{try{await loadAlerts()}catch(e){msg(e.message)}};
 $("save").onclick=async()=>{try{if(!orgId)throw Error("Create a workspace first.");await api("save-search","POST",{organization_id:orgId,name:$("sname").value,query:$("query").value,region:$("region").value});await loadSearches()}catch(e){msg(e.message)}};
-sb.auth.getSession().then(({data})=>{if(data.session)enter(data.session).catch(e=>msg(e.message))});
+sb.auth.getSession().then(({data})=>{if(data.session&&!recovering)enter(data.session).catch(e=>msg(e.message))});
 })();
 </script></body></html>""")
 
