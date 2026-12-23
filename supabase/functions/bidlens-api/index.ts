@@ -153,8 +153,8 @@ Deno.serve(async (req: Request) => {
       return json({ status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0, sync: state ?? null });
     }
     if (action === "search" && req.method === "GET") {
-      const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
-      const region = (url.searchParams.get("region") || "").trim().slice(0, 80);
+      const q = (url.searchParams.get("q") || "").trim().slice(0, 120).replace(/[(),.%]/g, " ").replace(/\\s+/g, " ").trim();
+      const region = (url.searchParams.get("region") || "").trim().slice(0, 80).replace(/[(),.%]/g, " ").trim();
       const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || 50), 100));
       let query = supabase.from("opportunities")
         .select("id,source,source_id,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status")
