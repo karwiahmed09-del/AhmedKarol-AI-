@@ -4,11 +4,11 @@ BidLens AI is a global-first procurement discovery and company-fit platform.
 
 ## Implemented MVP
 - Remote MCP server over Streamable HTTP at `/mcp`.
-- PostgreSQL-compatible persistence adapter for Supabase, with SQLite fallback. Supabase schema exists; the live Render service still needs its `DATABASE_URL` secret before data is persistent.
+- Persistent procurement index in Supabase Postgres, exposed through a bounded Supabase Edge API so Render does not need a database password. SQLite remains only for the still-unmigrated company-profile/content-queue features.
 - Official TED Search API v3 read-only connector.
 - Official World Bank Procurement Notices API read-only connector (no key required; CC BY 4.0 attribution).
 - `sync_ted_opportunities`: manually fetch up to 10 pages (maximum 100 notices each).
-- Best-effort in-process TED and World Bank sync every six hours by default while the Render process remains awake.
+- Supabase Edge Function `bidlens-api` for health, live search and rate-limited sync; a Supabase `pg_cron` job invokes it every six hours independently of Render uptime.
 - Company profiles, keyword-overlap opportunity matching and database overview.
 - Original content brief and queue tools.
 - GitHub Actions CI for Python compilation, unit tests and production Docker image build validation.
