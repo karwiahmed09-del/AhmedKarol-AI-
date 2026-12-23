@@ -2,8 +2,6 @@ import os
 import logging
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
-from app.sources.ted import search_ted
-from app.sources.world_bank import search_world_bank_notices
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from app.remote import remote_health, remote_search
