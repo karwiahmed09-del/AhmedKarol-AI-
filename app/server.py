@@ -35,7 +35,7 @@ def project_status() -> dict:
             {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
             {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
         ],
-        "important_limit": "TED notices can be imported on demand through sync_ted_opportunities. A best-effort in-process sync runs every six hours while the Render free web process remains awake; sleeping or restarts interrupt it. Render free storage is ephemeral unless DATABASE_URL points to Supabase PostgreSQL. Alerts, authentication, billing and bid submission are not implemented.",
+        "important_limit": "TED notices can be imported on demand through sync_ted_opportunities. A best-effort in-process sync starts 30 seconds after each web-process start and then repeats every six hours; Render free sleeps after inactivity, so this is not a guaranteed schedule. Data is ephemeral until DATABASE_URL is configured. Render free storage is ephemeral until DATABASE_URL points to Supabase PostgreSQL. Alerts, authentication, billing, customer-facing accounts and bid submission are not implemented.",
     }
 
 @mcp.tool()
