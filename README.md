@@ -52,14 +52,14 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - AI document reading, compliance/eligibility analysis, bid drafting and bid submission are not implemented.
 - TED and World Bank are the only integrated sources. SAM.gov, UNGM, HAICOP and TUNEPS remain planned.
 - Matching is transparent keyword/region matching, not a legal eligibility decision or a trained AI ranking model.
-- Legacy SQLite modules remain in the repository for local tests but are no longer exposed as public MCP write tools or used by the customer workspace.
+- The unused local SQLite database and in-process scheduler prototypes have been removed; all persistent customer and tender data lives in Supabase.
 
 ## Architecture and platform responsibilities
 
 - **GitHub** is the source-of-truth repository: application code, Supabase Edge Functions, SQL migrations, tests and CI. It is not a runtime server.
 - **Supabase** is the persistent backend: Postgres, Auth, RLS, Edge Functions, private secrets, pg_cron and the tender index. Storage is available in the project, but no Storage bucket has been provisioned yet.
 - **Render** currently runs the Python Streamable HTTP MCP server and serves the landing page/customer portal. It is not the database and must not be treated as durable storage.
-- The Supabase project does not provide a general-purpose frontend website host through Edge Functions: HTML responses are rewritten to plain text on the normal project URL, and Supabase explicitly says Edge Functions are for APIs/data processing rather than serving websites. A static frontend could be evaluated on GitHub Pages, but that would not replace the Python MCP runtime by itself.
+- Supabase Edge Functions are API/data-processing runtimes, not general frontend hosting: HTML responses are rewritten to plain text on the normal project URL. Supabase custom domains are a paid API-domain feature and are explicitly not intended for hosting frontend apps. GitHub Pages is also unsuitable for this commercial SaaS because GitHub policy excludes sites primarily facilitating commercial transactions or commercial SaaS, and Pages cannot run Python server code.
 - The public data API is read-only for health/search. Privileged ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule.
 - The public MCP tool surface is now read-only for tender search/status. The previous local SQLite write tools and duplicate in-process sync scheduler were removed from production exposure.
 
