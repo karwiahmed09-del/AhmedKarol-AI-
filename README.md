@@ -15,12 +15,12 @@ The MCP endpoint is a protocol endpoint for compatible clients, not a browser ch
 
 ## Data index — audit snapshot, 23 December 2026
 
-The persistent opportunities table contains 619 records at the latest verified check (2026-12-23 20:26 UTC):
-- TED (European Union): 340 records; 29 distinct location values.
-- World Bank Procurement Notices: 200 records; 55 distinct location values.
-- UK Contracts Finder: 79 records; 4 distinct location values (63 currently marked open).
+The persistent opportunities table contains 1,994 records at the latest verified check (2026-12-23 20:30 UTC):
+- TED (European Union): 915 unique notices from the latest 30-day active search window.
+- World Bank Procurement Notices: 1,000 most recently indexed records from the official API.
+- UK Contracts Finder: 79 unique notices; 63 currently marked open.
 
-The global sync for TED and World Bank completed successfully at 20:26 UTC. UK Contracts Finder was fetched through the database egress path and 243 releases were examined/upserted across three pages, resolving to 79 unique tender IDs. Two pg_cron jobs now fetch and process this source every six hours (at minutes 20 and 25); the TED/World Bank sync remains at minute 15. The API health response now reports per-source counts, open counts, and geographic labels. Geographic labels are not guaranteed to be unique sovereign countries.
+The TED/World Bank sync completed successfully at 20:30:39 UTC, importing 1,000 TED and 1,000 World Bank page records (upserted by source and source ID). UK Contracts Finder was fetched through the database egress path and 243 releases were examined across three pages, resolving to 79 unique tender IDs. Two pg_cron jobs fetch and process this source every six hours (at minutes 20 and 25); the TED/World Bank sync remains at minute 15. The health API reports per-source counts and open counts. The geographic labels are not guaranteed to be unique sovereign countries. Deadline fields are missing from a significant share of source notices (especially TED and World Bank); the UI labels these as "not listed" and users must verify the official notice before bidding.
 
 These are indexed public notices, not a complete global tender feed. Users must verify amendments, eligibility and deadlines at the issuing authority's source.
 
@@ -61,7 +61,7 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - **Supabase** is the persistent backend: Postgres, Auth, RLS, Edge Functions, private secrets, pg_cron and the tender index. A private `bidlens-documents` bucket is provisioned (50 MB/file limit, PDF/Office/text MIME allowlist) with organization-member access and owner/admin deletion policies. The GitHub branch contains the upload/list/download/delete interface; verify the current Render deploy before calling it live.
 - **Render** currently runs the Python Streamable HTTP MCP server and serves the landing page/customer portal. It is not the database and must not be treated as durable storage.
 - Supabase Edge Functions are API/data-processing runtimes, not general frontend hosting: HTML responses are rewritten to plain text on the normal project URL. Supabase custom domains are a paid API-domain feature and are explicitly not intended for hosting frontend apps. GitHub Pages is also unsuitable for this commercial SaaS because GitHub policy excludes sites primarily facilitating commercial transactions or commercial SaaS, and Pages cannot run Python server code.
-- The public data API is read-only for health/search. Privileged ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule.
+- The public data API is read-only for health/search, supports source filtering and offset pagination, and reports source coverage. Privileged TED/World Bank ingestion is gated by a private 256-bit secret; the authenticated owner console can request manual sync, while pg_cron runs the six-hour schedule. UK Contracts Finder ingestion runs via two private database functions because its API blocks Supabase Edge Function egress but accepts Supabase database egress.
 - The public MCP tool surface is now read-only for tender search/status. The previous local SQLite write tools and duplicate in-process sync scheduler were removed from production exposure.
 
 ## Data attribution
