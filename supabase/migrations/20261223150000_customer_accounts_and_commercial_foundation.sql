@@ -75,8 +75,22 @@ as $$
   );
 $$;
 
+create or replace function public.is_bid_lens_org_creator(target_org uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $
+  select exists (
+    select 1 from public.organizations o
+    where o.id = target_org and o.created_by = auth.uid()
+  );
+$;
+
 grant execute on function public.is_bid_lens_org_member(uuid) to authenticated;
 grant execute on function public.is_bid_lens_org_admin(uuid) to authenticated;
+grant execute on function public.is_bid_lens_org_creator(uuid) to authenticated;
 
 alter table public.company_profiles
   add column if not exists organization_id uuid references public.organizations(id) on delete cascade,
@@ -189,10 +203,7 @@ drop policy if exists organization_members_insert_initial_owner on public.organi
 create policy organization_members_insert_initial_owner on public.organization_members
   for insert to authenticated with check (
     user_id = auth.uid() and role = 'owner'
-    and exists (
-      select 1 from public.organizations o
-      where o.id = organization_id and o.created_by = auth.uid()
-    )
+    and public.is_bid_lens_org_creator(organization_id)
   );
 drop policy if exists organization_members_update_admin on public.organization_members;
 create policy organization_members_update_admin on public.organization_members
@@ -278,6 +289,7 @@ grant select, update on public.user_profiles to authenticated;
 grant select, insert, update on public.organizations to authenticated;
 grant select, insert, update, delete on public.organization_members to authenticated;
 grant select, insert, update, delete on public.company_profiles to authenticated;
+grant usage, select on sequence public.company_profiles_id_seq to authenticated;
 grant select, insert, update, delete on public.saved_searches to authenticated;
 grant select, insert, update, delete on public.notification_preferences to authenticated;
 grant select, update on public.alert_events to authenticated;
