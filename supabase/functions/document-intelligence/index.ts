@@ -94,6 +94,20 @@ Deno.serve(async (req: Request) => {
     if (memberError) throw memberError;
     if (!member) return json({ error: "You are not a member of this company workspace." }, 403);
 
+    if (action === "history") {
+      const { data: latest, error: latestError } = await admin.from("bidlens_assistant_conversations")
+        .select("id,title").eq("organization_id", orgId).eq("user_id", user.id)
+        .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      if (latestError) throw latestError;
+      if (!latest) return json({ conversation_id: null, messages: [] });
+      const { data: messages, error: messagesError } = await admin.from("bidlens_assistant_messages")
+        .select("id,role,content,sources,created_at").eq("conversation_id", latest.id)
+        .eq("organization_id", orgId).eq("user_id", user.id)
+        .order("created_at", { ascending: true }).limit(40);
+      if (messagesError) throw messagesError;
+      return json({ conversation_id: latest.id, title: latest.title, messages: messages ?? [] });
+    }
+
     if (action === "extract") {
       const path = clean(body.storage_path, 700);
       if (!path.startsWith(orgId + "/") || path.split("/").length < 3) return json({ error: "Invalid company document path." }, 400);
