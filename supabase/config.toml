@@ -1,0 +1,4 @@
+project_id = "kqnlpbqmlxwcjvaqujic"
+
+[functions.bidlens-api]
+verify_jwt = false
