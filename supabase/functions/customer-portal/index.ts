@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
         : { data: [], error: null };
       if (subError) throw subError;
       const platformAdmin = await isPlatformAdmin();
-      return json({ user: { id: user.id, email: user.email }, profile, memberships: memberships ?? [], subscriptions: subscriptions ?? [], is_platform_admin: platformAdmin });
+      return json({ user: { id: user.id, email: user.email, full_name: String(user.user_metadata?.full_name ?? ""), company_name: String(user.user_metadata?.company_name ?? "") }, profile, memberships: memberships ?? [], subscriptions: subscriptions ?? [], is_platform_admin: platformAdmin });
     }
 
     if (req.method === "PATCH" && action === "profile") {
