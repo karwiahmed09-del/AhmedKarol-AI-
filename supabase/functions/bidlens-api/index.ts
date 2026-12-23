@@ -169,13 +169,19 @@ async function generateAlerts() {
   return { created, matched };
 }
 
-async function sync() {
+async function sync(force = false) {
   const now = new Date().toISOString();
   const cutoff = new Date(Date.now() - 5 * 60 * 60 * 1000 + 50 * 60 * 1000).toISOString();
-  const { data: lock, error: lockError } = await supabase
+  const staleRunningCutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  let lockQuery = supabase
     .from("sync_control")
     .update({ last_started_at: now, last_status: "running", last_error: null, updated_at: now })
-    .eq("id", true).lt("last_started_at", cutoff).select("id").maybeSingle();
+    .eq("id", true);
+  // Scheduled runs retain the six-hour cooldown. An authenticated platform owner may
+  // bypass that cooldown, but never a currently running job (except a stale one >30m).
+  if (force) lockQuery = lockQuery.or(`last_status.neq.running,last_started_at.lt.${staleRunningCutoff}`);
+  else lockQuery = lockQuery.lt("last_started_at", cutoff);
+  const { data: lock, error: lockError } = await lockQuery.select("id").maybeSingle();
   if (lockError) throw lockError;
   if (!lock) return { status: "rate_limited", message: "A sync has already started within the last six hours." };
 
@@ -249,7 +255,7 @@ Deno.serve(async (req: Request) => {
       let diff = 0;
       for (let i = 0; i < supplied.length; i++) diff |= supplied.charCodeAt(i) ^ storedSecret.charCodeAt(i);
       if (diff !== 0) return json({ error: "Unauthorized sync request" }, 401);
-      return json(await sync());
+      return json(await sync(url.searchParams.get("force") === "true"));
     }
     return json({ error: "Not found" }, 404);
   } catch (e) {
