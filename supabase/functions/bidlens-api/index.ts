@@ -128,7 +128,7 @@ async function generateAlerts() {
   let matched = 0;
   for (const search of searches) {
     const keywords = String(search.query ?? "").toLowerCase()
-      .split(/[^\\p{L}\\p{N}]+/u).filter((word: string) => word.length >= 3).slice(0, 12);
+      .split(/[^\p{L}\p{N}]+/u).filter((word: string) => word.length >= 3).slice(0, 12);
     const region = String(search.region ?? "").trim().toLowerCase();
     if (!keywords.length && !region) continue;
     const recipients = membersByOrg.get(search.organization_id) ?? [];
