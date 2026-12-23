@@ -6,6 +6,7 @@ BidLens AI is a global-first procurement discovery and company-fit platform.
 - Remote MCP server over Streamable HTTP at `/mcp`.
 - PostgreSQL persistence on Supabase (with SQLite fallback for local development), source/source-ID upsert deduplication.
 - Official TED Search API v3 read-only connector.
+- Official World Bank Procurement Notices API read-only connector (no key required; CC BY 4.0 attribution).
 - `sync_ted_opportunities`: manually fetch up to 10 pages (maximum 100 notices each).
 - Best-effort in-process TED sync every six hours by default.
 - Company profiles, keyword-overlap opportunity matching and database overview.
@@ -20,6 +21,7 @@ BidLens AI is a global-first procurement discovery and company-fit platform.
 
 ## Candidate official sources
 - TED EU: https://docs.ted.europa.eu/api/latest/search.html
+- World Bank Procurement Notices: https://search.worldbank.org/api/v2/procnotices (public API, no key required; CC BY 4.0 attribution).
 - SAM.gov: https://open.gsa.gov/api/get-opportunities-public-api/ (API key required)
 - UNGM: https://developer.ungm.org/ (OAuth access required)
 - World Bank procurement: https://financesone.worldbank.org/d/DS00979 (check dataset reuse terms)
