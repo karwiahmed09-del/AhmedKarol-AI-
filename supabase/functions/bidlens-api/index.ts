@@ -240,7 +240,18 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       return json({ status: "ok", count: data?.length ?? 0, opportunities: data ?? [] });
     }
-    if (action === "sync" && req.method === "POST") return json(await sync());
+    if (action === "sync" && req.method === "POST") {
+      const supplied = req.headers.get("x-bidlens-sync-secret") || "";
+      const { data: stored, error: secretError } = await supabase
+        .schema("private").from("runtime_secrets").select("secret").eq("name", "sync_api").maybeSingle();
+      if (secretError || !stored?.secret || supplied.length !== stored.secret.length) {
+        return json({ error: "Unauthorized sync request" }, 401);
+      }
+      let diff = 0;
+      for (let i = 0; i < supplied.length; i++) diff |= supplied.charCodeAt(i) ^ stored.secret.charCodeAt(i);
+      if (diff !== 0) return json({ error: "Unauthorized sync request" }, 401);
+      return json(await sync());
+    }
     return json({ error: "Not found" }, 404);
   } catch (e) {
     return json({ status: "error", error: String(e).slice(0, 1000) }, 500);
