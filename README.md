@@ -19,9 +19,9 @@ The persistent opportunities table contains 2,316 records at the latest verified
 - TED (European Union): 1,138 indexed notices.
 - World Bank Procurement Notices: 1,000 most recently indexed records; 892 marked open after deadline/status checks.
 - UK Contracts Finder: 79 unique notices; 63 marked open.
-- UK Find a Tender: 99 unique notices; 91 marked open.
+- UK Find a Tender: 149 unique notices; 128 marked open (two OCDS pages, with cursor-following enabled up to three pages).
 
-TED and World Bank sync successfully through the protected Supabase Edge API; the latest verified run imported 1,000 records from each API page window. UK Contracts Finder and UK Find a Tender are fetched through Supabase database egress and processed by private SQL functions because their public OCDS APIs work from database egress. Each UK source has two pg_cron jobs for fetch and process, every six hours. The health API reports per-source counts and open counts; its 134 geographic labels are not equivalent to 134 sovereign countries. Deadline fields are absent from many TED and World Bank notices (687 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
+TED and World Bank sync successfully through the protected Supabase Edge API; the latest verified run imported 1,000 records from each API page window. UK Contracts Finder and UK Find a Tender are fetched through Supabase database egress and processed by private SQL functions because their public OCDS APIs work from database egress. Each UK source has two pg_cron jobs for fetch and process, every six hours. Find a Tender follows its OCDS `links.next` cursor across up to three pages, processing follow-up pages at minutes 32, 37 and 42. The health API reports per-source counts and open counts; its 134 geographic labels are not equivalent to 134 sovereign countries. Deadline fields are absent from many TED and World Bank notices (687 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
 
 These are indexed public notices, not a complete global tender feed. Users must verify amendments, eligibility and deadlines at the issuing authority's source.
 
