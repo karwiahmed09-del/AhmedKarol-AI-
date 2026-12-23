@@ -121,7 +121,7 @@ Deno.serve(async (req: Request) => {
       const orgId = String(body.organization_id ?? "");
       const email = String(body.email ?? "").trim().toLowerCase();
       const role = String(body.role ?? "member");
-      if (!orgId || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 320) return json({ error: "Enter a valid business email address." }, 400);
+      if (!orgId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) return json({ error: "Enter a valid business email address." }, 400);
       if (!["admin","member"].includes(role)) return json({ error: "Invitations can only grant admin or member roles." }, 400);
       const { data: actor, error: actorError } = await adminClient.from("organization_members")
         .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
@@ -136,7 +136,7 @@ Deno.serve(async (req: Request) => {
         .insert({ organization_id: orgId, email, role, token_hash: tokenHash, invited_by: user.id, expires_at: expiresAt })
         .select("id,email,role,expires_at,created_at").single();
       if (inviteError) throw inviteError;
-      const appUrl = (Deno.env.get("BIDLENS_APP_URL") || "https://ahmedkarol-ai-mcp.onrender.com").replace(/\\/$/, "");
+      const appUrl = (Deno.env.get("BIDLENS_APP_URL") || "https://ahmedkarol-ai-mcp.onrender.com").replace(/\/$/, "");
       return json({ invitation, invite_url: appUrl + "/app?invite=" + rawToken, delivery: "copy_link" }, 201);
     }
 
@@ -247,7 +247,7 @@ Deno.serve(async (req: Request) => {
       if (!tender) return json({ error: "Tender not found." }, 404);
 
       const tokens = (value: unknown) => String(value ?? "").toLowerCase().normalize("NFKD")
-        .replace(/[\\u0300-\\u036f]/g,"").split(/[^\\p{L}\\p{N}]+/u).filter(x=>x.length>=3);
+        .replace(/[\u0300-\u036f]/g,"").split(/[^\p{L}\p{N}]+/u).filter(x=>x.length>=3);
       const unique = (values: string[]) => [...new Set(values)];
       const companyTerms = unique([...tokens(company.sectors), ...tokens(company.keywords), ...tokens(company.capabilities)]);
       const tenderTerms = unique([...tokens(tender.title), ...tokens(tender.category), ...tokens(tender.summary)]);
