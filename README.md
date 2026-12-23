@@ -40,7 +40,7 @@ These are indexed public notices, not a complete global tender feed. Users must 
 ## Known limitations and launch requirements
 
 - Supabase Auth's Site URL / Additional Redirect URLs must include the production URL `https://ahmedkarol-ai-mcp.onrender.com` and the workspace callback `https://ahmedkarol-ai-mcp.onrender.com/app`. Until this dashboard setting is confirmed, email confirmation and password-reset links may fall back to an incorrect URL.
-- The owner account exists and its email is confirmed, but it has no company workspace yet.
+- The owner account is confirmed, and a default `BidLens AI` workspace has been created with the account assigned the `owner` role and the free plan.
 - In-app alerts are implemented; outbound email, SMS and WhatsApp delivery are not implemented.
 - Subscription tables and plan labels exist, but pricing, checkout and payment collection are not implemented.
 - There is no embedded conversational AI assistant yet. The `/mcp` endpoint is for external MCP-compatible clients and should not be presented as a browser chat button.
