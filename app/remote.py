@@ -1,10 +1,11 @@
 """Read-only client for the public, rate-limited Supabase Edge API."""
 from __future__ import annotations
 import json
+import os
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-API_BASE = "https://kqnlpbqmlxwcjvaqujic.supabase.co/functions/v1/bidlens-api"
+API_BASE = os.getenv("BIDLENS_DATA_API_URL", "https://kqnlpbqmlxwcjvaqujic.supabase.co/functions/v1/bidlens-api").rstrip("/")
 
 def _request(action: str, params: dict | None = None, method: str = "GET") -> dict:
     query = {"action": action, **(params or {})}
