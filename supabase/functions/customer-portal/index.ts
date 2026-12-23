@@ -95,6 +95,103 @@ Deno.serve(async (req: Request) => {
     }
 
 
+
+    if (action === "team" && req.method === "GET") {
+      const orgId = url.searchParams.get("organization_id") || "";
+      if (!orgId || !adminClient) return json({ error: "A valid company workspace is required." }, 400);
+      const { data: actor, error: actorError } = await adminClient.from("organization_members")
+        .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
+      if (actorError) throw actorError;
+      if (!actor || !["owner","admin"].includes(actor.role)) return json({ error: "Workspace owner or administrator access required." }, 403);
+      const [{ data: members, error: membersError }, { data: invitations, error: invitationsError }] = await Promise.all([
+        adminClient.from("organization_members").select("id,user_id,role,created_at").eq("organization_id", orgId).order("created_at"),
+        adminClient.from("organization_invitations").select("id,email,role,expires_at,created_at").eq("organization_id", orgId).is("accepted_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false })
+      ]);
+      if (membersError || invitationsError) throw membersError || invitationsError;
+      const enriched = await Promise.all((members ?? []).map(async (m: any) => {
+        const { data } = await adminClient.auth.admin.getUserById(m.user_id);
+        return { ...m, email: data?.user?.email ?? "", full_name: String(data?.user?.user_metadata?.full_name ?? "") };
+      }));
+      return json({ members: enriched, invitations: invitations ?? [] });
+    }
+
+    if (action === "invite-member" && req.method === "POST") {
+      if (!adminClient) return json({ error: "Invitation service is temporarily unavailable." }, 503);
+      const body = await req.json();
+      const orgId = String(body.organization_id ?? "");
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const role = String(body.role ?? "member");
+      if (!orgId || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 320) return json({ error: "Enter a valid business email address." }, 400);
+      if (!["admin","member"].includes(role)) return json({ error: "Invitations can only grant admin or member roles." }, 400);
+      const { data: actor, error: actorError } = await adminClient.from("organization_members")
+        .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
+      if (actorError) throw actorError;
+      if (!actor || !["owner","admin"].includes(actor.role) || (role === "admin" && actor.role !== "owner")) return json({ error: "You do not have permission to grant this role." }, 403);
+      const { data: existing } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1 });
+      const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+      const rawToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, "0")).join("");
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawToken));
+      const tokenHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: invitation, error: inviteError } = await adminClient.from("organization_invitations")
+        .insert({ organization_id: orgId, email, role, token_hash: tokenHash, invited_by: user.id, expires_at: expiresAt })
+        .select("id,email,role,expires_at,created_at").single();
+      if (inviteError) throw inviteError;
+      const appUrl = (Deno.env.get("BIDLENS_APP_URL") || "https://ahmedkarol-ai-mcp.onrender.com").replace(/\\/$/, "");
+      return json({ invitation, invite_url: appUrl + "/app?invite=" + rawToken, delivery: "copy_link" }, 201);
+    }
+
+    if (action === "accept-invitation" && req.method === "POST") {
+      if (!adminClient) return json({ error: "Invitation service is temporarily unavailable." }, 503);
+      const body = await req.json();
+      const rawToken = String(body.token ?? "").trim().toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(rawToken)) return json({ error: "This invitation link is invalid." }, 400);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawToken));
+      const tokenHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+      const { data: invitation, error: inviteError } = await adminClient.from("organization_invitations")
+        .select("id,organization_id,email,role,expires_at,accepted_at").eq("token_hash", tokenHash).maybeSingle();
+      if (inviteError) throw inviteError;
+      if (!invitation || invitation.accepted_at || new Date(invitation.expires_at).getTime() <= Date.now()) return json({ error: "This invitation has expired or has already been used." }, 410);
+      if (!user.email || user.email.toLowerCase() !== invitation.email.toLowerCase()) return json({ error: "Sign in with the email address that received this invitation." }, 403);
+      const { error: memberError } = await adminClient.from("organization_members")
+        .upsert({ organization_id: invitation.organization_id, user_id: user.id, role: invitation.role }, { onConflict: "organization_id,user_id", ignoreDuplicates: true });
+      if (memberError) throw memberError;
+      const { error: acceptError } = await adminClient.from("organization_invitations")
+        .update({ accepted_at: new Date().toISOString() }).eq("id", invitation.id).is("accepted_at", null);
+      if (acceptError) throw acceptError;
+      return json({ status: "accepted", organization_id: invitation.organization_id, role: invitation.role });
+    }
+
+    if (action === "cancel-invitation" && req.method === "DELETE") {
+      if (!adminClient) return json({ error: "Invitation service is temporarily unavailable." }, 503);
+      const orgId = url.searchParams.get("organization_id") || "";
+      const inviteId = url.searchParams.get("id") || "";
+      const { data: actor, error: actorError } = await adminClient.from("organization_members")
+        .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
+      if (actorError) throw actorError;
+      if (!actor || !["owner","admin"].includes(actor.role)) return json({ error: "Workspace owner or administrator access required." }, 403);
+      const { error } = await adminClient.from("organization_invitations").delete().eq("id", inviteId).eq("organization_id", orgId).is("accepted_at", null);
+      if (error) throw error;
+      return json({ status: "cancelled" });
+    }
+
+    if (action === "remove-member" && req.method === "DELETE") {
+      if (!adminClient) return json({ error: "Team service is temporarily unavailable." }, 503);
+      const orgId = url.searchParams.get("organization_id") || "";
+      const memberId = url.searchParams.get("user_id") || "";
+      const { data: actor, error: actorError } = await adminClient.from("organization_members")
+        .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
+      if (actorError) throw actorError;
+      if (!actor || !["owner","admin"].includes(actor.role) || memberId === user.id) return json({ error: "You do not have permission to remove this member." }, 403);
+      const { data: target, error: targetError } = await adminClient.from("organization_members")
+        .select("role").eq("organization_id", orgId).eq("user_id", memberId).maybeSingle();
+      if (targetError) throw targetError;
+      if (!target || target.role === "owner" || (target.role === "admin" && actor.role !== "owner")) return json({ error: "Only the workspace owner can remove an administrator; the owner cannot be removed." }, 403);
+      const { error } = await adminClient.from("organization_members").delete().eq("organization_id", orgId).eq("user_id", memberId);
+      if (error) throw error;
+      return json({ status: "removed" });
+    }
+
     if ((action === "company-capabilities" && (req.method === "GET" || req.method === "PUT"))) {
       const orgId = url.searchParams.get("organization_id") || "";
       if (!orgId || !adminClient) return json({ error: "A valid company workspace is required." }, 400);
