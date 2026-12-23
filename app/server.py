@@ -212,7 +212,7 @@ body{margin:0;background:#07111f;color:#eef6ff;font:16px system-ui}.wrap{max-wid
 </style></head><body><main class="wrap"><h1>BidLens AI — Customer Workspace</h1><p class="muted">Create an account, open your company workspace and save tender searches.</p>
 <section id="auth" class="card"><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password (8+ characters)"><input id="name" placeholder="Full name (new accounts)"><br><button id="login">Sign in</button><button id="signup">Create account</button><p id="msg"></p></section>
 <section id="app" class="hidden"><button id="logout">Sign out</button><div class="card"><h2>Company workspace</h2><input id="org" placeholder="Company name"><button id="create">Create workspace</button><select id="orgs"></select><p id="plan" class="muted"></p></div>
-<div class="card"><h2>Save a tender search</h2><input id="sname" placeholder="Search name"><input id="query" placeholder="Keywords"><input id="region" placeholder="Country / region"><button id="save">Save search</button><div id="searches"></div></div></section>
+<div class="card"><h2>Save a tender search</h2><input id="sname" placeholder="Search name"><input id="query" placeholder="Keywords"><input id="region" placeholder="Country / region"><button id="save">Save search</button><div id="searches"></div><h2>Alerts</h2><button id="refresh-alerts">Refresh alerts</button><div id="alerts" class="muted">No alerts yet.</div></div></section>
 <p><a href="/">Return to public tender search</a></p></main>
 <script>
 (function(){
@@ -220,14 +220,16 @@ const URL="https://kqnlpbqmlxwcjvaqujic.supabase.co",KEY="sb_publishable_-3zRygb
 const sb=window.supabase.createClient(URL,KEY);let token="",orgId="",members=[];
 const $=id=>document.getElementById(id),msg=t=>$("msg").textContent=t;
 async function api(action,method,body,params){const u=new URL(API);u.searchParams.set("action",action);Object.entries(params||{}).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u,{method:method||"GET",headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
-async function load(){const d=await api("bootstrap");members=d.memberships||[];$("orgs").replaceChildren();members.forEach(m=>{const o=document.createElement("option");o.value=m.organization_id;o.textContent=m.organizations.name+" ("+m.role+")";$("orgs").append(o)});orgId=members.length?members[0].organization_id:"";if(orgId){$("orgs").value=orgId;await loadSearches()}const p=await api("plans");$("plan").textContent="Available plans: "+p.plans.map(x=>x.display_name).join(", ")+" — pricing and checkout are not yet configured."}
+async function load(){const d=await api("bootstrap");members=d.memberships||[];$("orgs").replaceChildren();members.forEach(m=>{const o=document.createElement("option");o.value=m.organization_id;o.textContent=m.organizations.name+" ("+m.role+")";$("orgs").append(o)});orgId=members.length?members[0].organization_id:"";if(orgId){$("orgs").value=orgId;await loadSearches();await loadAlerts()}const p=await api("plans");$("plan").textContent="Available plans: "+p.plans.map(x=>x.display_name).join(", ")+" — pricing and checkout are not yet configured."}
 async function loadSearches(){const d=await api("saved-searches","GET",null,{organization_id:orgId});$("searches").replaceChildren();(d.searches||[]).forEach(s=>{const p=document.createElement("p");p.textContent=s.name+" — "+s.query+" — "+s.region;$("searches").append(p)})}
+async function loadAlerts(){const d=await api("alerts");$("alerts").replaceChildren();if(!(d.alerts||[]).length){$("alerts").textContent="No alerts yet. New matches are checked during scheduled refresh.";return}(d.alerts||[]).forEach(a=>{const p=document.createElement("p");p.textContent=a.title+" — "+a.body;$("alerts").append(p)})}
 async function enter(s){token=s.access_token;$("auth").classList.add("hidden");$("app").classList.remove("hidden");await load()}
 $("login").onclick=async()=>{try{const {data,error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error)throw error;await enter(data.session)}catch(e){msg(e.message)}};
 $("signup").onclick=async()=>{try{const {data,error}=await sb.auth.signUp({email:$("email").value,password:$("password").value,options:{data:{full_name:$("name").value}}});if(error)throw error;if(data.session)await enter(data.session);else msg("Check your email to confirm the account, then sign in.")}catch(e){msg(e.message)}};
 $("logout").onclick=async()=>{await sb.auth.signOut();token="";$("app").classList.add("hidden");$("auth").classList.remove("hidden")};
 $("create").onclick=async()=>{try{await api("create-organization","POST",{name:$("org").value});await load()}catch(e){msg(e.message)}};
-$("orgs").onchange=async()=>{orgId=$("orgs").value;await loadSearches()};
+$("orgs").onchange=async()=>{orgId=$("orgs").value;await loadSearches();await loadAlerts()};
+$("refresh-alerts").onclick=async()=>{try{await loadAlerts()}catch(e){msg(e.message)}};
 $("save").onclick=async()=>{try{if(!orgId)throw Error("Create a workspace first.");await api("save-search","POST",{organization_id:orgId,name:$("sname").value,query:$("query").value,region:$("region").value});await loadSearches()}catch(e){msg(e.message)}};
 sb.auth.getSession().then(({data})=>{if(data.session)enter(data.session).catch(e=>msg(e.message))});
 })();
