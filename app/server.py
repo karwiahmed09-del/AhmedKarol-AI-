@@ -91,12 +91,14 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
 <section class="section" id="live-search">
 <div class="eyebrow">Live procurement index</div><h2>Search real opportunities</h2>
 <p>Search a persistent index of public notices collected from official TED, World Bank and UK Contracts Finder sources. Coverage is international but not yet exhaustive; additional country systems are being integrated.</p>
-<form id="search-form" style="display:grid;grid-template-columns:2fr 1fr auto;gap:10px;margin:22px 0">
+<form id="search-form" style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:10px;margin:22px 0">
 <input id="search-q" aria-label="Keywords" placeholder="Keywords, service, construction…" style="min-width:0;padding:13px;border-radius:9px;border:1px solid var(--line);background:#0d1b2c;color:var(--text)">
 <input id="search-region" aria-label="Country or region" placeholder="Country / region" style="min-width:0;padding:13px;border-radius:9px;border:1px solid var(--line);background:#0d1b2c;color:var(--text)">
+<select id="search-source" aria-label="Procurement source" style="min-width:0;padding:13px;border-radius:9px;border:1px solid var(--line);background:#0d1b2c;color:var(--text)"><option value="">All sources</option><option value="TED">TED · European Union</option><option value="World Bank">World Bank</option><option value="UK Contracts Finder">UK Contracts Finder</option></select>
 <button class="btn" type="submit" style="border:0;cursor:pointer">Search</button></form>
 <div id="search-status" role="status" aria-live="polite">Loading latest opportunities…</div>
-<div id="search-results" class="grid" style="margin:18px 0 35px"></div>
+<div id="search-results" class="grid" style="margin:18px 0 20px"></div>
+<div id="search-pagination" style="display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 35px"><button id="search-prev" class="btn secondary" type="button" disabled>Previous</button><span id="search-page-label" class="muted small">Page 1</span><button id="search-next" class="btn secondary" type="button" disabled>Next</button></div>
 </section>
 <section class="section"><div class="eyebrow">Official data connections</div><h2>Built on public procurement sources</h2><div class="sources"><span class="source">TED · European Union</span><span class="source">World Bank · International projects</span><span class="source">UK Contracts Finder · United Kingdom</span></div><p>Always verify eligibility, documents and deadlines on the issuing authority's official notice.</p></section>
 <footer class="foot">© 2026 BidLens AI · Independent procurement discovery tool. World Bank Procurement Notices data is attributed to the World Bank and used under CC BY 4.0. Not affiliated with TED or the World Bank.</footer>
@@ -104,26 +106,36 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
 <script>
 (function(){
  const form=document.getElementById("search-form"), status=document.getElementById("search-status"), results=document.getElementById("search-results");
+ const source=document.getElementById("search-source"), prev=document.getElementById("search-prev"), next=document.getElementById("search-next"), pageLabel=document.getElementById("search-page-label");
+ const pageSize=30; let offset=0,total=0;
  const esc=(v)=>String(v??"").slice(0,500);
  async function search(){
-  status.textContent="Searching the live procurement index…"; results.replaceChildren();
-  const p=new URLSearchParams({q:document.getElementById("search-q").value,region:document.getElementById("search-region").value,limit:"30"});
+  status.textContent="Searching official procurement sources…"; results.replaceChildren();
+  const p=new URLSearchParams({q:document.getElementById("search-q").value,region:document.getElementById("search-region").value,source:source.value,limit:String(pageSize),offset:String(offset)});
   try{
    const r=await fetch("/api/opportunities?"+p.toString(),{headers:{"Accept":"application/json"}});
    if(!r.ok) throw new Error("Search service unavailable ("+r.status+")");
-   const data=await r.json(); status.textContent=(data.count||0)+" opportunities found";
+   const data=await r.json(); total=data.count||0;
+   const page=Math.floor(offset/pageSize)+1,pages=Math.max(1,Math.ceil(total/pageSize));
+   status.textContent=total?total+" matching opportunities · showing "+(offset+1)+"–"+Math.min(total,offset+pageSize):"No matching notices. Try broader keywords or another region.";
+   pageLabel.textContent="Page "+page+" of "+pages;
+   prev.disabled=offset===0; next.disabled=offset+pageSize>=total;
    for(const item of (data.opportunities||[])){
     const card=document.createElement("article"); card.className="card";
     const title=document.createElement("strong"); title.textContent=esc(item.title);
     const meta=document.createElement("p"); meta.textContent=[item.source,item.region,item.buyer].filter(Boolean).join(" · ");
-    const deadline=document.createElement("p"); deadline.textContent=item.deadline?("Deadline: "+esc(item.deadline)):"Deadline not listed";
-    const link=document.createElement("a"); link.href=esc(item.url); link.target="_blank"; link.rel="noopener noreferrer"; link.textContent="View official notice ↗"; link.style.color="var(--accent)";
-    card.append(title,meta,deadline,link); results.append(card);
+    const deadline=document.createElement("p"); deadline.textContent=item.deadline?("Submission deadline: "+esc(item.deadline)):"Deadline not listed — verify in source notice";
+    const published=document.createElement("p"); published.textContent=item.published_at?("Published: "+esc(item.published_at)):"";
+    const link=document.createElement("a"); link.href=esc(item.url); link.target="_blank"; link.rel="noopener noreferrer"; link.textContent="Open official source ↗"; link.style.color="var(--accent)";
+    card.append(title,meta,published,deadline,link); results.append(card);
    }
-   if(!data.count) status.textContent="No matching notices. Try broader keywords or another region.";
-  }catch(e){status.textContent=e.message; }
+  }catch(e){status.textContent=e.message;prev.disabled=true;next.disabled=true;}
  }
- form.addEventListener("submit",e=>{e.preventDefault();search()}); search();
+ form.addEventListener("submit",e=>{e.preventDefault();offset=0;search()});
+ source.addEventListener("change",()=>{offset=0;search()});
+ prev.addEventListener("click",()=>{offset=Math.max(0,offset-pageSize);search()});
+ next.addEventListener("click",()=>{if(offset+pageSize<total){offset+=pageSize;search()}});
+ search();
 })();
 </script></body></html>""")
 
@@ -276,7 +288,9 @@ async def opportunities_api(request: Request) -> JSONResponse:
         q = request.query_params.get("q", "")
         region = request.query_params.get("region", "")
         limit = min(100, max(1, int(request.query_params.get("limit", "50"))))
-        return JSONResponse(remote_search(q, region, limit))
+        source = request.query_params.get("source", "")
+        offset = min(10000, max(0, int(request.query_params.get("offset", "0"))))
+        return JSONResponse(remote_search(q, region, limit, source, offset))
     except Exception as exc:
         logging.exception("Opportunity search failed")
         return JSONResponse({"status":"error","error":type(exc).__name__}, status_code=502)
