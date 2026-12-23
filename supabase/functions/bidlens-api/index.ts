@@ -95,6 +95,80 @@ async function worldBankPage(offset: number) {
   });
 }
 
+
+async function generateAlerts() {
+  const { data: searches, error: searchError } = await supabase
+    .from("saved_searches")
+    .select("id,organization_id,name,query,region")
+    .eq("is_active", true)
+    .limit(500);
+  if (searchError) throw new Error("Saved search lookup failed: " + searchError.message);
+  if (!searches?.length) return { created: 0, matched: 0 };
+
+  const orgIds = [...new Set(searches.map((s: any) => s.organization_id))];
+  const [{ data: members, error: memberError }, { data: opportunities, error: opportunityError }] = await Promise.all([
+    supabase.from("organization_members").select("organization_id,user_id").in("organization_id", orgIds).limit(2000),
+    supabase.from("opportunities")
+      .select("id,source,title,buyer,category,region,deadline,url,summary")
+      .eq("status", "open")
+      .order("published_at", { ascending: false })
+      .limit(500),
+  ]);
+  if (memberError) throw new Error("Workspace member lookup failed: " + memberError.message);
+  if (opportunityError) throw new Error("Opportunity lookup failed: " + opportunityError.message);
+
+  const membersByOrg = new Map<string, string[]>();
+  for (const member of members ?? []) {
+    const list = membersByOrg.get(member.organization_id) ?? [];
+    list.push(member.user_id);
+    membersByOrg.set(member.organization_id, list);
+  }
+
+  const rows: Record<string, unknown>[] = [];
+  let matched = 0;
+  for (const search of searches) {
+    const keywords = String(search.query ?? "").toLowerCase()
+      .split(/[^\\p{L}\\p{N}]+/u).filter((word: string) => word.length >= 3).slice(0, 12);
+    const region = String(search.region ?? "").trim().toLowerCase();
+    if (!keywords.length && !region) continue;
+    const recipients = membersByOrg.get(search.organization_id) ?? [];
+    if (!recipients.length) continue;
+
+    for (const opportunity of opportunities ?? []) {
+      const haystack = [opportunity.title, opportunity.buyer, opportunity.category, opportunity.summary]
+        .filter(Boolean).join(" ").toLowerCase();
+      const keywordMatch = !keywords.length || keywords.some((word: string) => haystack.includes(word));
+      const regionMatch = !region || String(opportunity.region ?? "").toLowerCase().includes(region);
+      if (!keywordMatch || !regionMatch) continue;
+      matched++;
+      for (const userId of recipients) {
+        rows.push({
+          organization_id: search.organization_id,
+          user_id: userId,
+          opportunity_id: opportunity.id,
+          match_key: String(search.id) + ":" + String(opportunity.id),
+          title: "New tender match: " + String(opportunity.title ?? "Procurement notice"),
+          body: [String(search.name ?? "Saved search"), String(opportunity.source ?? ""), String(opportunity.region ?? ""), opportunity.deadline ? "Deadline: " + String(opportunity.deadline) : ""].filter(Boolean).join(" · "),
+          source_url: opportunity.url ?? null,
+        });
+      }
+      if (rows.length >= 1000) break;
+    }
+    if (rows.length >= 1000) break;
+  }
+
+  let created = 0;
+  for (let i = 0; i < rows.length; i += 250) {
+    const batch = rows.slice(i, i + 250);
+    const { data, error } = await supabase.from("alert_events")
+      .upsert(batch, { onConflict: "user_id,match_key", ignoreDuplicates: true })
+      .select("id");
+    if (error) throw new Error("Alert creation failed: " + error.message);
+    created += data?.length ?? 0;
+  }
+  return { created, matched };
+}
+
 async function sync() {
   const now = new Date().toISOString();
   const cutoff = new Date(Date.now() - 5 * 60 * 60 * 1000 + 50 * 60 * 1000).toISOString();
@@ -125,11 +199,12 @@ async function sync() {
       }
       if (items.length < 100) break;
     }
+    const alertStats = await generateAlerts();
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
       last_finished_at: finished, last_status: "success", last_error: null, updated_at: finished,
     }).eq("id", true);
-    return { status: "success", ted_imported: tedCount, world_bank_imported: wbCount, finished_at: finished };
+    return { status: "success", ted_imported: tedCount, world_bank_imported: wbCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
   } catch (e) {
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
