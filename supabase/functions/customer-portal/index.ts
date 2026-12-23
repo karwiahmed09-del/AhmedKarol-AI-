@@ -371,14 +371,19 @@ Deno.serve(async (req: Request) => {
 
 
     if (req.method === "GET" && action === "alerts") {
-      const { data, error } = await client.from("alert_events").select("id,organization_id,opportunity_id,title,body,source_url,read_at,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
+      const orgId = url.searchParams.get("organization_id") || "";
+      if (!orgId) return json({ error: "organization_id is required" }, 400);
+      const { data, error } = await client.from("alert_events").select("id,organization_id,opportunity_id,title,body,source_url,read_at,created_at")
+        .eq("organization_id", orgId).eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
       return json({ alerts: data ?? [] });
     }
 
     if (req.method === "POST" && action === "mark-alert-read") {
       const body = await req.json();
-      const { error } = await client.from("alert_events").update({ read_at: new Date().toISOString() }).eq("id", body.id).eq("user_id", user.id);
+      if (!body.id || !body.organization_id) return json({ error: "Alert and company workspace are required." }, 400);
+      const { error } = await client.from("alert_events").update({ read_at: new Date().toISOString() })
+        .eq("id", body.id).eq("organization_id", body.organization_id).eq("user_id", user.id);
       if (error) throw error;
       return json({ status: "updated" });
     }
