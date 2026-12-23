@@ -157,7 +157,7 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:30px 0 70px}.card{background:linear-gradient(145deg,#10243a,#0b1727);border:1px solid var(--line);border-radius:16px;padding:22px}.card strong{display:block;font-size:18px;margin-bottom:7px}.card p{margin:0;font-size:14px}.section{padding:28px 0 54px}.section h2{font-size:30px;letter-spacing:-.5px}.sources{display:flex;gap:10px;flex-wrap:wrap}.source{border:1px solid var(--line);padding:9px 14px;border-radius:9px;color:#c4d4e5}.foot{border-top:1px solid var(--line);padding:22px 0;color:var(--muted);font-size:13px}
 [dir=rtl]{font-family:Tahoma,Arial,sans-serif}@media(max-width:600px){.hero{padding:60px 0 45px}.nav{gap:10px}#search-form{grid-template-columns:1fr!important}}
 </style></head><body><main class="wrap">
-<header class="nav"><div class="brand">BidLens <b>AI</b></div><span class="pill">GLOBAL PROCUREMENT INTELLIGENCE</span></header>
+<header class="nav"><div class="brand">BidLens <b>AI</b></div><span class="pill">GLOBAL PROCUREMENT INTELLIGENCE</span><a class="pill" href="/app">Customer workspace</a></header>
 <section class="hero"><div class="eyebrow">A clearer way to find opportunity</div>
 <h1>Find the right tender.<br><span style="color:var(--accent)">Before it passes you by.</span></h1>
 <p>BidLens AI brings public procurement opportunities into one searchable workspace, helping businesses discover relevant tenders, understand deadlines and focus on opportunities that fit their capabilities.</p>
@@ -200,6 +200,36 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
   }catch(e){status.textContent=e.message; }
  }
  form.addEventListener("submit",e=>{e.preventDefault();search()}); search();
+})();
+</script></body></html>""")
+
+
+@mcp.custom_route("/app", methods=["GET"])
+async def customer_portal(request: Request) -> HTMLResponse:
+    """Authenticated customer workspace for BidLens AI."""
+    return HTMLResponse("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BidLens AI Workspace</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><style>
+body{margin:0;background:#07111f;color:#eef6ff;font:16px system-ui}.wrap{max-width:850px;margin:35px auto;padding:20px}.card{background:#10243a;border:1px solid #294158;border-radius:14px;padding:20px;margin:15px 0}input,button{padding:12px;margin:5px;border-radius:8px;border:1px solid #294158}input{background:#081625;color:white}button{background:#69e0bd;color:#062019;font-weight:bold;cursor:pointer}a{color:#69e0bd}.muted{color:#9db1c7}.hidden{display:none}
+</style></head><body><main class="wrap"><h1>BidLens AI — Customer Workspace</h1><p class="muted">Create an account, open your company workspace and save tender searches.</p>
+<section id="auth" class="card"><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password (8+ characters)"><input id="name" placeholder="Full name (new accounts)"><br><button id="login">Sign in</button><button id="signup">Create account</button><p id="msg"></p></section>
+<section id="app" class="hidden"><button id="logout">Sign out</button><div class="card"><h2>Company workspace</h2><input id="org" placeholder="Company name"><button id="create">Create workspace</button><select id="orgs"></select><p id="plan" class="muted"></p></div>
+<div class="card"><h2>Save a tender search</h2><input id="sname" placeholder="Search name"><input id="query" placeholder="Keywords"><input id="region" placeholder="Country / region"><button id="save">Save search</button><div id="searches"></div></div></section>
+<p><a href="/">Return to public tender search</a></p></main>
+<script>
+(function(){
+const URL="https://kqnlpbqmlxwcjvaqujic.supabase.co",KEY="sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA",API=URL+"/functions/v1/customer-portal";
+const sb=window.supabase.createClient(URL,KEY);let token="",orgId="",members=[];
+const $=id=>document.getElementById(id),msg=t=>$("msg").textContent=t;
+async function api(action,method,body,params){const u=new URL(API);u.searchParams.set("action",action);Object.entries(params||{}).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u,{method:method||"GET",headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
+async function load(){const d=await api("bootstrap");members=d.memberships||[];$("orgs").replaceChildren();members.forEach(m=>{const o=document.createElement("option");o.value=m.organization_id;o.textContent=m.organizations.name+" ("+m.role+")";$("orgs").append(o)});orgId=members.length?members[0].organization_id:"";if(orgId){$("orgs").value=orgId;await loadSearches()}const p=await api("plans");$("plan").textContent="Available plans: "+p.plans.map(x=>x.display_name).join(", ")+" — pricing and checkout are not yet configured."}
+async function loadSearches(){const d=await api("saved-searches","GET",null,{organization_id:orgId});$("searches").replaceChildren();(d.searches||[]).forEach(s=>{const p=document.createElement("p");p.textContent=s.name+" — "+s.query+" — "+s.region;$("searches").append(p)})}
+async function enter(s){token=s.access_token;$("auth").classList.add("hidden");$("app").classList.remove("hidden");await load()}
+$("login").onclick=async()=>{try{const {data,error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error)throw error;await enter(data.session)}catch(e){msg(e.message)}};
+$("signup").onclick=async()=>{try{const {data,error}=await sb.auth.signUp({email:$("email").value,password:$("password").value,options:{data:{full_name:$("name").value}}});if(error)throw error;if(data.session)await enter(data.session);else msg("Check your email to confirm the account, then sign in.")}catch(e){msg(e.message)}};
+$("logout").onclick=async()=>{await sb.auth.signOut();token="";$("app").classList.add("hidden");$("auth").classList.remove("hidden")};
+$("create").onclick=async()=>{try{await api("create-organization","POST",{name:$("org").value});await load()}catch(e){msg(e.message)}};
+$("orgs").onchange=async()=>{orgId=$("orgs").value;await loadSearches()};
+$("save").onclick=async()=>{try{if(!orgId)throw Error("Create a workspace first.");await api("save-search","POST",{organization_id:orgId,name:$("sname").value,query:$("query").value,region:$("region").value});await loadSearches()}catch(e){msg(e.message)}};
+sb.auth.getSession().then(({data})=>{if(data.session)enter(data.session).catch(e=>msg(e.message))});
 })();
 </script></body></html>""")
 
