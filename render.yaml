@@ -6,6 +6,8 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     envVars:
+      - key: DATABASE_URL
+        sync: false
       - key: DATABASE_PATH
         value: /tmp/ahmedkarol.db
       - key: PORT
