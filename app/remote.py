@@ -27,5 +27,11 @@ def _request(action: str, params: dict | None = None, method: str = "GET") -> di
 def remote_health() -> dict:
     return _request("health")
 
-def remote_search(query: str = "", region: str = "", limit: int = 50) -> dict:
-    return _request("search", {"q":query[:120], "region":region[:80], "limit":max(1,min(int(limit),100))})
+def remote_search(query: str = "", region: str = "", limit: int = 50, source: str = "", offset: int = 0) -> dict:
+    return _request("search", {
+        "q": query[:120],
+        "region": region[:80],
+        "source": source[:80],
+        "limit": max(1, min(int(limit), 100)),
+        "offset": max(0, min(int(offset), 10000)),
+    })
