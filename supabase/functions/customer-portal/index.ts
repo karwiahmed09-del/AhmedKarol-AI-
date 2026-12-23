@@ -94,6 +94,129 @@ Deno.serve(async (req: Request) => {
       return json({ result }, response.ok ? 200 : response.status);
     }
 
+
+    if ((action === "company-capabilities" && (req.method === "GET" || req.method === "PUT"))) {
+      const orgId = url.searchParams.get("organization_id") || "";
+      if (!orgId || !adminClient) return json({ error: "A valid company workspace is required." }, 400);
+      const { data: member, error: memberError } = await adminClient
+        .from("organization_members").select("role")
+        .eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
+      if (memberError) throw memberError;
+      if (!member || !["owner","admin"].includes(member.role)) return json({ error: "Workspace owner or administrator access required." }, 403);
+      if (req.method === "GET") {
+        const { data, error } = await adminClient.from("bidlens_company_capabilities")
+          .select("id,organization_id,company_name,sectors,operating_regions,keywords,capabilities,certifications,annual_turnover,turnover_currency,updated_at")
+          .eq("organization_id", orgId).maybeSingle();
+        if (error) throw error;
+        return json({ capabilities: data ?? null });
+      }
+      const body = await req.json();
+      const payload = {
+        organization_id: orgId, created_by: user.id,
+        company_name: String(body.company_name ?? "").trim().slice(0,160),
+        sectors: String(body.sectors ?? "").trim().slice(0,1500),
+        operating_regions: String(body.operating_regions ?? "").trim().slice(0,1000),
+        keywords: String(body.keywords ?? "").trim().slice(0,1500),
+        capabilities: String(body.capabilities ?? "").trim().slice(0,5000),
+        certifications: String(body.certifications ?? "").trim().slice(0,2000),
+        annual_turnover: body.annual_turnover === "" || body.annual_turnover == null ? null : Number(body.annual_turnover),
+        turnover_currency: String(body.turnover_currency ?? "USD").trim().slice(0,3).toUpperCase() || "USD",
+        updated_at: new Date().toISOString(),
+      };
+      if (payload.company_name.length < 2) return json({ error: "Company name must contain at least 2 characters." }, 400);
+      if (payload.annual_turnover !== null && (!Number.isFinite(payload.annual_turnover) || payload.annual_turnover < 0)) return json({ error: "Annual turnover must be a non-negative number." }, 400);
+      const { data, error } = await adminClient.from("bidlens_company_capabilities")
+        .upsert(payload, { onConflict: "organization_id" })
+        .select("id,organization_id,company_name,sectors,operating_regions,keywords,capabilities,certifications,annual_turnover,turnover_currency,updated_at").single();
+      if (error) throw error;
+      return json({ capabilities: data, status: "saved" });
+    }
+
+    if (action === "assess-tender" && req.method === "POST") {
+      if (!adminClient) return json({ error: "Assessment service is temporarily unavailable." }, 503);
+      const body = await req.json();
+      const orgId = String(body.organization_id ?? "");
+      const opportunityId = Number(body.opportunity_id);
+      if (!orgId || !Number.isSafeInteger(opportunityId) || opportunityId <= 0) return json({ error: "A valid workspace and tender ID are required." }, 400);
+      const { data: member, error: memberError } = await adminClient.from("organization_members")
+        .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
+      if (memberError) throw memberError;
+      if (!member || !["owner","admin"].includes(member.role)) return json({ error: "Workspace owner or administrator access required." }, 403);
+      const [{ data: company, error: companyError }, { data: tender, error: tenderError }] = await Promise.all([
+        adminClient.from("bidlens_company_capabilities").select("*").eq("organization_id", orgId).maybeSingle(),
+        adminClient.from("opportunities").select("id,source,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status").eq("id", opportunityId).maybeSingle()
+      ]);
+      if (companyError || tenderError) throw companyError || tenderError;
+      if (!company) return json({ error: "Complete the company capability profile before assessing tenders." }, 409);
+      if (!tender) return json({ error: "Tender not found." }, 404);
+
+      const tokens = (value: unknown) => String(value ?? "").toLowerCase().normalize("NFKD")
+        .replace(/[\\u0300-\\u036f]/g,"").split(/[^\\p{L}\\p{N}]+/u).filter(x=>x.length>=3);
+      const unique = (values: string[]) => [...new Set(values)];
+      const companyTerms = unique([...tokens(company.sectors), ...tokens(company.keywords), ...tokens(company.capabilities)]);
+      const tenderTerms = unique([...tokens(tender.title), ...tokens(tender.category), ...tokens(tender.summary)]);
+      const matched = companyTerms.filter(x=>tenderTerms.includes(x));
+      const unmatched = companyTerms.filter(x=>!tenderTerms.includes(x)).slice(0,20);
+      const regionTerms = tokens(company.operating_regions);
+      const tenderRegion = tokens(tender.region);
+      const regionMatch = !regionTerms.length || regionTerms.some(x=>tenderRegion.includes(x));
+      const deadlineDate = tender.deadline ? new Date(tender.deadline) : null;
+      const deadlineValid = deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() >= Date.now();
+      const deadlineUnknown = !tender.deadline;
+      const statusClosed = String(tender.status).toLowerCase() !== "open" || (deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
+      const keywordScore = companyTerms.length ? Math.round(45 * matched.length / companyTerms.length) : 15;
+      const regionScore = !regionTerms.length ? 10 : (regionMatch ? 20 : 0);
+      const deadlineScore = statusClosed ? 0 : (deadlineUnknown ? 5 : 20);
+      const dataScore = (tender.buyer ? 5 : 0) + (tender.category ? 5 : 0) + (tender.summary ? 5 : 0);
+      const score = Math.max(0, Math.min(100, keywordScore + regionScore + deadlineScore + dataScore));
+      const missing = [];
+      if (!company.capabilities) missing.push("Add a detailed description of products, services and delivery capacity.");
+      if (!company.certifications) missing.push("List mandatory quality, safety and industry certifications.");
+      if (company.annual_turnover == null) missing.push("Add annual turnover; check whether the tender has a minimum financial threshold.");
+      if (!tender.deadline) missing.push("Submission deadline is not present in the indexed record; verify the official notice.");
+      if (!tender.summary) missing.push("Tender description is incomplete; open the official notice and obtain its full documents.");
+      if (!regionMatch) missing.push("The tender country/region does not match the company's declared operating regions.");
+      const strengths = [];
+      if (matched.length) strengths.push("Matched capability terms: " + matched.slice(0,12).join(", "));
+      if (regionMatch && regionTerms.length) strengths.push("The tender region matches a declared operating region.");
+      if (tender.buyer) strengths.push("Buyer identity is available in the indexed record.");
+      const risks = [];
+      if (statusClosed) risks.push("The notice is marked closed or its indexed deadline has passed.");
+      if (deadlineUnknown) risks.push("No submission deadline is indexed.");
+      if (!regionMatch) risks.push("Geographic coverage mismatch.");
+      if (!company.certifications) risks.push("Company certifications have not been provided; mandatory compliance cannot be checked.");
+      if (score >= 70 && !statusClosed) {} 
+      const readiness = statusClosed ? "weak_fit" : (score >= 70 ? "strong_fit" : (score >= 40 ? "review_required" : "weak_fit"));
+      const assessment = {
+        method: "explainable_rules_v1", generated_at: new Date().toISOString(),
+        disclaimer: "Preliminary screening only. This is not legal, financial or procurement eligibility advice. Confirm every requirement in the official tender documents.",
+        score_components: { keyword_match: keywordScore, geographic_fit: regionScore, deadline: deadlineScore, record_completeness: dataScore },
+        matched_terms: matched.slice(0,30), other_company_terms: unmatched,
+        strengths, risks, missing_information: missing,
+        checklist: ["Confirm legal eligibility and country restrictions","Check mandatory certifications and licenses","Verify turnover, accounts and financial guarantees","Review technical specifications and delivery capacity","Check bid security, performance bond and insurance","Confirm submission format, language and portal requirements","Verify deadline and all addenda on the official notice"]
+      };
+      const { data: saved, error: saveError } = await adminClient.from("tender_assessments")
+        .upsert({ organization_id: orgId, created_by: user.id, opportunity_id: opportunityId, fit_score: score, readiness, assessment },
+          { onConflict: "organization_id,opportunity_id" })
+        .select("id,fit_score,readiness,assessment,created_at").single();
+      if (saveError) throw saveError;
+      return json({ assessment: saved, tender: { id: tender.id, title: tender.title, url: tender.url } });
+    }
+
+    if (action === "assessment-history" && req.method === "GET") {
+      const orgId = url.searchParams.get("organization_id") || "";
+      if (!orgId || !adminClient) return json({ error: "A valid company workspace is required." }, 400);
+      const { data: member, error: memberError } = await adminClient.from("organization_members")
+        .select("role").eq("organization_id", orgId).eq("user_id", user.id).maybeSingle();
+      if (memberError) throw memberError;
+      if (!member) return json({ error: "Workspace membership required." }, 403);
+      const { data, error } = await adminClient.from("tender_assessments")
+        .select("id,opportunity_id,fit_score,readiness,assessment,created_at,opportunities(title,source,region,deadline,url)")
+        .eq("organization_id", orgId).order("created_at", { ascending: false }).limit(50);
+      if (error) throw error;
+      return json({ assessments: data ?? [] });
+    }
+
     if (req.method === "GET" && action === "plans") {
       const { data, error } = await client.from("plan_catalog").select("code,display_name,monthly_price_usd,features").eq("is_public", true).order("code");
       if (error) throw error;
