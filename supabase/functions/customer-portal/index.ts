@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
       if (!(await isPlatformAdmin()) || !adminClient) return json({ error: "Platform administrator access required" }, 403);
       const { data: storedSecret, error: secretError } = await adminClient.rpc("get_bid_lens_sync_secret");
       if (secretError || !storedSecret) throw secretError || new Error("Sync credential is not configured");
-      const response = await fetch(supabaseUrl + "/functions/v1/bidlens-api?action=sync", {
+      const response = await fetch(supabaseUrl + "/functions/v1/bidlens-api?action=sync&force=true", {
         method: "POST",
         headers: { "Content-Type": "application/json", "apikey": anonKey, "x-bidlens-sync-secret": storedSecret },
         body: "{}",
