@@ -241,7 +241,9 @@ async function loadCapabilities(){
  if(!orgId)return;
  const d=await api("company-capabilities","GET",null,{organization_id:orgId});
  const c=d.capabilities||{};
- $("cap-company").value=c.company_name||"";
+ const workspaceName=(membership&&membership.organizations&&membership.organizations.name)||"";
+ $("cap-company").value=c.company_name||workspaceName;
+ if(!c.company_name)notice("capability-status","Your company capability profile has not been saved yet. The workspace name is prefilled as a suggestion; replace it with your legal company name if different, complete the business details and save.");
  $("cap-sectors").value=c.sectors||"";$("cap-regions").value=c.operating_regions||"";
  $("cap-keywords").value=c.keywords||"";$("cap-capabilities").value=c.capabilities||"";
  $("cap-certifications").value=c.certifications||"";$("cap-turnover").value=c.annual_turnover??"";
