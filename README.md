@@ -11,9 +11,9 @@ BidLens AI is an early public beta for discovering procurement notices, matching
 - Persistent backend: Supabase (Postgres, Auth, Storage, Edge Functions and pg_cron)
 - Runtime: Render Docker web service
 
-The latest verified live Render deploy is commit `f37e1bc5a604ac8cfbb09d2143b83ce9849cf886` from 2026-12-24 18:08 UTC. Render is configured for automatic deploys from `main`, but it has not yet recorded a deploy for the latest GitHub changes; the BOAMP source filter added to the landing page is therefore in GitHub but not yet confirmed live. The Supabase data API and Edge Functions were deployed and tested independently.
+The latest verified live Render deploy is commit `4f4f1a3bfd6e460cdd1c2f8a838978fefc2f8c06` (deploy `dep-dcmnh9vb9u1s73dth7ug`), live at 2026-12-24 19:56 UTC. The `BIDLENS_RELEASE` health field reports the same commit SHA. Live checks returned HTTP 200 for `/health`, `/`, `/app`, `/api/opportunities?source=CanadaBuys` and `/api/opportunities?source=BOAMP&region=France`; the homepage now exposes both BOAMP and CanadaBuys filters.
 
-## Data index — verified 24 December 2026, 19:46 UTC
+## Data index — verified 24 December 2026, 19:53 UTC
 
 | Source | Stored records | Open | Manual review | Closed |
 |---|---:|---:|---:|---:|
