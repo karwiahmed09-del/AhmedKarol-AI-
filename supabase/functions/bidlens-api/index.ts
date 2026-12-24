@@ -47,6 +47,32 @@ function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: cors });
 }
 
+async function pause(ms: number) {
+  await new Promise(resolve => setTimeout(resolve, ms));
+}
+async function fetchWithRetry(url: string, init: RequestInit, label: string, timeoutMs = 40000): Promise<Response> {
+  const retryable = new Set([429, 500, 502, 503, 504]);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (error) {
+      if (attempt === 3) throw new Error(label + " network error after retries: " + String(error));
+      await pause(Math.min(8000, 1000 * (2 ** attempt)));
+      continue;
+    }
+    if (response.ok) return response;
+    const body = await response.text();
+    if (!retryable.has(response.status) || attempt === 3) {
+      throw new Error(label + " API HTTP " + response.status + ": " + body.slice(0, 700));
+    }
+    const retryAfter = Number(response.headers.get("retry-after") || 0);
+    const delayMs = retryAfter > 0 ? Math.min(30000, retryAfter * 1000) : Math.min(8000, 1000 * (2 ** attempt));
+    await pause(delayMs);
+  }
+  throw new Error(label + " API request failed after retries");
+}
+
 async function tedPage(query: string, page: number) {
   const fields = [
     "publication-number", "publication-date", "notice-title", "buyer-name", "buyer-country",
@@ -54,17 +80,15 @@ async function tedPage(query: string, page: number) {
     "deadline-date-part", "estimated-value-proc", "estimated-value-cur-proc", "notice-type",
     "form-type", "BT-02-notice",
   ];
-  const res = await fetch("https://api.ted.europa.eu/v3/notices/search", {
+  const res = await fetchWithRetry("https://api.ted.europa.eu/v3/notices/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "BidLensAI/1.0" },
     body: JSON.stringify({
       query, fields, page, limit: 250, scope: "ACTIVE", checkQuerySyntax: false,
       paginationMode: "PAGE_NUMBER", onlyLatestVersions: true,
     }),
-    signal: AbortSignal.timeout(45000),
-  });
+  }, "TED", 45000);
   const payload = await res.json();
-  if (!res.ok) throw new Error("TED API HTTP " + res.status + ": " + JSON.stringify(payload).slice(0, 700));
   if (payload.timedOut) throw new Error("TED search timed out");
   const items = (payload.notices ?? []).flatMap((item: Record<string, unknown>) => {
     const id = first(item["publication-number"]);
@@ -88,11 +112,9 @@ async function tedPage(query: string, page: number) {
 
 async function worldBankPage(offset: number) {
   const p = new URLSearchParams({ format: "json", apilang: "en", rows: "100", os: String(offset), srt: "noticedate desc,id asc" });
-  const res = await fetch("https://search.worldbank.org/api/v2/procnotices?" + p.toString(), {
+  const res = await fetchWithRetry("https://search.worldbank.org/api/v2/procnotices?" + p.toString(), {
     headers: { "Accept": "application/json", "User-Agent": "BidLensAI/1.0" },
-    signal: AbortSignal.timeout(40000),
-  });
-  if (!res.ok) throw new Error("World Bank API HTTP " + res.status);
+  }, "World Bank", 40000);
   const payload = await res.json();
   const raw = payload.procnotices ?? [];
   const values = Array.isArray(raw) ? raw : Object.values(raw);
