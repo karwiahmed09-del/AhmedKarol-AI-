@@ -124,3 +124,16 @@
 
 
 - **مزامنة يدوية موثقة:** استدعاء المزامنة المحمي نجح HTTP 200؛ `ted_pages_processed=30`, `ted_imported=7312`, `world_bank_imported=2000`, `sam_gov_imported=0` لعدم وجود مفتاح SAM. ارتفع إجمالي قاعدة البيانات من 30,763 إلى 30,913 سجلاً (+150 صافياً). ما زال استرجاع TED متعدد الدفعات مستمراً، ويستكمل في دورات لاحقة.
+
+
+## تكامل التطبيقات الثلاثة — فحص مباشر 24 ديسمبر 2026، 14:32 UTC
+
+- **GitHub → Render:** خدمة Render `ahmedkarol-ai-mcp` مرتبطة مباشرة بالمستودع `karwiahmed09-del/AhmedKarol-AI-`، والفرع `main`، وAuto Deploy مضبوط على commit. أحدث نشر حي هو `dep-dcmhmvbtqb8s738db970` على commit `e9336e23`. أحدث HEAD في GitHub هو `a26f59f5`؛ المقارنة تؤكد أن التغييرات بعد commit الحي اقتصرت على `README.md` و`PROJECT_AUDIT_AR.md`، أي لا توجد شيفرة تشغيلية متأخرة عن النشر.
+- **Render → Supabase:** إعداد Render يحتوي `BIDLENS_DATA_API_URL`، و`app/remote.py` يستخدمه للوصول إلى Supabase Edge API. اختُبرت الطلبات من Supabase pg_net إلى Render `/health` و`/api/opportunities` وإلى Supabase `bidlens-api?action=health`؛ الثلاثة أعادت HTTP 200. كلا مساري الصحة أعلنا 31,197 سجل مناقصة، مما يؤكد أن Render يقرأ فهرس Supabase نفسه.
+- **Supabase:** المشروع `BidLens-AI` حالته `ACTIVE_HEALTHY` في Frankfurt، ومحرك Postgres 17.12. وظائف Edge النشطة: `bidlens-api` v33، `customer-portal` v17، `document-intelligence` v10. عدد سجلات `public.opportunities` الحالي 31,197، وكل الجداول المعروضة في public وstorage عليها RLS.
+- **GitHub CI:** أحدث تشغيلين 278 و279 ناجحان. Render يستخدم نفس المستودع والفرع، لكن أحدث نشر تشغيلي ما زال commit `e9336e23`؛ التغييرات الأحدث توثيقية فقط.
+- **مساعد AI في الواجهة:** تبويب/وظيفة المساعد موجودة في واجهة العميل، وكودها يستدعي `document-intelligence`. لكن فحص Health الحالي للدالة أعاد HTTP 200 مع `ai_key_present=true` و`ai_provider_valid=false` و`ai_provider_status=invalid_api_key` و`ocr_enabled=false`. إذن وجود المساعد في المنتج مؤكد، لكن صلاحية مزود التوليد وOCR ليست مؤكدة/فعالة حالياً.
+- **Render Projects:** لا يوجد حالياً أي Render Project grouping في مساحة العمل؛ الخدمة موجودة خارج Project. لا توجد أداة متاحة لإنشاء/إضافة Project grouping مباشرة. لذلك لا أصف التطبيقات الثلاثة بأنها مجموعة داخل Render Project واحد.
+- **Blueprint:** أنشأت Blueprint باسم `BidLens AI — GitHub + Render`، المعرف `exs-dcmhuo6i0phs738j6nkg`، مرتبطاً بمستودع GitHub وفرع main وملف render.yaml، مع خيار اعتماد الخدمة الحالية بدلاً من إنشاء خدمة ثانية. التخطيط نجح لكنه **لم يُطبّق بعد**؛ يعرض تغييرات إعداد Render تشمل تفعيل health check على `/health` وإضافة PORT وإزالة قيمة static publish path القديمة. لا يتم اعتماد الخطة قبل موافقة المالك على هذه التغييرات.
+- **نتيجة الربط الوظيفي:** GitHub يحفظ المصدر والاختبارات، Render يشغّل التطبيق من المستودع، وRender يتصل بـSupabase API كمخزن البيانات والمصادقة/الوظائف. هذه روابط تشغيلية مثبتة باختبارات HTTP؛ أما تجميعها في Render Project واحد فليس موجوداً بعد.
+
