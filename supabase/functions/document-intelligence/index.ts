@@ -107,6 +107,31 @@ Deno.serve(async (req: Request) => {
     return json({ status: "ok", service: "BidLens document intelligence", ai_configured: Boolean(Deno.env.get("OPENAI_API_KEY")), supported_formats: ["PDF", "DOCX", "XLSX", "XLS", "CSV", "TXT"], ocr_enabled: Boolean(Deno.env.get("OPENAI_API_KEY")), ocr_provider: Deno.env.get("OPENAI_API_KEY") ? "OpenAI Responses API visual PDF input" : null, ocr_max_pdf_mb: 15 });
   }
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
+  const internalSecret = req.headers.get("x-bidlens-sync-secret") || "";
+  if (internalSecret) {
+    try {
+      const serviceUrl = Deno.env.get("SUPABASE_URL")!;
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+      const admin = createClient(serviceUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: expected, error: secretError } = await admin.rpc("get_bid_lens_sync_secret");
+      if (secretError || !expected || internalSecret !== expected) return json({ error: "Authentication required" }, 401);
+      const apiKey = Deno.env.get("OPENAI_API_KEY") || "";
+      if (!apiKey) return json({ error: "AI provider is not configured" }, 503);
+      const model = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
+      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ model, messages: [{ role: "user", content: "Reply with exactly BIDLENS_AI_OK and nothing else." }], temperature: 0, max_tokens: 12 }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok) return json({ status: "failed", provider_status: response.status }, 502);
+      const completion = await response.json();
+      const output = String(completion.choices?.[0]?.message?.content || "").trim();
+      return json({ status: output === "BIDLENS_AI_OK" ? "ok" : "unexpected_output", mode: "generative_ai", model, output });
+    } catch (error) {
+      return json({ status: "failed", error: error instanceof Error ? error.message : "AI self-test failed" }, 500);
+    }
+  }
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "Authentication required" }, 401);
 
