@@ -47,22 +47,20 @@ function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: cors });
 }
 
-async function tedPage(query: string, iterationNextToken: string | null) {
+async function tedPage(query: string, page: number) {
   const fields = [
     "publication-number", "publication-date", "notice-title", "buyer-name", "buyer-country",
     "classification-cpv", "deadline-receipt-tender-date-lot", "deadline", "deadline-date-lot",
     "deadline-date-part", "estimated-value-proc", "estimated-value-cur-proc", "notice-type",
     "form-type", "BT-02-notice",
   ];
-  const body: Record<string, unknown> = {
-    query, fields, page: 1, limit: 250, scope: "ACTIVE", checkQuerySyntax: false,
-    paginationMode: "ITERATION", onlyLatestVersions: true,
-  };
-  if (iterationNextToken) body.iterationNextToken = iterationNextToken;
   const res = await fetch("https://api.ted.europa.eu/v3/notices/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "BidLensAI/1.0" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      query, fields, page, limit: 250, scope: "ACTIVE", checkQuerySyntax: false,
+      paginationMode: "PAGE_NUMBER", onlyLatestVersions: true,
+    }),
     signal: AbortSignal.timeout(45000),
   });
   const payload = await res.json();
@@ -85,11 +83,7 @@ async function tedPage(query: string, iterationNextToken: string | null) {
       status: !deadline || !Number.isFinite(deadlineTimestamp(deadline)) ? "review_required" : deadlinePassed(deadline) ? "closed" : "open",
     }];
   });
-  return {
-    items,
-    nextToken: typeof payload.iterationNextToken === "string" && payload.iterationNextToken.length ? payload.iterationNextToken : null,
-    total: Number(payload.totalNoticeCount || 0),
-  };
+  return { items, total: Number(payload.totalNoticeCount || 0) };
 }
 
 async function worldBankPage(offset: number) {
@@ -217,73 +211,97 @@ async function sync(force = false) {
   if (!lock) return { status: "rate_limited", message: "A sync has already started within the last six hours." };
 
   let tedCount = 0, wbCount = 0, tedPagesThisRun = 0;
-  let tedQuery = "";
-  let tedToken: string | null = null;
-  let tedPagesProcessed = 0;
-  let tedTotalNotices = 0;
+  let tedPagesProcessed = 0, tedCycleProcessed = 0, tedCycleExpected = 0;
+  let tedWindowIndex = 1, tedPageNumber = 1, tedWindowTotal: number | null = null;
+  let tedWindows: Array<{ query: string; total: number | null }> = [];
   let tedCycleStartedAt = now;
   try {
     const { data: cursorState, error: cursorStateError } = await supabase.from("sync_control")
-      .select("ted_iteration_query,ted_iteration_next_token,ted_iteration_started_at,ted_iteration_pages_processed,ted_iteration_total_notices")
+      .select("ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at")
       .eq("id", true).maybeSingle();
     if (cursorStateError) throw cursorStateError;
-    tedQuery = cursorState?.ted_iteration_query || "";
-    tedToken = cursorState?.ted_iteration_next_token || null;
-    tedPagesProcessed = Number(cursorState?.ted_iteration_pages_processed || 0);
-    tedTotalNotices = Number(cursorState?.ted_iteration_total_notices || 0);
-    tedCycleStartedAt = cursorState?.ted_iteration_started_at || now;
-    if (!tedQuery || !tedToken) {
-      const endDate = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-      const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
-      tedQuery = "publication-date>=" + startDate + " AND publication-date<=" + endDate +
-        " AND form-type=competition AND (deadline-receipt-tender-date-lot>=" + endDate +
-        " OR deadline-date-lot>=" + endDate + " OR deadline-date-part>=" + endDate + ") SORT BY publication-date DESC";
-      tedToken = null;
+    tedWindows = Array.isArray(cursorState?.ted_page_windows) ? cursorState.ted_page_windows : [];
+    tedWindowIndex = Number(cursorState?.ted_page_window_index || 1);
+    tedPageNumber = Number(cursorState?.ted_page_number || 1);
+    tedWindowTotal = cursorState?.ted_page_window_total ? Number(cursorState.ted_page_window_total) : null;
+    tedPagesProcessed = Number(cursorState?.ted_page_pages_processed || 0);
+    tedCycleProcessed = Number(cursorState?.ted_page_cycle_processed || 0);
+    tedCycleExpected = Number(cursorState?.ted_page_cycle_expected || 0);
+    tedCycleStartedAt = cursorState?.ted_page_cycle_started_at || now;
+
+    if (!tedWindows.length) {
+      const end = new Date();
+      const start = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const addDays = (date: Date, days: number) => new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+      const fmt = (date: Date) => date.toISOString().slice(0, 10).replace(/-/g, "");
+      const deadlineCutoff = fmt(end);
+      const ranges = [
+        [start, addDays(start, 9)],
+        [addDays(start, 10), addDays(start, 19)],
+        [addDays(start, 20), end],
+      ];
+      tedWindows = ranges.map(([from, to]) => ({
+        query: "publication-date>=" + fmt(from) + " AND publication-date<=" + fmt(to) +
+          " AND form-type=competition AND (deadline-receipt-tender-date-lot>=" + deadlineCutoff +
+          " OR deadline-date-lot>=" + deadlineCutoff + " OR deadline-date-part>=" + deadlineCutoff + ") SORT BY publication-date DESC",
+        total: null,
+      }));
+      tedWindowIndex = 1;
+      tedPageNumber = 1;
+      tedWindowTotal = null;
       tedPagesProcessed = 0;
-      tedTotalNotices = 0;
+      tedCycleProcessed = 0;
+      tedCycleExpected = 0;
       tedCycleStartedAt = now;
     }
+
     for (let page = 0; page < 30; page++) {
-      let pageResult;
-      try {
-        pageResult = await tedPage(tedQuery, tedToken);
-      } catch (e) {
-        const message = String(e);
-        if (tedToken && /iterationNextToken|iteration.*token|invalid.*token|token.*invalid/i.test(message)) {
-          const endDate = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-          const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
-          tedQuery = "publication-date>=" + startDate + " AND publication-date<=" + endDate +
-            " AND form-type=competition AND (deadline-receipt-tender-date-lot>=" + endDate +
-            " OR deadline-date-lot>=" + endDate + " OR deadline-date-part>=" + endDate + ") SORT BY publication-date DESC";
-          tedToken = null;
-          tedPagesProcessed = 0;
-          tedTotalNotices = 0;
-          tedCycleStartedAt = new Date().toISOString();
-          pageResult = await tedPage(tedQuery, null);
-        } else {
-          throw e;
-        }
+      const currentWindow = tedWindows[tedWindowIndex - 1];
+      if (!currentWindow) throw new Error("TED page-window cursor is invalid");
+      const pageResult = await tedPage(currentWindow.query, tedPageNumber);
+      if (!currentWindow.total) {
+        currentWindow.total = pageResult.total;
+        tedWindowTotal = pageResult.total;
+        tedCycleExpected += pageResult.total;
+      } else {
+        tedWindowTotal = Number(currentWindow.total);
       }
-      if (pageResult.total > 0) tedTotalNotices = pageResult.total;
+      if (tedWindowTotal > 15000) throw new Error("TED date window exceeds the 15,000-notice pagination limit");
       if (pageResult.items.length) {
         const { error } = await supabase.from("opportunities").upsert(pageResult.items, { onConflict: "source,source_id" });
         if (error) throw new Error("TED database upsert failed: " + error.message);
         tedCount += pageResult.items.length;
+        tedCycleProcessed += pageResult.items.length;
       }
-      tedToken = pageResult.nextToken;
       tedPagesProcessed++;
       tedPagesThisRun++;
+      const maxPage = Math.max(1, Math.ceil(tedWindowTotal / 250));
+      if (tedPageNumber < maxPage) {
+        tedPageNumber++;
+      } else if (tedWindowIndex < tedWindows.length) {
+        tedWindowIndex++;
+        tedPageNumber = 1;
+        tedWindowTotal = null;
+      } else {
+        tedWindows = [];
+        tedWindowIndex = 1;
+        tedPageNumber = 1;
+        tedWindowTotal = null;
+      }
       const progressTime = new Date().toISOString();
       const { error: progressError } = await supabase.from("sync_control").update({
-        ted_iteration_query: tedToken ? tedQuery : null,
-        ted_iteration_next_token: tedToken,
-        ted_iteration_started_at: tedCycleStartedAt,
-        ted_iteration_pages_processed: tedPagesProcessed,
-        ted_iteration_total_notices: tedTotalNotices,
+        ted_page_windows: tedWindows.length ? tedWindows : null,
+        ted_page_window_index: tedWindowIndex,
+        ted_page_number: tedPageNumber,
+        ted_page_window_total: tedWindowTotal,
+        ted_page_pages_processed: tedPagesProcessed,
+        ted_page_cycle_processed: tedCycleProcessed,
+        ted_page_cycle_expected: tedCycleExpected,
+        ted_page_cycle_started_at: tedCycleStartedAt,
         updated_at: progressTime,
       }).eq("id", true);
-      if (progressError) throw new Error("TED iteration cursor update failed: " + progressError.message);
-      if (!tedToken) break;
+      if (progressError) throw new Error("TED page cursor update failed: " + progressError.message);
+      if (!tedWindows.length) break;
     }
     for (let offset = 0; offset < 2000; offset += 100) {
       const items = await worldBankPage(offset);
@@ -300,7 +318,7 @@ async function sync(force = false) {
     await supabase.from("sync_control").update({
       last_finished_at: finished, last_status: "success", last_error: null, updated_at: finished,
     }).eq("id", true);
-    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, total_notices: tedTotalNotices, in_progress: Boolean(tedToken) }, world_bank_imported: wbCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
+    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
   } catch (e) {
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
@@ -319,7 +337,7 @@ Deno.serve(async (req: Request) => {
     if (action === "health" && req.method === "GET") {
       const [{ count: opportunities }, { data: state }, { data: firstRows, error: firstError, count: rowCount }] = await Promise.all([
         supabase.from("opportunities").select("*", { count: "exact", head: true }),
-        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error,ted_iteration_started_at,ted_iteration_pages_processed,ted_iteration_total_notices,ted_iteration_next_token").eq("id", true).maybeSingle(),
+        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error,ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at").eq("id", true).maybeSingle(),
         supabase.from("opportunities").select("source,region,status", { count: "exact" }).range(0, 999),
       ]);
       if (firstError) throw firstError;
