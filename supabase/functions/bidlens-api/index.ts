@@ -142,6 +142,60 @@ async function worldBankPage(offset: number) {
 }
 
 
+async function boampPage(offset: number, fromDate: string, toDate: string) {
+  const where = 'dateparution >= "' + fromDate + '" AND datelimitereponse >= "' + toDate + '" AND nature = "APPEL_OFFRE"';
+  const params = new URLSearchParams({
+    limit: "100",
+    offset: String(offset),
+    where,
+    order_by: "dateparution desc",
+  });
+  const response = await fetchWithRetry(
+    "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records?" + params.toString(),
+    { headers: { "Accept": "application/json", "User-Agent": "BidLensAI/1.0" } },
+    "BOAMP",
+    30000,
+  );
+  const payload = await response.json();
+  const records = Array.isArray(payload.results) ? payload.results : [];
+  const items = records.flatMap((row: Record<string, unknown>) => {
+    const id = first(row.idweb || row.id);
+    const title = first(row.objet);
+    if (!id || !title) return [];
+    const deadline = first(row.datelimitereponse);
+    const departments = Array.isArray(row.code_departement)
+      ? row.code_departement.map(first).filter(Boolean).join(", ")
+      : first(row.code_departement);
+    const category = first(row.descripteur_libelle || row.type_marche_facette || row.type_marche);
+    const officialUrl = first(row.url_avis) || "https://www.boamp.fr/pages/avis/?q=idweb:" + encodeURIComponent(id);
+    const status = !deadline || !Number.isFinite(deadlineTimestamp(deadline))
+      ? "review_required"
+      : deadlinePassed(deadline) ? "closed" : "open";
+    return [{
+      source: "BOAMP",
+      source_id: id,
+      title,
+      buyer: first(row.nomacheteur),
+      category,
+      region: departments ? "France · Département " + departments : "France",
+      published_at: first(row.dateparution),
+      deadline,
+      estimated_value: "",
+      url: officialUrl,
+      summary: [
+        first(row.nature_libelle),
+        first(row.procedure_libelle),
+        first(row.famille_libelle),
+        first(row.type_marche_facette),
+        "Official BOAMP notice. Verify the original notice and all lot deadlines before bidding.",
+      ].filter(Boolean).join(" · "),
+      status,
+    }];
+  });
+  return { items, total: Number(payload.total_count || 0) };
+}
+
+
 
 async function generateAlerts() {
   const { data: searches, error: searchError } = await supabase
@@ -277,14 +331,16 @@ async function sync(force = false) {
   if (lockError) throw lockError;
   if (!lock) return { status: "rate_limited", message: "A sync has already started within the last six hours." };
 
-  let tedCount = 0, wbCount = 0, samCount = 0, tedPagesThisRun = 0;
+  let tedCount = 0, wbCount = 0, samCount = 0, boampCount = 0, tedPagesThisRun = 0;
+  let boampPageOffset = 0, boampTotalCount = 0;
+  let boampWindowFrom = "", boampWindowTo = "";
   let tedPagesProcessed = 0, tedCycleProcessed = 0, tedCycleExpected = 0;
   let tedWindowIndex = 1, tedPageNumber = 1, tedWindowTotal: number | null = null;
   let tedWindows: Array<{ query: string; total: number | null }> = [];
   let tedCycleStartedAt = now;
   try {
     const { data: cursorState, error: cursorStateError } = await supabase.from("sync_control")
-      .select("ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at")
+      .select("ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at,boamp_page_offset,boamp_window_from,boamp_window_to,boamp_total_count")
       .eq("id", true).maybeSingle();
     if (cursorStateError) throw cursorStateError;
     tedWindows = Array.isArray(cursorState?.ted_page_windows) ? cursorState.ted_page_windows : [];
@@ -295,6 +351,10 @@ async function sync(force = false) {
     tedCycleProcessed = Number(cursorState?.ted_page_cycle_processed || 0);
     tedCycleExpected = Number(cursorState?.ted_page_cycle_expected || 0);
     tedCycleStartedAt = cursorState?.ted_page_cycle_started_at || now;
+    boampPageOffset = Number(cursorState?.boamp_page_offset || 0);
+    boampTotalCount = Number(cursorState?.boamp_total_count || 0);
+    boampWindowFrom = cursorState?.boamp_window_from || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    boampWindowTo = cursorState?.boamp_window_to || new Date().toISOString().slice(0, 10);
 
     if (!tedWindows.length) {
       const end = new Date();
@@ -393,12 +453,42 @@ async function sync(force = false) {
       }
     }
 
+    // BOAMP is a free official French procurement API. Persist its pagination cursor
+    // so a 7-day open-notice window can be backfilled across multiple scheduled runs.
+    for (let page = 0; page < 10; page++) {
+      const result = await boampPage(boampPageOffset, boampWindowFrom, boampWindowTo);
+      if (!boampTotalCount) boampTotalCount = result.total;
+      if (result.items.length) {
+        const { error } = await supabase.from("opportunities").upsert(result.items, { onConflict: "source,source_id" });
+        if (error) throw new Error("BOAMP database upsert failed: " + error.message);
+        boampCount += result.items.length;
+      }
+      boampPageOffset += 100;
+      const completed = boampPageOffset >= boampTotalCount;
+      if (completed) {
+        const nextEnd = new Date();
+        boampWindowFrom = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        boampWindowTo = nextEnd.toISOString().slice(0, 10);
+        boampPageOffset = 0;
+        boampTotalCount = 0;
+      }
+      const { error: boampCursorError } = await supabase.from("sync_control").update({
+        boamp_page_offset: boampPageOffset,
+        boamp_window_from: boampWindowFrom,
+        boamp_window_to: boampWindowTo,
+        boamp_total_count: boampTotalCount,
+        updated_at: new Date().toISOString(),
+      }).eq("id", true);
+      if (boampCursorError) throw new Error("BOAMP cursor update failed: " + boampCursorError.message);
+      if (completed) break;
+    }
+
     const alertStats = await generateAlerts();
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
       last_finished_at: finished, last_status: "success", last_error: null, updated_at: finished,
     }).eq("id", true);
-    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
+    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, boamp_imported: boampCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
   } catch (e) {
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
@@ -417,7 +507,7 @@ Deno.serve(async (req: Request) => {
     if (action === "health" && req.method === "GET") {
       const [{ count: opportunities }, { data: state }, { data: firstRows, error: firstError, count: rowCount }] = await Promise.all([
         supabase.from("opportunities").select("*", { count: "exact", head: true }),
-        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error,ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at").eq("id", true).maybeSingle(),
+        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error,ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at,boamp_page_offset,boamp_window_from,boamp_window_to,boamp_total_count").eq("id", true).maybeSingle(),
         supabase.from("opportunities").select("source,region,status", { count: "exact" }).range(0, 999),
       ]);
       if (firstError) throw firstError;
@@ -444,6 +534,7 @@ Deno.serve(async (req: Request) => {
       return json({
         status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0,
         integrations: {
+          boamp_france: { configured: true, access: "official_free_open_data_api" },
           sam_gov: { configured: Boolean(Deno.env.get("SAM_GOV_API_KEY")) },
           ungm: { configured: Boolean(Deno.env.get("UNGM_CLIENT_ID") && Deno.env.get("UNGM_CLIENT_SECRET") && Deno.env.get("UNGM_REFRESH_TOKEN")) },
           tunisia_haicop: { configured: Boolean(Deno.env.get("HAICOP_API_URL") && Deno.env.get("HAICOP_API_TOKEN")) },
