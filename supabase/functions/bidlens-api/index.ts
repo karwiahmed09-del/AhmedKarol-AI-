@@ -385,6 +385,14 @@ Deno.serve(async (req: Request) => {
       })).sort((a, b) => b.records - a.records);
       return json({
         status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0,
+        integrations: {
+          sam_gov: { configured: Boolean(Deno.env.get("SAM_GOV_API_KEY")) },
+          ungm: { configured: Boolean(Deno.env.get("UNGM_CLIENT_ID") && Deno.env.get("UNGM_CLIENT_SECRET") && Deno.env.get("UNGM_REFRESH_TOKEN")) },
+          tunisia_haicop: { configured: Boolean(Deno.env.get("HAICOP_API_URL") && Deno.env.get("HAICOP_API_TOKEN")) },
+          tunisia_tuneps: { configured: Boolean(Deno.env.get("TUNEPS_API_URL") && Deno.env.get("TUNEPS_API_TOKEN")) },
+          email: { configured: Boolean(Deno.env.get("RESEND_API_KEY") || Deno.env.get("SMTP_HOST")) },
+          billing: { configured: Boolean(Deno.env.get("STRIPE_SECRET_KEY") && Deno.env.get("STRIPE_WEBHOOK_SECRET")) },
+        },
         distinct_region_values: new Set((sourceRows ?? []).map((row: any) => row.region).filter(Boolean)).size,
         status_totals: { open: (sourceRows ?? []).filter((row: any) => row.status === "open").length, review_required: (sourceRows ?? []).filter((row: any) => row.status === "review_required").length, closed: (sourceRows ?? []).filter((row: any) => row.status === "closed").length },
         sources, sync: state ?? null,
