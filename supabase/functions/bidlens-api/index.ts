@@ -265,21 +265,21 @@ Deno.serve(async (req: Request) => {
       ));
       for (const page of remainingPages) if (page.error) throw page.error;
       const sourceRows = [...(firstRows ?? []), ...remainingPages.flatMap(page => page.data ?? [])];
-      const bySource = new Map<string, { records: number; open: number; countries: Set<string> }>();
+      const bySource = new Map<string, { records: number; open: number; regions: Set<string> }>();
       for (const row of sourceRows) {
         const key = String(row.source || "Unknown");
-        const entry = bySource.get(key) ?? { records: 0, open: 0, countries: new Set<string>() };
+        const entry = bySource.get(key) ?? { records: 0, open: 0, regions: new Set<string>() };
         entry.records++;
         if (row.status === "open") entry.open++;
-        if (row.region) entry.countries.add(String(row.region));
+        if (row.region) entry.regions.add(String(row.region));
         bySource.set(key, entry);
       }
       const sources = [...bySource.entries()].map(([name, value]) => ({
-        name, records: value.records, open: value.open, countries: value.countries.size,
+        name, records: value.records, open: value.open, region_values: value.regions.size,
       })).sort((a, b) => b.records - a.records);
       return json({
         status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0,
-        countries: new Set((sourceRows ?? []).map((row: any) => row.region).filter(Boolean)).size,
+        distinct_region_values: new Set((sourceRows ?? []).map((row: any) => row.region).filter(Boolean)).size,
         sources, sync: state ?? null,
       });
     }
