@@ -126,10 +126,11 @@ a{color:inherit}.wrap{max-width:1100px;margin:auto;padding:26px 22px}.nav{displa
     const card=document.createElement("article"); card.className="card";
     const title=document.createElement("strong"); title.textContent=esc(item.title);
     const meta=document.createElement("p"); meta.textContent=[item.source,item.region,item.buyer].filter(Boolean).join(" · ");
-    const deadline=document.createElement("p"); deadline.textContent=item.deadline?("Submission deadline: "+esc(item.deadline)):"Deadline not listed — verify in source notice";
+    const state=document.createElement("p"); state.className="small"; state.textContent=item.status==="review_required"?"Manual review required — no structured deadline was supplied":"Active notice — verify the source documents";
+     const deadline=document.createElement("p"); deadline.textContent=item.deadline?("Submission deadline: "+esc(item.deadline)):"Deadline not listed — manual verification required";
     const published=document.createElement("p"); published.textContent=item.published_at?("Published: "+esc(item.published_at)):"";
     const link=document.createElement("a"); link.href=esc(item.url); link.target="_blank"; link.rel="noopener noreferrer"; link.textContent="Open official source ↗"; link.style.color="var(--accent)";
-    card.append(title,meta,published,deadline,link); const assess=document.createElement("a"); assess.href="/app?opportunity_id="+encodeURIComponent(item.id); assess.textContent="Assess company fit ↗"; assess.style.cssText="display:inline-block;margin-left:14px;color:var(--accent)"; card.append(assess); results.append(card);
+    card.append(title,meta,state,published,deadline,link); const assess=document.createElement("a"); assess.href="/app?opportunity_id="+encodeURIComponent(item.id); assess.textContent="Assess company fit ↗"; assess.style.cssText="display:inline-block;margin-left:14px;color:var(--accent)"; card.append(assess); results.append(card);
    }
   }catch(e){status.textContent=e.message;prev.disabled=true;next.disabled=true;}
  }
