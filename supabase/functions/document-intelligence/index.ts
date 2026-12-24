@@ -56,7 +56,9 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
     return { text: pages.join("\n\n"), pages: doc.numPages };
   }
   if (ext === "docx") {
-    const result = await mammoth.extractRawText({ arrayBuffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
+    const documentBuffer = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(documentBuffer).set(bytes);
+    const result = await mammoth.extractRawText({ arrayBuffer: documentBuffer });
     return { text: result.value || "", pages: null };
   }
   if (ext === "xlsx" || ext === "xls") {
