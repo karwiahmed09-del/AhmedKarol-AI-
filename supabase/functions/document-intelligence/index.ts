@@ -13,6 +13,24 @@ const cors = {
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: cors });
 const clean = (v: unknown, max = 1000) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, max);
 
+async function checkOpenAIProvider(): Promise<{ keyPresent: boolean; valid: boolean; status: string }> {
+  const apiKey = Deno.env.get("OPENAI_API_KEY") || "";
+  if (!apiKey) return { keyPresent: false, valid: false, status: "missing_api_key" };
+  try {
+    const response = await fetch("https://api.openai.com/v1/models", {
+      headers: { "Authorization": "Bearer " + apiKey },
+      signal: AbortSignal.timeout(10000),
+    });
+    return {
+      keyPresent: true,
+      valid: response.ok,
+      status: response.ok ? "valid" : (response.status === 401 ? "invalid_api_key" : "http_" + response.status),
+    };
+  } catch {
+    return { keyPresent: true, valid: false, status: "network_error" };
+  }
+}
+
 function base64Encode(bytes: Uint8Array): string {
   let binary = "";
   const chunkSize = 0x8000;
@@ -104,28 +122,14 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method === "GET" && new URL(req.url).searchParams.get("action") === "health") {
-    const apiKey = Deno.env.get("OPENAI_API_KEY") || "";
-    let providerValid = false;
-    let providerStatus = apiKey ? "not_verified" : "missing_api_key";
-    if (apiKey) {
-      try {
-        const probe = await fetch("https://api.openai.com/v1/models", {
-          headers: { "Authorization": "Bearer " + apiKey },
-          signal: AbortSignal.timeout(10000),
-        });
-        providerValid = probe.ok;
-        providerStatus = probe.ok ? "valid" : (probe.status === 401 ? "invalid_api_key" : "http_" + probe.status);
-      } catch {
-        providerStatus = "network_error";
-      }
-    }
+    const provider = await checkOpenAIProvider();
     return json({
       status: "ok", service: "BidLens document intelligence",
-      ai_key_present: Boolean(apiKey), ai_provider_valid: providerValid,
-      ai_provider_status: providerStatus, ai_configured: providerValid,
+      ai_key_present: provider.keyPresent, ai_provider_valid: provider.valid,
+      ai_provider_status: provider.status, ai_configured: provider.valid,
       supported_formats: ["PDF", "DOCX", "XLSX", "XLS", "CSV", "TXT"],
-      ocr_enabled: providerValid,
-      ocr_provider: providerValid ? "OpenAI Responses API visual PDF input" : null,
+      ocr_enabled: provider.valid,
+      ocr_provider: provider.valid ? "OpenAI Responses API visual PDF input" : null,
       ocr_max_pdf_mb: 15,
     });
   }
@@ -182,13 +186,14 @@ Deno.serve(async (req: Request) => {
         .select("id,title").eq("organization_id", orgId).eq("user_id", user.id)
         .order("updated_at", { ascending: false }).limit(1).maybeSingle();
       if (latestError) throw latestError;
-      if (!latest) return json({ conversation_id: null, messages: [], ai_configured: Boolean(Deno.env.get("OPENAI_API_KEY")) });
+      const provider = await checkOpenAIProvider();
+      if (!latest) return json({ conversation_id: null, messages: [], ai_configured: provider.valid, ai_provider_status: provider.status });
       const { data: messages, error: messagesError } = await admin.from("bidlens_assistant_messages")
         .select("id,role,content,sources,created_at").eq("conversation_id", latest.id)
         .eq("organization_id", orgId).eq("user_id", user.id)
         .order("created_at", { ascending: true }).limit(40);
       if (messagesError) throw messagesError;
-      return json({ conversation_id: latest.id, title: latest.title, messages: messages ?? [], ai_configured: Boolean(Deno.env.get("OPENAI_API_KEY")) });
+      return json({ conversation_id: latest.id, title: latest.title, messages: messages ?? [], ai_configured: provider.valid, ai_provider_status: provider.status });
     }
 
     if (action === "extract") {
@@ -272,6 +277,7 @@ Deno.serve(async (req: Request) => {
       const apiKey = Deno.env.get("OPENAI_API_KEY") || "";
       let answer = "";
       let mode = "grounded_retrieval";
+      let aiProviderStatus = apiKey ? "not_verified" : "missing_api_key";
       if (apiKey) {
         const history = await admin.from("bidlens_assistant_messages").select("role,content")
           .eq("conversation_id", conversationId).eq("organization_id", orgId).eq("user_id", user.id)
@@ -290,6 +296,7 @@ Deno.serve(async (req: Request) => {
         });
         if (!response.ok) {
           const providerStatus = response.status;
+          aiProviderStatus = providerStatus === 401 ? "invalid_api_key" : "http_" + providerStatus;
           mode = "grounded_retrieval";
           answer = sources.length
             ? "تعذّر تشغيل التوليد الذكي حالياً (رمز المزود: " + providerStatus + "). لم أوقف المساعد؛ هذه مقتطفات موثقة من مستندات مساحة شركتك، وليست إجابة مولّدة أو قرار أهلية:\\n\\n" + sources.map((s: any) => "المستند: " + s.file_name + "\\n- " + s.excerpts.join("\\n- ")).join("\\n\\n") + "\\n\\nأعد المحاولة بعد إصلاح مفتاح مزود الذكاء الاصطناعي."
@@ -298,6 +305,7 @@ Deno.serve(async (req: Request) => {
           const completion = await response.json();
           answer = String(completion.choices?.[0]?.message?.content || "").trim();
           mode = "generative_ai";
+          aiProviderStatus = "valid";
         }
       } else {
         answer = sources.length
@@ -312,7 +320,7 @@ Deno.serve(async (req: Request) => {
         .insert({ conversation_id: conversationId, organization_id: orgId, user_id: user.id, role: "assistant", content: answer, sources });
       if (assistantSaveError) throw assistantSaveError;
       await admin.from("bidlens_assistant_conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
-      return json({ conversation_id: conversationId, answer, mode, sources, ai_configured: Boolean(apiKey) });
+      return json({ conversation_id: conversationId, answer, mode, sources, ai_configured: mode === "generative_ai", ai_provider_status: aiProviderStatus });
     }
     return json({ error: "Unknown action." }, 404);
   } catch (error) {
