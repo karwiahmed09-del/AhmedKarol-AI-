@@ -252,7 +252,8 @@ async function canadaBuysItems() {
         ? "review_required"
         : "open";
     const category = get(row, "procurementCategory-categorieApprovisionnement").replace(/^\*/, "");
-    const region = (get(row, "regionsOfOpportunity-regionAppelOffres-eng") || get(row, "regionsOfDelivery-regionsLivraison-eng") || "Canada").replace(/^\*/, "");
+    const rawRegion = (get(row, "regionsOfOpportunity-regionAppelOffres-eng") || get(row, "regionsOfDelivery-regionsLivraison-eng") || "Canada").replace(/^\*/, "").trim();
+    const region = rawRegion.toLowerCase() === "canada" ? "Canada" : "Canada · " + rawRegion;
     const description = get(row, "tenderDescription-descriptionAppelOffres-eng") || get(row, "tenderDescription-descriptionAppelOffres-fra");
     const method = get(row, "procurementMethod-methodeApprovisionnement-eng") || get(row, "procurementMethod-methodeApprovisionnement-fra");
     const agreements = get(row, "tradeAgreements-accordsCommerciaux-eng");
@@ -264,7 +265,7 @@ async function canadaBuysItems() {
       title,
       buyer: get(row, "contractingEntityName-nomEntitContractante-eng") || get(row, "contractingEntityName-nomEntitContractante-fra"),
       category,
-      region: "Canada · " + region,
+      region,
       published_at: get(row, "publicationDate-datePublication"),
       deadline,
       estimated_value: "",
