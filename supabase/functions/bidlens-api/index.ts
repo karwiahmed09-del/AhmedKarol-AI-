@@ -26,8 +26,9 @@ function first(v: unknown): string {
 }
 function deadlinePassed(value: string): boolean {
   if (!value) return false;
-  const normalized = /^\\d{4}-\\d{2}-\\d{2}/.test(value)
-    ? value.slice(0, 10) + "T23:59:59Z"
+  // Date-only deadlines remain valid through the end of that calendar day.
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
+    ? value.trim() + "T23:59:59Z"
     : value;
   const parsed = Date.parse(normalized);
   return Number.isFinite(parsed) && parsed < Date.now();
@@ -48,7 +49,7 @@ async function tedPage(page: number) {
     headers: { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "BidLensAI/1.0" },
     body: JSON.stringify({
       query: "publication-date>=today(-30) SORT BY publication-date DESC",
-      fields, page, limit: 100, scope: "ACTIVE", checkQuerySyntax: false,
+      fields, page, limit: 250, scope: "ACTIVE", checkQuerySyntax: false,
       paginationMode: "PAGE_NUMBER", onlyLatestVersions: true,
     }),
     signal: AbortSignal.timeout(45000),
@@ -206,9 +207,9 @@ async function sync(force = false) {
         if (error) throw new Error("TED database upsert failed: " + error.message);
         tedCount += items.length;
       }
-      if (items.length < 100) break;
+      if (items.length < 250) break;
     }
-    for (let offset = 0; offset < 1000; offset += 100) {
+    for (let offset = 0; offset < 2000; offset += 100) {
       const items = await worldBankPage(offset);
       if (items.length) {
         const { error } = await supabase.from("opportunities").upsert(items, { onConflict: "source,source_id" });
