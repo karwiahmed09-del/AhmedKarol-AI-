@@ -13,7 +13,7 @@ BidLens AI is an early public beta for discovering procurement notices, matching
 
 The latest verified live Render deploy is commit `f37e1bc5a604ac8cfbb09d2143b83ce9849cf886` from 2026-12-24 18:08 UTC. Render is configured for automatic deploys from `main`, but it has not yet recorded a deploy for the latest GitHub changes; the BOAMP source filter added to the landing page is therefore in GitHub but not yet confirmed live. The Supabase data API and Edge Functions were deployed and tested independently.
 
-## Data index — verified 24 December 2026, 19:38 UTC
+## Data index — verified 24 December 2026, 19:46 UTC
 
 | Source | Stored records | Open | Manual review | Closed |
 |---|---:|---:|---:|---:|
