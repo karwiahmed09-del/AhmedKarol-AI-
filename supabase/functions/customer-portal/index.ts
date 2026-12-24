@@ -278,8 +278,8 @@ Deno.serve(async (req: Request) => {
 
       // Deterministic, explainable assessment: no external AI/API dependency.
       const normalizeText = (value: unknown) => String(value ?? "").toLowerCase()
-        .normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
-        .replace(/[’']/g, " ").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+        .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[’']/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       const stop = new Set([
         "the","and","for","with","from","that","this","are","was","will","your","you","our","their","les","des","une","un","dans","pour","avec","sur","par","est","sont","aux","de","du","la","le","et","ou","en","au","of","to","in","a","an",
       ]);
@@ -290,7 +290,7 @@ Deno.serve(async (req: Request) => {
         }
         return w;
       };
-      const tokenize = (value: unknown) => [...new Set(normalizeText(value).split(/\\s+/u)
+      const tokenize = (value: unknown) => [...new Set(normalizeText(value).split(/\s+/u)
         .filter(x => x.length >= 3 && !stop.has(x)).map(stem))];
       const synonymGroups = [
         ["computer","computers","ordinateur","ordinateurs","informatique","laptop","desktop"],
