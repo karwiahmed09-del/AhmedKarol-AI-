@@ -285,6 +285,53 @@ async function canadaBuysItems() {
 }
 
 
+async function syncCanadaBuys() {
+  const started = new Date().toISOString();
+  const { data: previous, error: previousError } = await supabase.from("sync_control")
+    .select("canadabuys_last_started_at,canadabuys_last_status")
+    .eq("id", true).maybeSingle();
+  if (previousError) throw previousError;
+  const previousStart = previous?.canadabuys_last_started_at ? Date.parse(previous.canadabuys_last_started_at) : 0;
+  if (previous?.canadabuys_last_status === "running" && previousStart && Date.now() - previousStart < 30 * 60 * 1000) {
+    return { status: "already_running", last_started_at: previous.canadabuys_last_started_at };
+  }
+  const { error: startError } = await supabase.from("sync_control").update({
+    canadabuys_last_started_at: started,
+    canadabuys_last_status: "running",
+    canadabuys_last_error: null,
+    updated_at: started,
+  }).eq("id", true);
+  if (startError) throw startError;
+  try {
+    const items = await canadaBuysItems();
+    for (let offset = 0; offset < items.length; offset += 250) {
+      const batch = items.slice(offset, offset + 250);
+      const { error } = await supabase.from("opportunities").upsert(batch, { onConflict: "source,source_id" });
+      if (error) throw new Error("CanadaBuys database upsert failed: " + error.message);
+    }
+    const finished = new Date().toISOString();
+    const { error: finishError } = await supabase.from("sync_control").update({
+      canadabuys_last_finished_at: finished,
+      canadabuys_last_status: "success",
+      canadabuys_last_error: null,
+      canadabuys_last_imported: items.length,
+      updated_at: finished,
+    }).eq("id", true);
+    if (finishError) throw finishError;
+    return { status: "success", source: "CanadaBuys", imported: items.length, started_at: started, finished_at: finished };
+  } catch (e) {
+    const finished = new Date().toISOString();
+    await supabase.from("sync_control").update({
+      canadabuys_last_finished_at: finished,
+      canadabuys_last_status: "error",
+      canadabuys_last_error: String(e).slice(0, 1000),
+      updated_at: finished,
+    }).eq("id", true);
+    throw e;
+  }
+}
+
+
 
 async function generateAlerts() {
   const { data: searches, error: searchError } = await supabase
@@ -420,7 +467,7 @@ async function sync(force = false) {
   if (lockError) throw lockError;
   if (!lock) return { status: "rate_limited", message: "A sync has already started within the last six hours." };
 
-  let tedCount = 0, wbCount = 0, samCount = 0, boampCount = 0, canadaBuysCount = 0, tedPagesThisRun = 0;
+  let tedCount = 0, wbCount = 0, samCount = 0, boampCount = 0, tedPagesThisRun = 0;
   let boampPageOffset = 0, boampTotalCount = 0;
   let boampWindowFrom = "", boampWindowTo = "";
   let tedPagesProcessed = 0, tedCycleProcessed = 0, tedCycleExpected = 0;
@@ -572,22 +619,12 @@ async function sync(force = false) {
       if (completed) break;
     }
 
-    const canadaItems = await canadaBuysItems();
-    if (canadaItems.length) {
-      for (let offset = 0; offset < canadaItems.length; offset += 250) {
-        const batch = canadaItems.slice(offset, offset + 250);
-        const { error } = await supabase.from("opportunities").upsert(batch, { onConflict: "source,source_id" });
-        if (error) throw new Error("CanadaBuys database upsert failed: " + error.message);
-      }
-      canadaBuysCount = canadaItems.length;
-    }
-
     const alertStats = await generateAlerts();
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
       last_finished_at: finished, last_status: "success", last_error: null, updated_at: finished,
     }).eq("id", true);
-    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, boamp_imported: boampCount, canadabuys_imported: canadaBuysCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
+    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, boamp_imported: boampCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
   } catch (e) {
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
@@ -606,7 +643,7 @@ Deno.serve(async (req: Request) => {
     if (action === "health" && req.method === "GET") {
       const [{ count: opportunities }, { data: state }, { data: firstRows, error: firstError, count: rowCount }] = await Promise.all([
         supabase.from("opportunities").select("*", { count: "exact", head: true }),
-        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error,ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at,boamp_page_offset,boamp_window_from,boamp_window_to,boamp_total_count").eq("id", true).maybeSingle(),
+        supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error,ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at,boamp_page_offset,boamp_window_from,boamp_window_to,boamp_total_count,canadabuys_last_started_at,canadabuys_last_finished_at,canadabuys_last_status,canadabuys_last_error,canadabuys_last_imported").eq("id", true).maybeSingle(),
         supabase.from("opportunities").select("source,region,status", { count: "exact" }).range(0, 999),
       ]);
       if (firstError) throw firstError;
@@ -663,7 +700,7 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       return json({ status: "ok", count: count ?? 0, limit, offset, opportunities: data ?? [] });
     }
-    if (action === "sync" && req.method === "POST") {
+    if ((action === "sync" || action === "canadabuys-sync") && req.method === "POST") {
       const supplied = req.headers.get("x-bidlens-sync-secret") || "";
       const { data: storedSecret, error: secretError } = await supabase.rpc("get_bid_lens_sync_secret");
       if (secretError || !storedSecret || supplied.length !== storedSecret.length) {
@@ -672,6 +709,7 @@ Deno.serve(async (req: Request) => {
       let diff = 0;
       for (let i = 0; i < supplied.length; i++) diff |= supplied.charCodeAt(i) ^ storedSecret.charCodeAt(i);
       if (diff !== 0) return json({ error: "Unauthorized sync request" }, 401);
+      if (action === "canadabuys-sync") return json(await syncCanadaBuys());
       return json(await sync(url.searchParams.get("force") === "true"));
     }
     return json({ error: "Not found" }, 404);
