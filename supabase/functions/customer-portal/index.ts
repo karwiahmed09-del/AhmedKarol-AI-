@@ -276,50 +276,127 @@ Deno.serve(async (req: Request) => {
       if (!company) return json({ error: "Complete the company capability profile before assessing tenders." }, 409);
       if (!tender) return json({ error: "Tender not found." }, 404);
 
-      const tokens = (value: unknown) => String(value ?? "").toLowerCase().normalize("NFKD")
-        .replace(/[\u0300-\u036f]/g,"").split(/[^\p{L}\p{N}]+/u).filter(x=>x.length>=3);
-      const unique = (values: string[]) => [...new Set(values)];
-      const companyTerms = unique([...tokens(company.sectors), ...tokens(company.keywords), ...tokens(company.capabilities)]);
-      const tenderTerms = unique([...tokens(tender.title), ...tokens(tender.category), ...tokens(tender.summary)]);
-      const matched = companyTerms.filter(x=>tenderTerms.includes(x));
-      const unmatched = companyTerms.filter(x=>!tenderTerms.includes(x)).slice(0,20);
-      const regionTerms = tokens(company.operating_regions);
-      const tenderRegion = tokens(tender.region);
-      const regionMatch = !regionTerms.length || regionTerms.some(x=>tenderRegion.includes(x));
+      // Deterministic, explainable assessment: no external AI/API dependency.
+      const normalizeText = (value: unknown) => String(value ?? "").toLowerCase()
+        .normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
+        .replace(/[’']/g, " ").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+      const stop = new Set([
+        "the","and","for","with","from","that","this","are","was","will","your","you","our","their","les","des","une","un","dans","pour","avec","sur","par","est","sont","aux","de","du","la","le","et","ou","en","au","of","to","in","a","an",
+      ]);
+      const stem = (word: string) => {
+        let w = word;
+        for (const suffix of ["ations","ation","ments","ment","iques","ique","es","s"]) {
+          if (w.length > suffix.length + 3 && w.endsWith(suffix)) { w = w.slice(0, -suffix.length); break; }
+        }
+        return w;
+      };
+      const tokenize = (value: unknown) => [...new Set(normalizeText(value).split(/\\s+/u)
+        .filter(x => x.length >= 3 && !stop.has(x)).map(stem))];
+      const synonymGroups = [
+        ["computer","computers","ordinateur","ordinateurs","informatique","laptop","desktop"],
+        ["supply","supplier","fourniture","fournitures","approvisionnement","provide"],
+        ["equipment","equipements","equipement","materiel","materials","hardware"],
+        ["software","logiciel","logiciels","application","applications"],
+        ["construction","building","batiment","travaux","civil"],
+        ["maintenance","entretien","repair","reparation"],
+        ["consulting","conseil","consultance","expertise"],
+        ["transport","logistics","logistique","livraison","delivery"],
+        ["medical","health","sante","medicale","medicales"],
+        ["agriculture","agricultural","agricole","agricoles"],
+      ];
+      const synonymIndex = new Map<string, number>();
+      synonymGroups.forEach((group, i) => group.forEach(term => synonymIndex.set(stem(normalizeText(term)), i)));
+      const equivalent = (a: string, b: string) => a === b ||
+        (synonymIndex.has(a) && synonymIndex.get(a) === synonymIndex.get(b));
+      const fuzzy = (a: string, b: string) => {
+        if (Math.abs(a.length-b.length)>1 || Math.min(a.length,b.length)<5) return false;
+        let prev = Array.from({length:b.length+1},(_,i)=>i);
+        for(let i=1;i<=a.length;i++){
+          const cur=[i];
+          for(let j=1;j<=b.length;j++) cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+          if(Math.min(...cur)>1) return false;
+          prev=cur;
+        }
+        return prev[b.length]<=1;
+      };
+      const sectorTerms = tokenize(company.sectors);
+      const capabilityTerms = tokenize(company.capabilities);
+      const keywordTerms = tokenize(company.keywords);
+      const companyWeights = new Map<string,number>();
+      for(const term of sectorTerms) companyWeights.set(term,Math.max(companyWeights.get(term)||0,2));
+      for(const term of keywordTerms) companyWeights.set(term,Math.max(companyWeights.get(term)||0,2));
+      for(const term of capabilityTerms) companyWeights.set(term,Math.max(companyWeights.get(term)||0,3));
+      const companyTerms = [...companyWeights.keys()];
+      const titleTerms = tokenize(tender.title);
+      const categoryTerms = tokenize(tender.category);
+      const summaryTerms = tokenize(tender.summary);
+      const tenderWeights = new Map<string,number>();
+      for(const term of summaryTerms) tenderWeights.set(term,1);
+      for(const term of categoryTerms) tenderWeights.set(term,2);
+      for(const term of titleTerms) tenderWeights.set(term,3);
+      const tenderTerms = [...tenderWeights.keys()];
+      const matchedPairs: {company_term:string;tender_term:string;weight:number;match:"exact"|"synonym"|"fuzzy"}[] = [];
+      const unmatched = [];
+      for(const term of companyTerms) {
+        const found = tenderTerms.find(t=>t===term);
+        const alias = found || tenderTerms.find(t=>equivalent(term,t));
+        const near = alias || tenderTerms.find(t=>fuzzy(term,t));
+        if(near) matchedPairs.push({company_term:term,tender_term:near,weight:companyWeights.get(term)||1,match:found?"exact":alias?"synonym":"fuzzy"});
+        else unmatched.push(term);
+      }
+      const matched = matchedPairs.map(x=>x.company_term);
+      const totalWeight = [...companyWeights.values()].reduce((a,b)=>a+b,0);
+      const matchedWeight = matchedPairs.reduce((a,b)=>a+b.weight,0);
+      const capabilityCoverage = totalWeight ? matchedWeight/totalWeight : 0;
+      const regionTerms = tokenize(company.operating_regions);
+      const tenderRegion = tokenize(tender.region);
+      const regionMatch = !regionTerms.length || regionTerms.some(x=>tenderRegion.some(y=>equivalent(x,y)||x.includes(y)||y.includes(x)));
       const deadlineDate = tender.deadline ? new Date(tender.deadline) : null;
-      const deadlineValid = deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() >= Date.now();
-      const deadlineUnknown = !tender.deadline;
-      const statusClosed = String(tender.status).toLowerCase() !== "open" || (deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
-      const keywordScore = companyTerms.length ? Math.round(45 * matched.length / companyTerms.length) : 15;
-      const regionScore = !regionTerms.length ? 10 : (regionMatch ? 20 : 0);
-      const deadlineScore = statusClosed ? 0 : (deadlineUnknown ? 5 : 20);
-      const dataScore = (tender.buyer ? 5 : 0) + (tender.category ? 5 : 0) + (tender.summary ? 5 : 0);
-      const score = Math.max(0, Math.min(100, keywordScore + regionScore + deadlineScore + dataScore));
+      const deadlineValid = Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() >= Date.now());
+      const deadlineUnknown = !tender.deadline || !deadlineDate || !Number.isFinite(deadlineDate.getTime());
+      const statusClosed = String(tender.status).toLowerCase() !== "open" || Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
+      const keywordScore = companyTerms.length ? Math.round(50 * capabilityCoverage) : 0;
+      const regionScore = !regionTerms.length ? 10 : (regionMatch ? 15 : 0);
+      const deadlineScore = statusClosed ? 0 : (deadlineUnknown ? 5 : 15);
+      const completenessScore = (tender.buyer ? 5 : 0) + (tender.category ? 5 : 0) + (tender.summary ? 10 : 0);
+      const profileScore = (company.sectors ? 2 : 0) + (company.capabilities ? 3 : 0) + (company.keywords ? 2 : 0);
+      const score = Math.max(0,Math.min(100,keywordScore+regionScore+deadlineScore+completenessScore+profileScore));
       const missing = [];
+      if (!company.sectors) missing.push("Company sectors are not specified.");
       if (!company.capabilities) missing.push("Add a detailed description of products, services and delivery capacity.");
-      if (!company.certifications) missing.push("List mandatory quality, safety and industry certifications.");
-      if (company.annual_turnover == null) missing.push("Add annual turnover; check whether the tender has a minimum financial threshold.");
-      if (!tender.deadline) missing.push("Submission deadline is not present in the indexed record; verify the official notice.");
-      if (!tender.summary) missing.push("Tender description is incomplete; open the official notice and obtain its full documents.");
-      if (!regionMatch) missing.push("The tender country/region does not match the company's declared operating regions.");
+      if (!company.certifications) missing.push("Certifications are not declared; mandatory certification requirements cannot be verified.");
+      if (company.annual_turnover == null) missing.push("Annual turnover is not declared; financial thresholds cannot be checked.");
+      if (deadlineUnknown) missing.push("A reliable submission deadline is not indexed; verify the official notice.");
+      if (!tender.summary) missing.push("The indexed tender description is incomplete; obtain the full official documents.");
+      if (!regionMatch) missing.push("The tender geography does not match the declared operating regions.");
+      if (!companyTerms.length) missing.push("The company profile has no searchable sector, capability or keyword terms.");
       const strengths = [];
-      if (matched.length) strengths.push("Matched capability terms: " + matched.slice(0,12).join(", "));
-      if (regionMatch && regionTerms.length) strengths.push("The tender region matches a declared operating region.");
-      if (tender.buyer) strengths.push("Buyer identity is available in the indexed record.");
+      if (matchedPairs.length) strengths.push("Capability terms matched: " + matchedPairs.slice(0,12).map(x=>x.company_term+" ↔ "+x.tender_term+" ("+x.match+")").join(", "));
+      if (regionMatch && regionTerms.length) strengths.push("Tender geography matches a declared operating region.");
+      if (tender.buyer) strengths.push("Buyer identity is present in the indexed record.");
+      if (deadlineValid) strengths.push("A future submission deadline is indexed; confirm its timezone and addenda.");
       const risks = [];
-      if (statusClosed) risks.push("The notice is marked closed or its indexed deadline has passed.");
-      if (deadlineUnknown) risks.push("No submission deadline is indexed.");
+      if (statusClosed) risks.push("The notice is not marked open or its indexed deadline has passed.");
+      if (deadlineUnknown) risks.push("Submission deadline is missing or invalid; do not rely on this record for filing.");
       if (!regionMatch) risks.push("Geographic coverage mismatch.");
-      if (!company.certifications) risks.push("Company certifications have not been provided; mandatory compliance cannot be checked.");
-      if (score >= 70 && !statusClosed) {} 
-      const readiness = statusClosed ? "weak_fit" : (score >= 70 ? "strong_fit" : (score >= 40 ? "review_required" : "weak_fit"));
+      if (!company.certifications) risks.push("Company certifications are undeclared; eligibility cannot be confirmed.");
+      if (companyTerms.length && capabilityCoverage < 0.25) risks.push("Low overlap between declared company capabilities and indexed tender terms.");
+      if (!tender.summary) risks.push("Only limited tender metadata is available; full specifications were not assessed.");
+      const insufficient = !companyTerms.length || (!tender.title && !tender.category && !tender.summary);
+      const readiness = insufficient ? "insufficient_data" : statusClosed ? "weak_fit" :
+        (score >= 75 && !deadlineUnknown && regionMatch && capabilityCoverage >= 0.5 ? "strong_fit" :
+        (score >= 35 ? "review_required" : "weak_fit"));
       const assessment = {
-        method: "explainable_rules_v1", generated_at: new Date().toISOString(),
-        disclaimer: "Preliminary screening only. This is not legal, financial or procurement eligibility advice. Confirm every requirement in the official tender documents.",
-        score_components: { keyword_match: keywordScore, geographic_fit: regionScore, deadline: deadlineScore, record_completeness: dataScore },
-        matched_terms: matched.slice(0,30), other_company_terms: unmatched,
+        method: "deterministic_weighted_rules_v2", generated_at: new Date().toISOString(),
+        disclaimer: "Automated preliminary screening only. It is not legal, financial or procurement eligibility advice. Similarity is not proof of compliance. Verify every requirement, deadline, lot and addendum in the official tender documents.",
+        score_components: {
+          capability_match: keywordScore, geographic_fit: regionScore, deadline_reliability: deadlineScore,
+          tender_record_completeness: completenessScore, company_profile_completeness: profileScore,
+          capability_coverage_percent: Math.round(capabilityCoverage*100),
+        },
+        matched_terms: matchedPairs.slice(0,30), other_company_terms: unmatched.slice(0,30),
         strengths, risks, missing_information: missing,
-        checklist: ["Confirm legal eligibility and country restrictions","Check mandatory certifications and licenses","Verify turnover, accounts and financial guarantees","Review technical specifications and delivery capacity","Check bid security, performance bond and insurance","Confirm submission format, language and portal requirements","Verify deadline and all addenda on the official notice"]
+        checklist: ["Confirm legal eligibility and country restrictions","Check every mandatory certification and license against the official documents","Verify turnover, accounts and financial thresholds","Review technical specifications, quantities and delivery capacity","Check bid security, performance bond and insurance","Confirm submission format, language and portal requirements","Verify deadline, timezone and all addenda on the official notice"],
       };
       const { data: saved, error: saveError } = await adminClient.from("tender_assessments")
         .upsert({ organization_id: orgId, created_by: user.id, opportunity_id: opportunityId, fit_score: score, readiness, assessment },
