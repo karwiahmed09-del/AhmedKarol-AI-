@@ -118,3 +118,8 @@ Known launch dependencies: configure Supabase Auth leaked-password protection (c
 - The copilot retrieves excerpts from the selected company's analysed documents and company capability profile. The document-intelligence health endpoint reports an `OPENAI_API_KEY` is present in Supabase Edge Function secrets. Actual model invocation still requires a signed-in acceptance test; the interface falls back to grounded source retrieval if the key is absent. Scanned PDFs still require OCR.
 - The private storage bucket remains non-public and now accepts CSV MIME type.
 - Remaining for full AI production: configure the model provider key, test a real PDF/DOCX/XLSX upload using a signed-in company account, verify cross-company isolation with two independent accounts, and add OCR for scanned PDFs.
+
+
+## Verified source coverage
+
+See [SOURCE_COVERAGE_AR.md](./SOURCE_COVERAGE_AR.md) for the verified live source counts, health checks, data-quality limits, and integrations that still require credentials or a supported public feed.
