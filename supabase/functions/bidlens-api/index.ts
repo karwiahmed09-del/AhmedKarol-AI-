@@ -216,6 +216,51 @@ async function generateAlerts() {
   return { created, matched };
 }
 
+function samDate(value: Date): string {
+  return String(value.getUTCMonth() + 1).padStart(2, "0") + "/" +
+    String(value.getUTCDate()).padStart(2, "0") + "/" + value.getUTCFullYear();
+}
+async function samGovPage(offset: number) {
+  const apiKey = Deno.env.get("SAM_GOV_API_KEY") || "";
+  if (!apiKey) return [];
+  const end = new Date();
+  const start = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const params = new URLSearchParams({
+    api_key: apiKey, postedFrom: samDate(start), postedTo: samDate(end),
+    limit: "100", offset: String(offset),
+  });
+  const response = await fetchWithRetry("https://api.sam.gov/opportunities/v2/search?" + params.toString(), {
+    headers: { "Accept": "application/json", "User-Agent": "BidLensAI/1.0" },
+  }, "SAM.gov", 30000);
+  const payload = await response.json();
+  const rows = Array.isArray(payload.opportunitiesData) ? payload.opportunitiesData : [];
+  return rows.flatMap((row: any) => {
+    const id = first(row.noticeId);
+    const title = first(row.title);
+    if (!id || !title) return [];
+    const deadline = bestDeadline(row.responseDeadLine, row.reponseDeadLine);
+    const active = String(row.active || "").toLowerCase() === "yes";
+    const status = !active || deadlinePassed(deadline) ? "closed" : deadline ? "open" : "review_required";
+    const place = row.placeOfPerformance || {};
+    const state = first(place.state?.name || row.officeAddress?.state);
+    const country = first(place.country?.name || "United States");
+    const uiLink = first(row.uiLink);
+    const url = uiLink && uiLink !== "null" ? uiLink :
+      "https://sam.gov/search/?index=opp&keywords=" + encodeURIComponent(title);
+    return [{
+      source: "SAM.gov", source_id: id, title,
+      buyer: first(row.fullParentPathName || [row.department, row.subTier, row.office].filter(Boolean).join(" · ")),
+      category: first(row.naicsCode || row.classificationCode || row.type),
+      region: [state, country].filter(Boolean).join(", "),
+      published_at: first(row.postedDate), deadline,
+      estimated_value: first(row.award?.amount),
+      url,
+      summary: [first(row.solicitationNumber), first(row.type), first(row.typeOfSetAsideDescription)].filter(Boolean).join(" · "),
+      status,
+    }];
+  });
+}
+
 async function sync(force = false) {
   const now = new Date().toISOString();
   const cutoff = new Date(Date.now() - 5 * 60 * 60 * 1000 + 50 * 60 * 1000).toISOString();
@@ -232,7 +277,7 @@ async function sync(force = false) {
   if (lockError) throw lockError;
   if (!lock) return { status: "rate_limited", message: "A sync has already started within the last six hours." };
 
-  let tedCount = 0, wbCount = 0, tedPagesThisRun = 0;
+  let tedCount = 0, wbCount = 0, samCount = 0, tedPagesThisRun = 0;
   let tedPagesProcessed = 0, tedCycleProcessed = 0, tedCycleExpected = 0;
   let tedWindowIndex = 1, tedPageNumber = 1, tedWindowTotal: number | null = null;
   let tedWindows: Array<{ query: string; total: number | null }> = [];
@@ -335,12 +380,25 @@ async function sync(force = false) {
       if (items.length < 100) break;
     }
 
+    const samKey = Deno.env.get("SAM_GOV_API_KEY") || "";
+    if (samKey) {
+      for (let offset = 0; offset < 300; offset += 100) {
+        const items = await samGovPage(offset);
+        if (items.length) {
+          const { error } = await supabase.from("opportunities").upsert(items, { onConflict: "source,source_id" });
+          if (error) throw new Error("SAM.gov database upsert failed: " + error.message);
+          samCount += items.length;
+        }
+        if (items.length < 100) break;
+      }
+    }
+
     const alertStats = await generateAlerts();
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
       last_finished_at: finished, last_status: "success", last_error: null, updated_at: finished,
     }).eq("id", true);
-    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
+    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
   } catch (e) {
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
