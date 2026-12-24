@@ -24,6 +24,22 @@ function first(v: unknown): string {
   }
   return String(v).trim();
 }
+function deadlineTimestamp(value: string): number {
+  if (!value) return Number.NaN;
+  const normalized = /^\\d{4}-\\d{2}-\\d{2}$/.test(value.trim())
+    ? value.trim() + "T23:59:59Z"
+    : value;
+  const parsed = Date.parse(normalized);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+function bestDeadline(...values: unknown[]): string {
+  const strings = values.flatMap(v => Array.isArray(v) ? v : [v]).map(first).filter(Boolean);
+  const valid = strings.map(value => ({ value, time: deadlineTimestamp(value) })).filter(x => Number.isFinite(x.time));
+  const future = valid.filter(x => x.time >= Date.now()).sort((a, b) => a.time - b.time);
+  const chosen = future[0] ?? valid.sort((a, b) => a.time - b.time)[0];
+  return chosen?.value ?? strings[0] ?? "";
+}
+
 function deadlinePassed(value: string): boolean {
   if (!value) return false;
   // Date-only deadlines remain valid through the end of that calendar day.
@@ -60,7 +76,7 @@ async function tedPage(page: number) {
   return (payload.notices ?? []).flatMap((item: Record<string, unknown>) => {
     const id = first(item["publication-number"]);
     if (!id) return [];
-    const deadline = first(item["deadline-receipt-tender-date-lot"] || item["deadline"] || item["deadline-date-lot"] || item["deadline-date-part"]);
+    const deadline = bestDeadline(item["deadline-receipt-tender-date-lot"], item["deadline"], item["deadline-date-lot"], item["deadline-date-part"]);
     const noticeType = first(item["notice-type"] || item["BT-02-notice"] || item["form-type"]);
     return [{
       source: "TED", source_id: id,
@@ -71,7 +87,7 @@ async function tedPage(page: number) {
       deadline,
       estimated_value: [first(item["estimated-value-proc"]), first(item["estimated-value-cur-proc"])].filter(Boolean).join(" "),
       summary: "TED competition notice (" + (noticeType || "type not supplied") + ") from the official Search API v3. Verify the source notice and all lot deadlines before bidding.",
-      status: !deadline ? "review_required" : deadlinePassed(deadline) ? "closed" : "open",
+      status: !deadline || !Number.isFinite(deadlineTimestamp(deadline)) ? "review_required" : deadlinePassed(deadline) ? "closed" : "open",
     }];
   });
 }
