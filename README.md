@@ -27,7 +27,7 @@ The latest verified live Render deploy is commit `f37e1bc5a604ac8cfbb09d2143b83c
 
 **Total:** 34,187 records — 29,339 open, 4,476 requiring manual deadline review, 372 closed.
 
-The TED backfill completed its 27,032-notice cycle; the next rolling refresh is scheduled for the next sync run. BOAMP France is ingested through its official free open-data API: 1,946 notices from the 17–24 December window, paginated across two runs. CanadaBuys is ingested through its official daily “New tender notices” CSV: 33 new federal notices published on 24 December. This is an incremental new-notice feed, not the complete current Canadian open-tender catalogue. All open records passed the current deadline checks: no open record has a missing, unparseable or past calendar date. The Health API reports 558 distinct region values; this is **not** a verified count of countries.
+The TED backfill completed its 27,032-notice cycle; the next rolling refresh is scheduled for the next sync run. BOAMP France is ingested through its official free open-data API: 1,946 notices from the 17–24 December window, paginated across two runs. CanadaBuys is ingested hourly through its official daily “New tender notices” CSV: 33 new federal notices published on 24 December. The feed runs independently of the global tender sync. This is an incremental new-notice feed, not the complete current Canadian open-tender catalogue. All open records passed the current deadline checks: no open record has a missing, unparseable or past calendar date. The Health API reports 558 distinct region values; this is **not** a verified count of countries.
 
 For full source scope, data-quality details and official API references, see [SOURCE_COVERAGE_AR.md](./SOURCE_COVERAGE_AR.md).
 
@@ -35,7 +35,7 @@ For full source scope, data-quality details and official API references, see [SO
 
 - Public procurement search by keyword and region, with source links.
 - Persistent tender index in Supabase.
-- Automated ingestion from TED Search API v3, BOAMP France, CanadaBuys daily new federal notices, World Bank Procurement Notices, UK Contracts Finder and UK Find a Tender.
+- Automated ingestion from TED Search API v3, BOAMP France, hourly CanadaBuys daily new federal notices, World Bank Procurement Notices, UK Contracts Finder and UK Find a Tender.
 - Customer authentication and organization-scoped workspaces.
 - Company capability profiles, saved searches and in-app alerts.
 - Preliminary rules-based tender-fit assessments with strengths, risks and missing-information checklist.
@@ -47,7 +47,7 @@ For full source scope, data-quality details and official API references, see [SO
 
 ## Important limitations
 
-- Coverage is not global completeness. TED, BOAMP France, CanadaBuys, World Bank and UK sources have distinct geographic and procurement scopes. CanadaBuys currently contributes daily new federal notices, not a complete open-tender backfill. HAICOP currently has one manually added reference only; there is no automated HAICOP/TUNEPS feed.
+- Coverage is not global completeness. TED, BOAMP France, CanadaBuys, World Bank and UK sources have distinct geographic and procurement scopes. CanadaBuys currently contributes hourly-ingested daily new federal notices, not a complete open-tender backfill. HAICOP currently has one manually added reference only; there is no automated HAICOP/TUNEPS feed.
 - SAM.gov requires an official API key; UNGM developer access requires OAuth. Neither is connected.
 - Records without a structured deadline are marked `review_required`; they are not confirmed open opportunities.
 - Tender-fit scores are transparent keyword/geography/completeness screening aids, not legal, financial or technical eligibility decisions, and not win-probability predictions. The 63/100 demonstration used a synthetic company profile and must not be used for a real bid.
