@@ -141,7 +141,32 @@ Deno.serve(async (req: Request) => {
         .select("id,email,role,expires_at,created_at").single();
       if (inviteError) throw inviteError;
       const appUrl = (Deno.env.get("BIDLENS_APP_URL") || "https://ahmedkarol-ai-mcp.onrender.com").replace(/\/$/, "");
-      return json({ invitation, invite_url: appUrl + "/app?invite=" + rawToken, delivery: "copy_link" }, 201);
+      const inviteUrl = appUrl + "/app?invite=" + rawToken;
+      let delivery = "copy_link";
+      let emailError: string | null = null;
+      const resendKey = Deno.env.get("RESEND_API_KEY") || "";
+      const sender = Deno.env.get("RESEND_FROM_EMAIL") || "";
+      if (resendKey && sender) {
+        try {
+          const mail = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + resendKey, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: sender,
+              to: [email],
+              subject: "Invitation to join a BidLens AI company workspace",
+              html: "<p>You have been invited to join a company workspace on BidLens AI.</p><p><a href=\"" + inviteUrl + "\">Accept invitation</a></p><p>This link expires in 7 days. If you were not expecting this invitation, you can ignore this email.</p>",
+              text: "You have been invited to join a company workspace on BidLens AI. Accept: " + inviteUrl + " (expires in 7 days).",
+            }),
+            signal: AbortSignal.timeout(15000),
+          });
+          if (mail.ok) delivery = "email_sent";
+          else emailError = "Email provider returned HTTP " + mail.status;
+        } catch (mailFailure) {
+          emailError = mailFailure instanceof Error ? mailFailure.message : "Email delivery failed";
+        }
+      }
+      return json({ invitation, invite_url: inviteUrl, delivery, email_error: emailError }, 201);
     }
 
     if (action === "accept-invitation" && req.method === "POST") {
