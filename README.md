@@ -17,15 +17,15 @@ The latest verified live Render deploy is commit `91cbd9185e5351a5ebc366d356d3c3
 
 | Source | Stored records | Open | Manual review | Closed |
 |---|---:|---:|---:|---:|
-| TED (EU) | 28,379 | 25,285 | 3,046 | 48 |
+| TED (EU) | 28,534 | 25,440 | 3,046 | 48 |
 | World Bank Procurement Notices | 2,000 | 281 | 1,430 | 289 |
 | UK Find a Tender | 149 | 128 | 0 | 21 |
 | UK Contracts Finder | 79 | 62 | 0 | 17 |
 | HAICOP (Tunisia) | 1 | 1 | 0 | 0 |
 
-**Total:** 30,608 records — 25,757 open, 4,476 requiring manual deadline review, 375 closed.
+**Total:** 30,763 records — 25,912 open, 4,476 requiring manual deadline review, 375 closed.
 
-The TED API backfill processed 27,032 matching notice results over three bounded date windows and 110 pages. All open records across the five sources passed the current deadline check: no open record has a missing, unparseable or past deadline. The Health API reports 172 distinct region values; this is **not** a verified count of countries.
+The TED API completed a 27,032-result backfill over three bounded date windows and 110 pages; a new rolling refresh cycle is now progressing. All open records across the five sources passed the current deadline check: no open record has a missing, unparseable or past deadline. The Health API reports 172 distinct region values; this is **not** a verified count of countries.
 
 For full source scope, data-quality details and official API references, see [SOURCE_COVERAGE_AR.md](./SOURCE_COVERAGE_AR.md).
 
