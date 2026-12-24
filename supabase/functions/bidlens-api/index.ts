@@ -239,7 +239,7 @@ async function canadaBuysItems() {
     const index = indexes.get(name);
     return index === undefined ? "" : String(row[index] ?? "").trim();
   };
-  return rows.slice(1).flatMap((row) => {
+  const mapped = rows.slice(1).flatMap((row) => {
     const id = get(row, "referenceNumber-numeroReference");
     const title = get(row, "title-titre-eng") || get(row, "title-titre-fra");
     if (!id || !title) return [];
@@ -277,6 +277,9 @@ async function canadaBuysItems() {
       status,
     }];
   });
+  const unique = new Map<string, (typeof mapped)[number]>();
+  for (const item of mapped) unique.set(item.source_id, item);
+  return Array.from(unique.values());
 }
 
 
@@ -569,8 +572,11 @@ async function sync(force = false) {
 
     const canadaItems = await canadaBuysItems();
     if (canadaItems.length) {
-      const { error } = await supabase.from("opportunities").upsert(canadaItems, { onConflict: "source,source_id" });
-      if (error) throw new Error("CanadaBuys database upsert failed: " + error.message);
+      for (let offset = 0; offset < canadaItems.length; offset += 250) {
+        const batch = canadaItems.slice(offset, offset + 250);
+        const { error } = await supabase.from("opportunities").upsert(batch, { onConflict: "source,source_id" });
+        if (error) throw new Error("CanadaBuys database upsert failed: " + error.message);
+      }
       canadaBuysCount = canadaItems.length;
     }
 
