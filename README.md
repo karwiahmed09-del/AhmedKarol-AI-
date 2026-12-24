@@ -90,3 +90,12 @@ python -m app.server
 
 
 - Latest manual ingestion cycle (24 Dec 2026, 13:20–13:21 UTC) completed successfully: 30 TED pages processed, 7,312 TED upserts and 2,000 World Bank upserts; net database growth was 150 records. TED backfill remains in progress at 14,596 / 27,032 notices. SAM.gov imported zero records because its API key is not configured.
+
+
+## Three-platform integration — verified 24 December 2026, 14:32 UTC
+
+- GitHub repository `karwiahmed09-del/AhmedKarol-AI-` on `main` is the source connected to the Render web service.
+- Render's `BIDLENS_DATA_API_URL` points to the Supabase `bidlens-api` Edge Function. Live HTTP checks from the Supabase project to Render health, Render search and Supabase health all returned HTTP 200; Render and Supabase health both reported 31,197 indexed opportunities.
+- Supabase project `BidLens-AI` is ACTIVE_HEALTHY in Frankfurt; active Edge Functions: `bidlens-api` v33, `customer-portal` v17 and `document-intelligence` v10.
+- The customer workspace includes an AI assistant interface. However, the latest document-intelligence health check reports `ai_provider_status=invalid_api_key` and `ocr_enabled=false`; UI presence is not proof of successful live generation.
+- A Render Blueprint `BidLens AI — GitHub + Render` has been created and planned with adoption of the existing service. It is pending owner approval; no infrastructure changes have been applied by that plan. The Render workspace currently has no Render Project grouping, and Supabase remains an external managed backend connected by API.
