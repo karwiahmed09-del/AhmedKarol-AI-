@@ -200,7 +200,7 @@ async function sync(force = false) {
 
   let tedCount = 0, wbCount = 0;
   try {
-    for (let page = 1; page <= 10; page++) {
+    for (let page = 1; page <= 20; page++) {
       const items = await tedPage(page);
       if (items.length) {
         const { error } = await supabase.from("opportunities").upsert(items, { onConflict: "source,source_id" });
