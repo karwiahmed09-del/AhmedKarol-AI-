@@ -99,3 +99,11 @@ python -m app.server
 - Supabase project `BidLens-AI` is ACTIVE_HEALTHY in Frankfurt; active Edge Functions: `bidlens-api` v33, `customer-portal` v17 and `document-intelligence` v10.
 - The customer workspace includes an AI assistant interface. However, the latest document-intelligence health check reports `ai_provider_status=invalid_api_key` and `ocr_enabled=false`; UI presence is not proof of successful live generation.
 - A Render Blueprint `BidLens AI — GitHub + Render` has been created and planned with adoption of the existing service. It is pending owner approval; no infrastructure changes have been applied by that plan. The Render workspace currently has no Render Project grouping, and Supabase remains an external managed backend connected by API.
+
+
+## AI assistant resilience update — 24 Dec 2026
+
+- Supabase `document-intelligence` v11 is deployed and active.
+- If the configured OpenAI key is rejected, chat now falls back to clearly labeled, source-grounded document retrieval instead of failing the entire chat request or pretending to generate an AI answer.
+- Health check returns HTTP 200; unauthenticated POST remains HTTP 401.
+- Full generative AI and scanned-PDF OCR remain disabled until a valid OpenAI API key is configured.
