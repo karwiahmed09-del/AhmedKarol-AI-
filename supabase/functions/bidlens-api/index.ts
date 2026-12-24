@@ -224,7 +224,7 @@ function parseCsvRecords(input: string): string[][] {
 
 async function canadaBuysItems() {
   const response = await fetchWithRetry(
-    "https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv",
+    "https://canadabuys.canada.ca/opendata/pub/newTenderNotice-nouvelAvisAppelOffres.csv",
     { headers: { "Accept": "text/csv", "User-Agent": "BidLensAI/1.0" } },
     "CanadaBuys",
     60000,
@@ -272,7 +272,7 @@ async function canadaBuysItems() {
         method,
         agreements,
         description.slice(0, 1400),
-        "Official Government of Canada open tender notice. Closing times without a timezone require confirmation on the official notice.",
+        "Official Government of Canada daily new tender notice feed. Closing times without a timezone require confirmation on the official notice.",
       ].filter(Boolean).join(" · "),
       status,
     }];
@@ -632,7 +632,7 @@ Deno.serve(async (req: Request) => {
         status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0,
         integrations: {
           boamp_france: { configured: true, access: "official_free_open_data_api" },
-          canadabuys: { configured: true, access: "official_open_government_csv" },
+          canadabuys: { configured: true, access: "official_daily_new_tender_csv" },
           sam_gov: { configured: Boolean(Deno.env.get("SAM_GOV_API_KEY")) },
           ungm: { configured: Boolean(Deno.env.get("UNGM_CLIENT_ID") && Deno.env.get("UNGM_CLIENT_SECRET") && Deno.env.get("UNGM_REFRESH_TOKEN")) },
           tunisia_haicop: { configured: Boolean(Deno.env.get("HAICOP_API_URL") && Deno.env.get("HAICOP_API_TOKEN")) },
