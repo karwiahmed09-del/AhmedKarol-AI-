@@ -1,6 +1,6 @@
 # BidLens AI — تدقيق تغطية مصادر المناقصات
 
-**لقطة التحقق:** 24 ديسمبر 2026، 12:06 UTC  
+**لقطة التحقق:** 24 ديسمبر 2026، 12:16 UTC  
 **Supabase:** المشروع `kqnlpbqmlxwcjvaqujic`  
 **Data API:** `bidlens-api` — الإصدار 30
 
