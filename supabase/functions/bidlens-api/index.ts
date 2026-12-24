@@ -196,6 +196,90 @@ async function boampPage(offset: number, fromDate: string, toDate: string) {
 }
 
 
+function parseCsvRecords(input: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (input[i + 1] === '"') { field += '"'; i++; }
+        else quoted = false;
+      } else field += ch;
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ",") {
+      row.push(field); field = "";
+    } else if (ch === "\n") {
+      row.push(field); rows.push(row); row = []; field = "";
+    } else if (ch !== "\r") {
+      field += ch;
+    }
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+async function canadaBuysItems() {
+  const response = await fetchWithRetry(
+    "https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv",
+    { headers: { "Accept": "text/csv", "User-Agent": "BidLensAI/1.0" } },
+    "CanadaBuys",
+    60000,
+  );
+  const csv = (await response.text()).replace(/^\uFEFF/, "");
+  const rows = parseCsvRecords(csv);
+  if (rows.length < 2) return [];
+  const headers = rows[0].map(value => value.trim().replace(/^\uFEFF/, ""));
+  const indexes = new Map(headers.map((name, index) => [name, index]));
+  const today = new Date().toISOString().slice(0, 10);
+  const get = (row: string[], name: string) => {
+    const index = indexes.get(name);
+    return index === undefined ? "" : String(row[index] ?? "").trim();
+  };
+  return rows.slice(1).flatMap((row) => {
+    const id = get(row, "referenceNumber-numeroReference");
+    const title = get(row, "title-titre-eng") || get(row, "title-titre-fra");
+    if (!id || !title) return [];
+    const deadline = get(row, "tenderClosingDate-appelOffresDateCloture");
+    const deadlineDate = deadline.match(/^\d{4}-\d{2}-\d{2}/)?.[0] || "";
+    const sourceStatus = (get(row, "tenderStatus-appelOffresStatut-eng") || get(row, "tenderStatus-appelOffresStatut-fra")).toLowerCase();
+    const status = /cancel|cancell|closed|expired|annul|ferme/.test(sourceStatus) || (deadlineDate && deadlineDate < today)
+      ? "closed"
+      : !deadlineDate || deadlineDate === today || !/open|ouvert/.test(sourceStatus)
+        ? "review_required"
+        : "open";
+    const category = get(row, "procurementCategory-categorieApprovisionnement").replace(/^\*/, "");
+    const region = get(row, "regionsOfOpportunity-regionAppelOffres-eng") || get(row, "regionsOfDelivery-regionsLivraison-eng") || "Canada";
+    const description = get(row, "tenderDescription-descriptionAppelOffres-eng") || get(row, "tenderDescription-descriptionAppelOffres-fra");
+    const method = get(row, "procurementMethod-methodeApprovisionnement-eng") || get(row, "procurementMethod-methodeApprovisionnement-fra");
+    const agreements = get(row, "tradeAgreements-accordsCommerciaux-eng");
+    const noticeUrl = get(row, "noticeURL-URLavis-eng") || get(row, "noticeURL-URLavis-fra") || "https://canadabuys.canada.ca/en/tender-opportunities";
+    return [{
+      source: "CanadaBuys",
+      source_id: id,
+      title,
+      buyer: get(row, "contractingEntityName-nomEntitContractante-eng") || get(row, "contractingEntityName-nomEntitContractante-fra"),
+      category,
+      region: "Canada · " + region,
+      published_at: get(row, "publicationDate-datePublication"),
+      deadline,
+      estimated_value: "",
+      url: noticeUrl,
+      summary: [
+        method,
+        agreements,
+        description.slice(0, 1400),
+        "Official Government of Canada open tender notice. Closing times without a timezone require confirmation on the official notice.",
+      ].filter(Boolean).join(" · "),
+      status,
+    }];
+  });
+}
+
+
 
 async function generateAlerts() {
   const { data: searches, error: searchError } = await supabase
@@ -331,7 +415,7 @@ async function sync(force = false) {
   if (lockError) throw lockError;
   if (!lock) return { status: "rate_limited", message: "A sync has already started within the last six hours." };
 
-  let tedCount = 0, wbCount = 0, samCount = 0, boampCount = 0, tedPagesThisRun = 0;
+  let tedCount = 0, wbCount = 0, samCount = 0, boampCount = 0, canadaBuysCount = 0, tedPagesThisRun = 0;
   let boampPageOffset = 0, boampTotalCount = 0;
   let boampWindowFrom = "", boampWindowTo = "";
   let tedPagesProcessed = 0, tedCycleProcessed = 0, tedCycleExpected = 0;
@@ -483,12 +567,19 @@ async function sync(force = false) {
       if (completed) break;
     }
 
+    const canadaItems = await canadaBuysItems();
+    if (canadaItems.length) {
+      const { error } = await supabase.from("opportunities").upsert(canadaItems, { onConflict: "source,source_id" });
+      if (error) throw new Error("CanadaBuys database upsert failed: " + error.message);
+      canadaBuysCount = canadaItems.length;
+    }
+
     const alertStats = await generateAlerts();
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
       last_finished_at: finished, last_status: "success", last_error: null, updated_at: finished,
     }).eq("id", true);
-    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, boamp_imported: boampCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
+    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, boamp_imported: boampCount, canadabuys_imported: canadaBuysCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
   } catch (e) {
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
@@ -535,6 +626,7 @@ Deno.serve(async (req: Request) => {
         status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0,
         integrations: {
           boamp_france: { configured: true, access: "official_free_open_data_api" },
+          canadabuys: { configured: true, access: "official_open_government_csv" },
           sam_gov: { configured: Boolean(Deno.env.get("SAM_GOV_API_KEY")) },
           ungm: { configured: Boolean(Deno.env.get("UNGM_CLIENT_ID") && Deno.env.get("UNGM_CLIENT_SECRET") && Deno.env.get("UNGM_REFRESH_TOKEN")) },
           tunisia_haicop: { configured: Boolean(Deno.env.get("HAICOP_API_URL") && Deno.env.get("HAICOP_API_TOKEN")) },
