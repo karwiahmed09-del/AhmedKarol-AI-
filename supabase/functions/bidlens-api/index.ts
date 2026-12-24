@@ -42,13 +42,13 @@ async function tedPage(page: number) {
     "publication-number", "publication-date", "notice-title", "buyer-name",
     "buyer-country", "classification-cpv", "deadline-receipt-tender-date-lot",
     "deadline", "deadline-date-lot", "deadline-date-part",
-    "estimated-value-proc", "estimated-value-cur-proc", "notice-type",
+    "estimated-value-proc", "estimated-value-cur-proc", "notice-type", "form-type", "BT-02-notice",
   ];
   const res = await fetch("https://api.ted.europa.eu/v3/notices/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "BidLensAI/1.0" },
     body: JSON.stringify({
-      query: "publication-date>=today(-30) SORT BY publication-date DESC",
+      query: "publication-date>=today(-30) AND form-type=competition AND (deadline-receipt-tender-date-lot>=today(0) OR deadline-date-lot>=today(0) OR deadline-date-part>=today(0)) SORT BY publication-date DESC",
       fields, page, limit: 250, scope: "ACTIVE", checkQuerySyntax: false,
       paginationMode: "PAGE_NUMBER", onlyLatestVersions: true,
     }),
@@ -61,6 +61,7 @@ async function tedPage(page: number) {
     const id = first(item["publication-number"]);
     if (!id) return [];
     const deadline = first(item["deadline-receipt-tender-date-lot"] || item["deadline"] || item["deadline-date-lot"] || item["deadline-date-part"]);
+    const noticeType = first(item["notice-type"] || item["BT-02-notice"] || item["form-type"]);
     return [{
       source: "TED", source_id: id,
       title: first(item["notice-title"]) || "TED notice " + id,
@@ -69,7 +70,8 @@ async function tedPage(page: number) {
       region: first(item["buyer-country"]), published_at: first(item["publication-date"]),
       deadline,
       estimated_value: [first(item["estimated-value-proc"]), first(item["estimated-value-cur-proc"])].filter(Boolean).join(" "),
-      summary: "Imported from the official TED Search API v3.", status: deadlinePassed(deadline) ? "closed" : "open",
+      summary: "TED competition notice (" + (noticeType || "type not supplied") + ") from the official Search API v3. Verify the source notice and all lot deadlines before bidding.",
+      status: !deadline ? "review_required" : deadlinePassed(deadline) ? "closed" : "open",
     }];
   });
 }
@@ -101,8 +103,8 @@ async function worldBankPage(offset: number) {
       published_at: first(item.noticedate || item.publication_date),
       deadline,
       estimated_value: "",
-      summary: "Public notice from the World Bank Procurement Notices API. Verify the official notice before bidding.",
-      status: ["cancelled", "canceled", "closed"].includes(status) || deadlinePassed(deadline) ? "closed" : "open",
+      summary: "Public notice from the World Bank Procurement Notices API. " + (!deadline ? "No structured deadline was supplied; manual verification is required. " : "") + "Verify the official notice before bidding.",
+      status: ["cancelled", "canceled", "closed"].includes(status) || deadlinePassed(deadline) ? "closed" : !deadline ? "review_required" : "open",
     }];
   });
 }
@@ -279,7 +281,7 @@ Deno.serve(async (req: Request) => {
       const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || 50), 100));
       let query = supabase.from("opportunities")
         .select("id,source,source_id,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status", { count: "exact" })
-        .eq("status", "open").order("published_at", { ascending: false }).range(offset, offset + limit - 1);
+        .in("status", ["open", "review_required"]).order("published_at", { ascending: false }).range(offset, offset + limit - 1);
       if (q) query = query.or("title.ilike.%"+q+"%,buyer.ilike.%"+q+"%,category.ilike.%"+q+"%,summary.ilike.%"+q+"%");
       if (region) query = query.ilike("region", "%"+region+"%");
       if (source) query = query.eq("source", source);
