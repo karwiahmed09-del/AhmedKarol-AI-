@@ -38,7 +38,7 @@ For full source scope, data-quality details and official API references, see [SO
 - Company capability profiles, saved searches and in-app alerts.
 - Preliminary rules-based tender-fit assessments with strengths, risks and missing-information checklist.
 - Protected customer portal and private document storage bucket.
-- Document text extraction for supported PDF, DOCX, XLSX/XLS, CSV and TXT files.
+- Document text extraction for supported PDF, DOCX, XLSX/XLS, CSV and TXT files; scanned-PDF visual OCR now uses OpenAI Responses PDF input (15 MB per-file cap).
 - Company-scoped document-analysis records and copilot conversation storage.
 - Read-only MCP search/health tools for compatible external clients.
 - GitHub CI for Python tests, Supabase Edge TypeScript checks and Docker build.
@@ -49,10 +49,10 @@ For full source scope, data-quality details and official API references, see [SO
 - SAM.gov requires an official API key; UNGM developer access requires OAuth. Neither is connected.
 - Records without a structured deadline are marked `review_required`; they are not confirmed open opportunities.
 - Tender-fit scores are transparent keyword/geography/completeness screening aids, not legal, financial or technical eligibility decisions, and not win-probability predictions. The 63/100 demonstration used a synthetic company profile and must not be used for a real bid.
-- Actual signed-in upload/download/delete acceptance testing and two-account tenant-isolation testing remain pending.
-- LLM-based clause analysis and generative tender Q&A require verified model-provider configuration and signed-in acceptance tests. Scanned-PDF OCR is not enabled.
-- Outbound email/SMS/WhatsApp and subscription payments are not configured.
-- Supabase Auth leaked-password protection is still disabled and must be enabled before broad commercial launch.
+- RLS isolation was transaction-tested: a simulated second organization without membership was invisible to the signed-in owner. A true second-user test and real Storage upload/download/delete lifecycle test still require a second authenticated account/session.
+- OpenAI key is configured in Supabase Edge Functions and the document-intelligence health check reports generative AI configured. Scanned-PDF OCR is deployed and reports enabled through OpenAI Responses API; an authenticated real scanned-PDF acceptance test is still pending.
+- Health API confirms SAM.gov key, UNGM OAuth credentials, HAICOP/TUNEPS credentials, email provider and billing provider are not configured. They are not fake-enabled; provider accounts/credentials and, for UNGM, Secretariat-issued client registration are required.
+- Supabase organization is on the Free tier. Supabase documents leaked-password protection as Pro+ only; the warning cannot be removed on the current tier through SQL or app code.
 - Render's autoDeploy setting says On Commit, but no deploy event has been observed after recent GitHub pushes. Reconnect/verify the Git provider webhook and confirm the new live deploy before treating recent frontend changes as published.
 
 ## Architecture
