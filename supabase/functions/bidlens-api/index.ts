@@ -252,11 +252,12 @@ async function canadaBuysItems() {
         ? "review_required"
         : "open";
     const category = get(row, "procurementCategory-categorieApprovisionnement").replace(/^\*/, "");
-    const region = get(row, "regionsOfOpportunity-regionAppelOffres-eng") || get(row, "regionsOfDelivery-regionsLivraison-eng") || "Canada";
+    const region = (get(row, "regionsOfOpportunity-regionAppelOffres-eng") || get(row, "regionsOfDelivery-regionsLivraison-eng") || "Canada").replace(/^\*/, "");
     const description = get(row, "tenderDescription-descriptionAppelOffres-eng") || get(row, "tenderDescription-descriptionAppelOffres-fra");
     const method = get(row, "procurementMethod-methodeApprovisionnement-eng") || get(row, "procurementMethod-methodeApprovisionnement-fra");
     const agreements = get(row, "tradeAgreements-accordsCommerciaux-eng");
-    const noticeUrl = get(row, "noticeURL-URLavis-eng") || get(row, "noticeURL-URLavis-fra") || "https://canadabuys.canada.ca/en/tender-opportunities";
+    const noticeUrl = get(row, "noticeURL-URLavis-eng") || get(row, "noticeURL-URLavis-fra") ||
+      (/^(cb-|MX-|WS)/i.test(id) ? "https://canadabuys.canada.ca/en/tender-opportunities/tender-notice/" + encodeURIComponent(id) : "https://canadabuys.canada.ca/en/tender-opportunities");
     return [{
       source: "CanadaBuys",
       source_id: id,
