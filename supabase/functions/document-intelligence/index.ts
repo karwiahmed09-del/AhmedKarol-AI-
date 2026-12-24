@@ -288,10 +288,17 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({ model: Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini", messages, temperature: 0.2, max_tokens: 1200 }),
           signal: AbortSignal.timeout(45000),
         });
-        if (!response.ok) throw new Error("AI provider returned HTTP " + response.status);
-        const completion = await response.json();
-        answer = String(completion.choices?.[0]?.message?.content || "").trim();
-        mode = "generative_ai";
+        if (!response.ok) {
+          const providerStatus = response.status;
+          mode = "grounded_retrieval";
+          answer = sources.length
+            ? "تعذّر تشغيل التوليد الذكي حالياً (رمز المزود: " + providerStatus + "). لم أوقف المساعد؛ هذه مقتطفات موثقة من مستندات مساحة شركتك، وليست إجابة مولّدة أو قرار أهلية:\\n\\n" + sources.map((s: any) => "المستند: " + s.file_name + "\\n- " + s.excerpts.join("\\n- ")).join("\\n\\n") + "\\n\\nأعد المحاولة بعد إصلاح مفتاح مزود الذكاء الاصطناعي."
+            : "المساعد متصل بقاعدة بيانات BidLens، لكن التوليد الذكي غير متاح حالياً (رمز المزود: " + providerStatus + "). لا توجد مستندات محللة للاستشهاد بها بعد. يمكنك متابعة البحث في المناقصات ورفع مستنداتك؛ لن أخترع إجابة دون مصادر.";
+        } else {
+          const completion = await response.json();
+          answer = String(completion.choices?.[0]?.message?.content || "").trim();
+          mode = "generative_ai";
+        }
       } else {
         answer = sources.length
           ? "وجدت مقاطع ذات صلة في مستندات شركتك، لكن خدمة التوليد الذكي لم تُفعّل بعد. هذه مقتطفات المصدر التي يمكن الاعتماد عليها مبدئياً:\n\n" + sources.map((s: any) => "المستند: " + s.file_name + "\n- " + s.excerpts.join("\n- ")).join("\n\n") + "\n\nللحصول على تحليل حواري كامل، يلزم ربط مفتاح مزود الذكاء الاصطناعي في أسرار Supabase. لا تعتبر هذه المقتطفات قرار أهلية أو رأياً قانونياً."
