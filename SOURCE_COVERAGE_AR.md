@@ -70,6 +70,6 @@ The API health endpoint also reports 160 distinct values in the `region` field. 
 - Row Level Security is enabled on all 18 ordinary tables in the `public` schema.
 - Platform secrets and platform-admin records are in the non-exposed `private` schema with explicit deny policies for client roles.
 - The sync-secret retrieval RPC is executable only by the database owner and `service_role`; the audit confirmed `anon` and `authenticated` cannot execute it.
-- Four missing foreign-key indexes identified by Supabase's database linter were added to the live database and committed as migration `20261224113500_add_missing_foreign_key_indexes.sql`.
+- Four missing foreign-key indexes identified by Supabase's database linter were added to the live database and committed as migration `20261224113330_add_missing_foreign_key_indexes.sql`.
 - Supabase Auth's leaked-password protection is still disabled. The connected Supabase actions expose no Auth security-settings update operation, so I did not claim to enable it or bypass the supported control plane. Enable it in the Supabase Dashboard under Authentication → Security and Protection → Leaked password protection.
 - Supabase's remaining informational notices are unused-index warnings. Newly added foreign-key indexes may appear unused until normal application traffic exercises those paths; do not remove them solely on an immediate post-deployment lint snapshot.
