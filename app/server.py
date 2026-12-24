@@ -28,8 +28,8 @@ def project_status() -> dict:
             {"name":"SAM.gov","country_scope":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"public API key required; adapter deployed and awaiting SAM_GOV_API_KEY"},
             {"name":"UNGM","country_scope":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth authorization-code flow requires Secretariat-issued client registration, a user grant and refresh token"},
             {"name":"World Bank Procurement Notices","country_scope":"World Bank-financed projects across borrower countries","url":"https://search.worldbank.org/api/v2/procnotices","access":"official public API; no key required"},
-            {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"integration pending; verify reuse terms"},
-            {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"integration pending; verify access and reuse terms"}
+            {"name":"HAICOP","country_scope":"Tunisia","url":"https://www.marchespublics.gov.tn/fr/appels-doffres","access":"no public API contract verified; authorized interface or documented feed required"},
+            {"name":"TUNEPS","country_scope":"Tunisia","url":"https://www.tuneps.tn/","access":"no public API contract verified; authorized interface or documented feed required"}
         ],
         "important_limit": "Live ingestion currently covers TED (European Union), World Bank-financed procurement (international borrower countries), UK Contracts Finder and UK Find a Tender. This is not every public tender worldwide. SAM.gov requires an API key; UNGM requires OAuth credentials; Tunisian HAICOP/TUNEPS access and reuse conditions need validation. Customer document storage UI exists in the Render app; RLS isolation has passed a simulated second-organization test, while real signed-in file-byte lifecycle testing remains pending. Visual OCR is deployed through OpenAI Responses PDF input; email delivery and subscription billing require provider accounts and credentials. Bid submission is not supported.",
     }
@@ -40,11 +40,11 @@ def list_supported_sources() -> list:
     return [
         {"name":"TED EU","coverage":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"Public search API; no key for published notices","integration_status":"active; six-hour ingestion"},
         {"name":"SAM.gov","coverage":"United States","url":"https://open.gsa.gov/api/get-opportunities-public-api/","access":"Public API key required","integration_status":"adapter deployed; waiting SAM_GOV_API_KEY"},
-        {"name":"UNGM","coverage":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth access token required","integration_status":"planned"},
+        {"name":"UNGM","coverage":"United Nations procurement","url":"https://developer.ungm.org/Article/GetNotices","access":"OAuth authorization-code grant and Secretariat-issued client registration required","integration_status":"not configured; waiting client registration and user grant"},
         {"name":"World Bank","coverage":"World Bank-financed projects in 100+ borrower countries","url":"https://search.worldbank.org/api/v2/procnotices","access":"Official public API; no key required","integration_status":"implemented (Supabase Edge Function plus six-hour pg_cron schedule)"},
         {"name":"UK Contracts Finder","coverage":"United Kingdom public procurement","url":"https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search","access":"Official public OCDS API; no key required","integration_status":"active; six-hour fetch and ingestion"},
         {"name":"UK Find a Tender","coverage":"United Kingdom public procurement","url":"https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages","access":"Official public OCDS API; no key required","integration_status":"active; six-hour fetch and ingestion"},
-        {"name":"HAICOP / TUNEPS","coverage":"Tunisia","url":"https://www.tuneps.tn/","access":"Verify access and reuse terms","integration_status":"planned"}
+        {"name":"HAICOP / TUNEPS","coverage":"Tunisia","url":"https://www.tuneps.tn/","access":"No documented public API contract verified; use only an authorized feed or interface","integration_status":"not configured; no documented public API endpoint"}
     ]
 
 
