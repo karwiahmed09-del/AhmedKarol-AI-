@@ -15,13 +15,13 @@ The MCP endpoint is a protocol endpoint for compatible clients, not a browser ch
 
 ## Data index — audit snapshot, 24 December 2026
 
-The persistent opportunities table contains 3,291 unique records at the latest verified check (2026-12-24 06:15 UTC):
-- TED (European Union): 2,063 indexed notices; 2,062 marked open.
+The persistent opportunities table contains 3,499 unique records at the latest verified check (2026-12-24 10:44 UTC):
+- TED (European Union): 2,271 indexed notices; 2,269 marked open.
 - World Bank Procurement Notices: 1,000 most recently indexed records; 885 marked open.
 - UK Contracts Finder: 79 unique notices; 62 marked open.
 - UK Find a Tender: 149 unique notices; 128 marked open.
 
-TED and World Bank sync through the protected Supabase Edge API; the latest scheduled global sync completed successfully at 06:15 UTC. UK Contracts Finder and UK Find a Tender are fetched through Supabase database egress and processed by private SQL functions because their public OCDS APIs work from database egress. All five pg_cron jobs are active and their latest recorded runs succeeded: the global sync at minute 15, Contracts Finder fetch/process at minutes 20/25, and Find a Tender fetch/process at minutes 27/32, 37 and 42, every six hours. The health API reports per-source counts and open counts; region labels are not equivalent to sovereign countries. Deadline fields are absent from many TED and World Bank notices (1,252 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
+TED and World Bank sync through the protected Supabase Edge API; the latest scheduled global sync completed successfully at 06:15 UTC. UK Contracts Finder and UK Find a Tender are fetched through Supabase database egress and processed by private SQL functions because their public OCDS APIs work from database egress. All five pg_cron jobs are active and their latest recorded runs succeeded: the global sync at minute 15, Contracts Finder fetch/process at minutes 20/25, and Find a Tender fetch/process at minutes 27/32, 37 and 42, every six hours. The health API reports per-source counts and open counts; region labels are not equivalent to sovereign countries. A manual production sync was verified at 10:44 UTC, importing 1,000 TED and 1,000 World Bank notices; the scheduled six-hour jobs remain active. Deadline fields are absent from many TED and World Bank notices (1,370 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
 
 These are indexed public notices, not a complete global tender feed. Users must verify amendments, eligibility and deadlines at the issuing authority's source.
 
@@ -50,7 +50,7 @@ These are indexed public notices, not a complete global tender feed. Users must 
 - The owner account is confirmed, and a default `BidLens AI` workspace has been created with the account assigned the `owner` role and the free plan.
 - In-app alerts are implemented; outbound email, SMS and WhatsApp delivery are not implemented.
 - Subscription tables and plan labels exist, but pricing, checkout and payment collection are not implemented.
-- There is no embedded conversational AI assistant yet. No LLM provider is configured, so tender-document analysis and AI eligibility scoring remain unavailable. The `/mcp` endpoint is for external MCP-compatible clients and should not be presented as a browser chat button.
+- The embedded company copilot and document-intelligence pipeline are implemented. The document-intelligence health endpoint currently reports that an OpenAI API key is configured, but a signed-in generative request has not yet passed acceptance testing. Scanned-document OCR is not enabled. The `/mcp` endpoint is for external MCP-compatible clients and should not be presented as a browser chat button.
 - A private Supabase Storage bucket for procurement documents is provisioned with organization-scoped RLS. The customer document UI for upload/list/download/delete is deployed on Render; signed-in end-to-end testing of actual file operations remains pending. AI document reading, compliance/eligibility analysis, bid drafting and bid submission are not implemented.
 - Active sources: TED, World Bank Procurement Notices, UK Contracts Finder and UK Find a Tender. SAM.gov needs an API key; UNGM needs OAuth credentials; HAICOP/TUNEPS access and reuse conditions remain to be validated. These sources are not yet connected.
 - Matching is transparent keyword/region matching, not a legal eligibility decision or a trained AI ranking model.
@@ -115,6 +115,6 @@ Known launch dependencies: configure Supabase Auth leaked-password protection (c
 - Added a private, company-scoped document analysis pipeline for PDF, DOCX, XLSX/XLS, CSV and TXT uploads. PDF text extraction, Word text extraction and spreadsheet sheet extraction run in the authenticated Supabase Edge Function; scanned PDFs still need OCR.
 - Extracted text is stored in `tender_document_analyses`, with detected sections for deadlines, eligibility, bid security, performance security, financial capacity, experience, technical requirements, award criteria, delivery, submission method and certificates.
 - Added private company copilot conversations and message history. Every request verifies the Supabase user token and active organization membership. Data tables have RLS; direct client writes are revoked and privileged writes run through the Edge Function.
-- The copilot retrieves excerpts from the selected company's analysed documents and company capability profile. Generative responses are optional and require an `OPENAI_API_KEY` secret in Supabase Edge Function secrets; no provider key is currently configured. Without it, the interface transparently provides source retrieval rather than pretending to generate AI answers.
+- The copilot retrieves excerpts from the selected company's analysed documents and company capability profile. The document-intelligence health endpoint reports an `OPENAI_API_KEY` is present in Supabase Edge Function secrets. Actual model invocation still requires a signed-in acceptance test; the interface falls back to grounded source retrieval if the key is absent. Scanned PDFs still require OCR.
 - The private storage bucket remains non-public and now accepts CSV MIME type.
 - Remaining for full AI production: configure the model provider key, test a real PDF/DOCX/XLSX upload using a signed-in company account, verify cross-company isolation with two independent accounts, and add OCR for scanned PDFs.
