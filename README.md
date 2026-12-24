@@ -11,21 +11,22 @@ BidLens AI is an early public beta for discovering procurement notices, matching
 - Persistent backend: Supabase (Postgres, Auth, Storage, Edge Functions and pg_cron)
 - Runtime: Render Docker web service
 
-The latest verified live Render deploy is commit `91cbd9185e5351a5ebc366d356d3c31089496ba3` from 2026-12-24 11:06 UTC. The latest frontend commit is `c377752279f7a509dda1115c231fa1466247bf7e`; it is in GitHub and CI passes, but Render has not recorded an automatic deploy event for it yet. Do not assume those UI changes are live until a new successful deploy is visible.
+The latest verified live Render deploy is commit `f37e1bc5a604ac8cfbb09d2143b83ce9849cf886` from 2026-12-24 18:08 UTC. Render is configured for automatic deploys from `main`, but it has not yet recorded a deploy for the latest GitHub changes; the BOAMP source filter added to the landing page is therefore in GitHub but not yet confirmed live. The Supabase data API and Edge Functions were deployed and tested independently.
 
-## Data index — verified 24 December 2026, 12:16 UTC
+## Data index — verified 24 December 2026, 19:38 UTC
 
 | Source | Stored records | Open | Manual review | Closed |
 |---|---:|---:|---:|---:|
-| TED (EU) | 28,534 | 25,440 | 3,046 | 48 |
+| TED (EU) | 29,929 | 26,841 | 3,046 | 42 |
 | World Bank Procurement Notices | 2,000 | 281 | 1,430 | 289 |
-| UK Find a Tender | 149 | 128 | 0 | 21 |
-| UK Contracts Finder | 79 | 62 | 0 | 17 |
+| BOAMP (France) | 1,946 | 1,944 | 0 | 2 |
+| UK Find a Tender | 150 | 129 | 0 | 21 |
+| UK Contracts Finder | 79 | 61 | 0 | 18 |
 | HAICOP (Tunisia) | 1 | 1 | 0 | 0 |
 
-**Total:** 30,913 records — 25,912 open, 4,476 requiring manual deadline review, 375 closed.
+**Total:** 34,105 records — 29,257 open, 4,476 requiring manual deadline review, 372 closed.
 
-The TED API completed a 27,032-result backfill over three bounded date windows and 110 pages; a new rolling refresh cycle is now progressing. All open records across the five sources passed the current deadline check: no open record has a missing, unparseable or past deadline. The Health API reports 172 distinct region values; this is **not** a verified count of countries.
+The TED rolling backfill has processed 14,596 of 27,032 notices across 60 pages; it remains in progress. BOAMP France is now ingested through its official free open-data API. Its initial seven-day window (17–24 December) contained 1,946 call-for-tender notices, imported in two scheduled-size batches using a persistent pagination cursor. All open records passed the current deadline checks: no open record has a missing, unparseable or past calendar date. The Health API reports 549 distinct region values; this is **not** a verified count of countries.
 
 For full source scope, data-quality details and official API references, see [SOURCE_COVERAGE_AR.md](./SOURCE_COVERAGE_AR.md).
 
@@ -33,7 +34,7 @@ For full source scope, data-quality details and official API references, see [SO
 
 - Public procurement search by keyword and region, with source links.
 - Persistent tender index in Supabase.
-- Automated ingestion from TED Search API v3, World Bank Procurement Notices, UK Contracts Finder and UK Find a Tender.
+- Automated ingestion from TED Search API v3, BOAMP France, World Bank Procurement Notices, UK Contracts Finder and UK Find a Tender.
 - Customer authentication and organization-scoped workspaces.
 - Company capability profiles, saved searches and in-app alerts.
 - Preliminary rules-based tender-fit assessments with strengths, risks and missing-information checklist.
@@ -45,7 +46,7 @@ For full source scope, data-quality details and official API references, see [SO
 
 ## Important limitations
 
-- Coverage is not global completeness. TED, World Bank and UK sources have distinct geographic and procurement scopes. HAICOP currently has one manually added reference only; there is no automated HAICOP/TUNEPS feed.
+- Coverage is not global completeness. TED, BOAMP France, World Bank and UK sources have distinct geographic and procurement scopes. HAICOP currently has one manually added reference only; there is no automated HAICOP/TUNEPS feed.
 - SAM.gov requires an official API key; UNGM developer access requires OAuth. Neither is connected.
 - Records without a structured deadline are marked `review_required`; they are not confirmed open opportunities.
 - Tender-fit scores are transparent keyword/geography/completeness screening aids, not legal, financial or technical eligibility decisions, and not win-probability predictions. The 63/100 demonstration used a synthetic company profile and must not be used for a real bid.
@@ -103,7 +104,7 @@ python -m app.server
 
 ## AI assistant resilience update — 24 Dec 2026
 
-- Supabase `document-intelligence` v11 is deployed and active.
-- If the configured OpenAI key is rejected, chat now falls back to clearly labeled, source-grounded document retrieval instead of failing the entire chat request or pretending to generate an AI answer.
-- Health check returns HTTP 200; unauthenticated POST remains HTTP 401.
+- Supabase `document-intelligence` v12 is deployed and active.
+- Assistant status now verifies the OpenAI provider rather than treating a merely present key as valid; chat falls back to clearly labeled, source-grounded document retrieval when generation is unavailable.
+- Health check returns HTTP 200 with `ai_configured=false` and `ocr_enabled=false` because the current key returns `invalid_api_key`; unauthenticated POST remains HTTP 401.
 - Full generative AI and scanned-PDF OCR remain disabled until a valid OpenAI API key is configured.
