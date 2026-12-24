@@ -366,8 +366,8 @@ async def health_check(request: Request) -> JSONResponse:
     """Health endpoint for Render monitoring."""
     try:
         stats = remote_health()
-        return JSONResponse({"status":"ok","service":"BidLens AI","database":"supabase_edge_api",
-                             "storage":"persistent_supabase","counts":stats})
+        return JSONResponse({"status":"ok","service":"BidLens AI","release":os.getenv("BIDLENS_RELEASE","unknown"),
+                             "database":"supabase_edge_api","storage":"persistent_supabase","counts":stats})
     except Exception as exc:
         logging.exception("Health check Supabase API failure")
         return JSONResponse({"status":"degraded","service":"BidLens AI",
