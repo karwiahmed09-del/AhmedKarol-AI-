@@ -641,34 +641,15 @@ Deno.serve(async (req: Request) => {
   const action = url.searchParams.get("action") || (req.method === "POST" ? "sync" : "health");
   try {
     if (action === "health" && req.method === "GET") {
-      const [{ count: opportunities }, { data: state }, { data: firstRows, error: firstError, count: rowCount }] = await Promise.all([
-        supabase.from("opportunities").select("*", { count: "exact", head: true }),
+      const [{ data: aggregate, error: aggregateError }, { data: state, error: stateError }] = await Promise.all([
+        supabase.rpc("bidlens_health_summary"),
         supabase.from("sync_control").select("last_started_at,last_finished_at,last_status,last_error,ted_page_windows,ted_page_window_index,ted_page_number,ted_page_window_total,ted_page_pages_processed,ted_page_cycle_processed,ted_page_cycle_expected,ted_page_cycle_started_at,boamp_page_offset,boamp_window_from,boamp_window_to,boamp_total_count,canadabuys_last_started_at,canadabuys_last_finished_at,canadabuys_last_status,canadabuys_last_error,canadabuys_last_imported").eq("id", true).maybeSingle(),
-        supabase.from("opportunities").select("source,region,status", { count: "exact" }).range(0, 999),
       ]);
-      if (firstError) throw firstError;
-      const pageCount = Math.ceil((rowCount ?? 0) / 1000);
-      const remainingPages = await Promise.all(Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
-        supabase.from("opportunities").select("source,region,status").range((index + 1) * 1000, (index + 2) * 1000 - 1)
-      ));
-      for (const page of remainingPages) if (page.error) throw page.error;
-      const sourceRows = [...(firstRows ?? []), ...remainingPages.flatMap(page => page.data ?? [])];
-      const bySource = new Map<string, { records: number; open: number; review_required: number; closed: number; regions: Set<string> }>();
-      for (const row of sourceRows) {
-        const key = String(row.source || "Unknown");
-        const entry = bySource.get(key) ?? { records: 0, open: 0, review_required: 0, closed: 0, regions: new Set<string>() };
-        entry.records++;
-        if (row.status === "open") entry.open++;
-        if (row.status === "review_required") entry.review_required++;
-        if (row.status === "closed") entry.closed++;
-        if (row.region) entry.regions.add(String(row.region));
-        bySource.set(key, entry);
-      }
-      const sources = [...bySource.entries()].map(([name, value]) => ({
-        name, records: value.records, open: value.open, review_required: value.review_required, closed: value.closed, region_values: value.regions.size,
-      })).sort((a, b) => b.records - a.records);
+      if (aggregateError) throw aggregateError;
+      if (stateError) throw stateError;
+      const summary = aggregate ?? {};
       return json({
-        status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0,
+        status: "ok", service: "BidLens AI Data API", opportunities: summary.opportunities ?? 0,
         integrations: {
           boamp_france: { configured: true, access: "official_free_open_data_api" },
           canadabuys: { configured: true, access: "official_daily_new_tender_csv" },
@@ -679,9 +660,9 @@ Deno.serve(async (req: Request) => {
           email: { configured: Boolean(Deno.env.get("RESEND_API_KEY") && Deno.env.get("RESEND_FROM_EMAIL")) },
           billing: { provider: "Paddle", configured: Boolean(Deno.env.get("PADDLE_API_KEY") && Deno.env.get("PADDLE_WEBHOOK_SECRET") && Deno.env.get("PADDLE_PRICE_ID")) },
         },
-        distinct_region_values: new Set((sourceRows ?? []).map((row: any) => row.region).filter(Boolean)).size,
-        status_totals: { open: (sourceRows ?? []).filter((row: any) => row.status === "open").length, review_required: (sourceRows ?? []).filter((row: any) => row.status === "review_required").length, closed: (sourceRows ?? []).filter((row: any) => row.status === "closed").length },
-        sources, sync: state ?? null,
+        distinct_region_values: summary.distinct_region_values ?? 0,
+        status_totals: summary.status_totals ?? { open: 0, review_required: 0, closed: 0 },
+        sources: summary.sources ?? [], sync: state ?? null,
       });
     }
     if (action === "search" && req.method === "GET") {
