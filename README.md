@@ -11,7 +11,7 @@ BidLens AI is an early public beta for discovering procurement notices, matching
 - Persistent backend: Supabase (Postgres, Auth, Storage, Edge Functions and pg_cron)
 - Runtime: Render Docker web service
 
-The latest verified live Render deploy is commit `91cbd9185e5351a5ebc366d356d3c31089496ba3` from 2026-12-24 11:06 UTC. Later frontend changes are in GitHub and CI passes, but Render has not recorded an automatic deploy event for them yet. Do not assume those UI changes are live until a new successful deploy is visible.
+The latest verified live Render deploy is commit `91cbd9185e5351a5ebc366d356d3c31089496ba3` from 2026-12-24 11:06 UTC. The latest frontend commit is `c377752279f7a509dda1115c231fa1466247bf7e`; it is in GitHub and CI passes, but Render has not recorded an automatic deploy event for it yet. Do not assume those UI changes are live until a new successful deploy is visible.
 
 ## Data index — verified 24 December 2026, 12:06 UTC
 
