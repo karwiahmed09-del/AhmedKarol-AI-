@@ -347,21 +347,24 @@ Deno.serve(async (req: Request) => {
       ));
       for (const page of remainingPages) if (page.error) throw page.error;
       const sourceRows = [...(firstRows ?? []), ...remainingPages.flatMap(page => page.data ?? [])];
-      const bySource = new Map<string, { records: number; open: number; regions: Set<string> }>();
+      const bySource = new Map<string, { records: number; open: number; review_required: number; closed: number; regions: Set<string> }>();
       for (const row of sourceRows) {
         const key = String(row.source || "Unknown");
-        const entry = bySource.get(key) ?? { records: 0, open: 0, regions: new Set<string>() };
+        const entry = bySource.get(key) ?? { records: 0, open: 0, review_required: 0, closed: 0, regions: new Set<string>() };
         entry.records++;
         if (row.status === "open") entry.open++;
+        if (row.status === "review_required") entry.review_required++;
+        if (row.status === "closed") entry.closed++;
         if (row.region) entry.regions.add(String(row.region));
         bySource.set(key, entry);
       }
       const sources = [...bySource.entries()].map(([name, value]) => ({
-        name, records: value.records, open: value.open, region_values: value.regions.size,
+        name, records: value.records, open: value.open, review_required: value.review_required, closed: value.closed, region_values: value.regions.size,
       })).sort((a, b) => b.records - a.records);
       return json({
         status: "ok", service: "BidLens AI Data API", opportunities: opportunities ?? 0,
         distinct_region_values: new Set((sourceRows ?? []).map((row: any) => row.region).filter(Boolean)).size,
+        status_totals: { open: (sourceRows ?? []).filter((row: any) => row.status === "open").length, review_required: (sourceRows ?? []).filter((row: any) => row.status === "review_required").length, closed: (sourceRows ?? []).filter((row: any) => row.status === "closed").length },
         sources, sync: state ?? null,
       });
     }
