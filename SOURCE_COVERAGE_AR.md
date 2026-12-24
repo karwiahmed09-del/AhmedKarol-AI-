@@ -1,61 +1,76 @@
-# BidLens AI — Source coverage and verification
+# BidLens AI — تدقيق تغطية مصادر المناقصات
 
-**Verification snapshot:** 2026-12-24 11:35 UTC  
-**Database:** Supabase project `kqnlpbqmlxwcjvaqujic`  
-**API:** `bidlens-api` Edge Function, deployed version 20
+**لقطة التحقق:** 24 ديسمبر 2026، 12:06 UTC  
+**Supabase:** المشروع `kqnlpbqmlxwcjvaqujic`  
+**Data API:** `bidlens-api` — الإصدار 29
 
-## Live ingestion sources
+## التغطية الفعلية في قاعدة البيانات
 
-| Source | Records currently stored | Open status records | Automated ingestion | Notes |
-|---|---:|---:|---|---|
-| TED (EU Tenders Electronic Daily) | 5,066 | 5,060 | Yes | Public Search API v3. Latest 30-day query; 250 notices/page; current job processes up to 20 pages (5,000 notices/run). |
-| World Bank Procurement Notices | 2,000 | 1,711 | Yes | Public API; current job processes up to 20 pages of 100. Latest publication date observed in this snapshot: 2026-12-16. |
-| UK Find a Tender | 149 | 128 | Yes | OCDS release-package API; page processing recorded in source request log. |
-| UK Contracts Finder | 79 | 62 | Yes | OCDS search/record APIs; page processing recorded in source request log. |
-| HAICOP (Tunisia) | 1 | 1 | No | One manually added reference notice. This is not evidence of an automated HAICOP/TUNEPS feed. |
+| المصدر | السجلات | مفتوحة | مراجعة يدوية | مغلقة | طريقة الإدخال |
+|---|---:|---:|---:|---:|---|
+| TED — بوابة المناقصات الأوروبية | 28,379 | 25,285 | 3,046 | 48 | آلي |
+| World Bank Procurement Notices | 2,000 | 281 | 1,430 | 289 | آلي |
+| UK Find a Tender | 149 | 128 | 0 | 21 | آلي |
+| UK Contracts Finder | 79 | 62 | 0 | 17 | آلي |
+| HAICOP — تونس | 1 | 1 | 0 | 0 | مرجع أُضيف يدوياً، وليس تغذية آلية |
 
-**Total stored:** 7,295 opportunity rows.  
-The API health endpoint also reports 161 distinct values in the `region` field. This is a count of distinct region strings, **not a verified count of countries**.
+**الإجمالي:** 30,608 سجلات؛ 25,757 مفتوحة؛ 4,476 تتطلب مراجعة يدوية؛ 375 مغلقة.
 
-## Verification performed
+يعرض Health API عدد **172 قيمة جغرافية مختلفة** في حقل region. هذا ليس عدداً موثقاً للدول؛ قد تتضمن القيم رموز دول أو تسميات مناطق.
 
-- `bidlens-api` deployed and active at version 20.
-- A forced ingestion run with the expanded page window returned HTTP 200 and `status: success`: 5,000 TED notices processed and 2,000 World Bank notices processed.
-- Database totals after ingestion: 7,295 rows.
-- Health endpoint returned HTTP 200 and reported the same total and successful sync state.
-- Search endpoint returned HTTP 200 and a filtered result set (example query: `construction`, count 666).
-- An unauthenticated sync attempt returned HTTP 401 as expected.
-- The company capability save operation was observed in Supabase logs as `PUT 200`.
-- All 18 ordinary tables in the public schema had Row Level Security enabled in the audit.
-- The sync-secret RPC is not executable by `anon` or `authenticated`; its grants are limited to the database owner/service role.
-- Render service `ahmedkarol-ai-mcp` is not suspended; the latest deploy is live. Render logs show successful `/app` and `/health` requests.
+## ما تم التحقق منه في محرك TED
 
-## Known coverage and data-quality limits
+- استُخدم بحث TED الرسمي عن إعلانات المنافسات النشطة المنشورة خلال آخر 30 يوماً، مع موعد تقديم مستقبلي في أحد حقول المواعيد المعتمدة.
+- قُسمت الفترة إلى ثلاث نوافذ تاريخية لتبقى كل نافذة تحت حد 15,000 نتيجة الذي تدعمه آلية الترقيم:
+  - 24 نوفمبر – 3 ديسمبر: 6,034 نتيجة.
+  - 4 – 13 ديسمبر: 6,062 نتيجة.
+  - 14 – 24 ديسمبر: 14,936 نتيجة.
+- عولجت **27,032 نتيجة** عبر **110 صفحات**، بحد أقصى 250 نتيجة للصفحة. اكتملت النوافذ الثلاث وأصبح مؤشر المعالجة `27,032 / 27,032`.
+- تُحفظ الإعلانات باستخدام `(source, source_id)` لمنع تكرار رقم النشر. اختبار صفحة مستقلة من الترقيم أعاد 250 معرفاً، وكانت المعرفات الـ250 موجودة في قاعدة البيانات بعد الاستيراد.
+- آخر مزامنة مكتملة: 24 ديسمبر 2026، 12:06:29 UTC، والحالة `success`.
 
-1. This is a multi-source international index, **not a complete worldwide tender feed**. Countries are covered only where the connected publishers expose usable data.
-2. TED and World Bank data are not equivalent in scope: the World Bank API includes notices from World Bank-financed procurement, not every public tender in each country.
-3. A large share of World Bank rows has no deadline in the source payload. Those records must be treated as requiring manual verification before bidding.
-4. Many TED rows also have no deadline field populated by the current field mapping. A missing deadline must never be interpreted as proof that a notice is still open.
-5. The World Bank API's latest publication date observed here is 2026-12-16; the sync succeeded on 2026-12-24 but did not produce newer notices in this dataset.
-6. The current first-stage tender-fit score is a keyword/capability screening aid. It is not a legal, financial, technical, or final eligibility determination.
+## جودة المواعيد وحالة الإعلانات
 
-## Sources investigated but not integrated automatically
+تم فحص كل السجلات المفتوحة في المصادر الخمسة:
 
-- **UNGM:** Public procurement notices can be viewed free of charge on the public notice page. The documented developer API for retrieving notices requires an OAuth access token. Public HTML availability alone is not sufficient proof of a stable, permitted machine interface; no scraper has been deployed.
-- **SAM.gov:** The official Get Opportunities API requires a public API key. No key is configured. Do not claim SAM.gov ingestion until credentials are provisioned and a real import is verified.
-- **HAICOP / TUNEPS:** A public-facing procurement portal is available, but no supported public API or feed has been confirmed in this implementation. The single HAICOP row is manually entered, not automated.
-- **OCP Data Registry:** It indexes 100+ OCDS publishers and offers bulk datasets. Each publisher's coverage, update cadence, licence, and downloadable package need to be checked before onboarding. The registry itself is not one uniform live API.
+- لا يوجد إعلان مفتوح بموعد مفقود.
+- لا يوجد إعلان مفتوح بموعد غير قابل للتحليل.
+- لا يوجد إعلان مفتوح بموعد منتهٍ.
+- تُصنّف السجلات التي لا يوفّر مصدرها موعداً منظماً على أنها `review_required`، ولا تُعرض على أنها مفتوحة مؤكدة.
 
-## Next engineering priorities
+لذلك فإن 4,476 سجلاً في حالة المراجعة اليدوية لا تعني أنها فرص متاحة للتقديم؛ يجب فتح الإعلان الرسمي والتحقق من الموعد والتعديلات قبل اتخاذ أي قرار.
 
-1. Add a dedicated source adapter for UNGM only after validating a supported public feed/API or obtaining the documented OAuth integration.
-2. Add SAM.gov through its official API after a key is supplied; keep secrets server-side.
-3. Validate HAICOP/TUNEPS with the portal operator or documented feed before automating collection.
-4. Improve deadline extraction and distinguish `open`, `closed`, and `deadline_unknown/manual_review` rather than treating missing deadlines as open.
-5. Add source freshness, last successful fetch, and per-source error state to the product UI.
-6. Expand OCDS publisher coverage through individually validated data packages, preserving source attribution and publisher licensing.
+## اختبارات الخدمة
 
-## Official references
+- Health API: HTTP 200، ويعيد 30,608 سجلات وتوزيع الحالات والمصادر.
+- Search API: HTTP 200؛ بحث `construction` أعاد 3,961 نتيجة إجمالية عند لقطة الاختبار (تشمل المفتوح والمراجعة اليدوية).
+- محاولة استدعاء المزامنة دون السر الخاص: HTTP 401، كما هو متوقع.
+- استدعاء `document-intelligence` دون مصادقة: HTTP 401، كما هو متوقع.
+- واجهة `customer-portal`: سجلت عملية حفظ ملف قدرات الشركة `PUT 200`، وطلبات OPTIONS/GET المرتبطة أعادت 200.
+- جميع الجداول الـ18 في schema `public` لديها RLS مفعّل.
+- دالة `get_bid_lens_sync_secret` لا تسمح بالتنفيذ لـ anon أو authenticated؛ التنفيذ مسموح لـ service_role فقط.
+
+## الجدولة والتخزين
+
+- خمس مهام pg_cron نشطة كل ست ساعات: المزامنة العامة عند الدقيقة 15، ومهمتا Contracts Finder عند 20 و25، ومهمتا Find a Tender عند 27 و32/37/42.
+- مخزن `bidlens-documents` خاص (ليس public)، وحد الملف 50 MB، وقائمة الأنواع تشمل PDF وWord وExcel وPowerPoint وCSV وTXT.
+- سياسات التخزين تقصر القراءة على أعضاء المؤسسة، والرفع/التحديث على ملفات المستخدم ضمن المؤسسة، والحذف على المالك/المشرف وفق سياسة المؤسسة.
+- لم يكتمل اختبار رفع وتنزيل وحذف ملف حقيقي بجلسة متصفح مالك؛ إعداد bucket والسياسات متحقق منهما، لكن ذلك لا يثبت دورة الملفات كاملة.
+
+## المصادر غير المتصلة آلياً
+
+- **SAM.gov:** واجهة API الرسمية تتطلب مفتاح API. لا يوجد مفتاح مهيأ، لذلك لا يوجد استيراد SAM.gov.
+- **UNGM:** الإعلانات العامة قابلة للعرض، لكن واجهة المطور لاسترجاع الإعلانات تتطلب OAuth. لم يتم تشغيل scraper غير موثق.
+- **HAICOP/TUNEPS:** البوابة العامة موجودة، لكن لم يتم إثبات API أو feed عام مدعوم ومستقر في هذا التنفيذ. سجل HAICOP الوحيد مرجع يدوي فقط.
+- **OCP Data Registry:** يجمع أكثر من 100 ناشر OCDS؛ يلزم فحص كل ناشر على حدة من حيث التحديث والترخيص وتنسيق الحزمة قبل ربطه. لم يتم إدخاله كمصدر موحد.
+
+## حدود التغطية
+
+هذه قاعدة متعددة المصادر وليست تغطية كاملة لكل مناقصة في العالم. TED يغطي الإعلانات المنشورة عبر نظام الاتحاد الأوروبي، وWorld Bank يغطي المشتريات الممولة من البنك، ومصدرا المملكة المتحدة يغطيان بيانات المملكة المتحدة. لا تعني قيمة 172 في region وجود 172 دولة مغطاة.
+
+تقييم الملاءمة الحالي يعتمد قواعد وكلمات مفتاحية وتغطية جغرافية واكتمال السجل؛ ليس قرار أهلية قانونياً أو مالياً أو فنياً، ولا نموذجاً إحصائياً لاحتمال الفوز. نتيجة 63/100 التي ظهرت في الاختبار كانت على ملف شركة تجريبي غير حقيقي، ولا يجوز استعماله لتقديم عرض. يجب إدخال بيانات الشركة الحقيقية قبل أي تقييم عملي.
+
+## مراجع رسمية
 
 - TED Search API: https://api.ted.europa.eu/swagger-ui/index.html
 - SAM.gov Get Opportunities API: https://open.gsa.gov/api/get-opportunities-public-api/
@@ -63,13 +78,4 @@ The API health endpoint also reports 161 distinct values in the `region` field. 
 - UNGM developer API authentication: https://developer.ungm.org/Article/GetNotices
 - Open Contracting Data Registry: https://data.open-contracting.org/en/
 - UK OCDS data/API overview: https://www.gov.uk/government/publications/open-contracting
-
-
-## Security and database audit
-
-- Row Level Security is enabled on all 18 ordinary tables in the `public` schema.
-- Platform secrets and platform-admin records are in the non-exposed `private` schema with explicit deny policies for client roles.
-- The sync-secret retrieval RPC is executable only by the database owner and `service_role`; the audit confirmed `anon` and `authenticated` cannot execute it.
-- Four missing foreign-key indexes identified by Supabase's database linter were added to the live database and committed as migration `20261224113330_add_missing_foreign_key_indexes.sql`.
-- Supabase Auth's leaked-password protection is still disabled. The connected Supabase actions expose no Auth security-settings update operation, so I did not claim to enable it or bypass the supported control plane. Enable it in the Supabase Dashboard under Authentication → Security and Protection → Leaked password protection.
-- Supabase's remaining informational notices are unused-index warnings. Newly added foreign-key indexes may appear unused until normal application traffic exercises those paths; do not remove them solely on an immediate post-deployment lint snapshot.
+- World Bank Procurement Notices: https://search.worldbank.org/api/v2/procnotices
