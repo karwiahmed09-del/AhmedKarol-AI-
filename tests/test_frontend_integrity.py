@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SERVER = ROOT / "app" / "server.py"
+
+
+class FrontendIntegrityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.source = SERVER.read_text(encoding="utf-8")
+
+    def test_inline_javascript_parses(self) -> None:
+        scripts = re.findall(
+            r"<script\\b(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)</script>",
+            self.source,
+            flags=re.IGNORECASE,
+        )
+        self.assertGreater(len(scripts), 0, "No inline JavaScript was found")
+        for index, script in enumerate(scripts, start=1):
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=f"-inline-{index}.js", encoding="utf-8"
+            ) as handle:
+                handle.write(script)
+                handle.flush()
+                result = subprocess.run(
+                    ["node", "--check", handle.name],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+            self.assertEqual(
+                result.returncode,
+                0,
+                f"Inline script {index} has a JavaScript syntax error:\\n{result.stderr}",
+            )
+
+    def test_referenced_dom_ids_exist(self) -> None:
+        html_ids = set(re.findall(r"""\\bid=["']([^"']+)["']""", self.source))
+        referenced_ids = set(re.findall(r"""\\$\\(["']([^"']+)["']\\)""", self.source))
+        missing = sorted(referenced_ids - html_ids)
+        self.assertEqual(missing, [], f"JavaScript references missing DOM IDs: {missing}")
+
+
+if __name__ == "__main__":
+    unittest.main()
