@@ -53,7 +53,7 @@ For full source scope, data-quality details and official API references, see [SO
 - The OpenAI key variable exists, but a real API generation test returned HTTP 401 (`invalid_api_key`). The health endpoint now correctly reports `ai_configured=false` and `ocr_enabled=false`; OCR code is deployed but cannot run until a valid provider key is installed.
 - SAM.gov adapter is deployed and key-gated; the API key is not configured, so no SAM notices have been imported. UNGM OAuth, HAICOP/TUNEPS authorized feeds, Resend sender credentials and Paddle vendor credentials/price IDs are not configured. No external integration is reported active without credentials.
 - Supabase organization is on the Free tier. Supabase documents leaked-password protection as Pro+ only; the warning cannot be removed on the current tier through SQL or app code.
-- Render's autoDeploy setting says On Commit, but no deploy event has been observed after recent GitHub pushes. Reconnect/verify the Git provider webhook and confirm the new live deploy before treating recent frontend changes as published.
+- Render's autoDeploy setting is On Commit, but it did not catch up after 63 GitHub commits. A verified manual deploy brought the app to commit `e9336e23`; `/health`, `/api/opportunities` and `/app` returned HTTP 200. Runtime code is live; documentation/test-only commits after that do not change the app container.
 
 ## Architecture
 
@@ -77,3 +77,13 @@ python -m app.server
 - GitHub: https://github.com/karwiahmed09-del/AhmedKarol-AI-
 - Supabase: https://supabase.com/dashboard/project/kqnlpbqmlxwcjvaqujic
 - Render: https://dashboard.render.com/web/srv-dclc87gn74is73a1il60
+
+
+## Verified platform snapshot — 24 December 2026
+
+- Supabase stores **30,763** procurement records across TED (28,534), World Bank (2,000), UK Find a Tender (149), UK Contracts Finder (79) and one manually referenced HAICOP record.
+- Search returns 30,388 non-closed records by default; 375 closed records are excluded. 25,912 are marked open and 4,476 require manual review.
+- The 34 migration files now match all 34 migrations recorded as applied in Supabase.
+- All three Supabase Edge Functions are active. The latest Render app deployment is live and its health, search and customer portal endpoints returned HTTP 200.
+- CI includes Python tests, inline JavaScript syntax and DOM-ID checks, Supabase Edge TypeScript checks, and a production Docker build.
+- Remaining launch blockers are listed in [PROJECT_AUDIT_AR.md](PROJECT_AUDIT_AR.md): invalid OpenAI key, provider credentials for SAM.gov/UNGM/Resend/Paddle, Tunisian source access authorization, authenticated file lifecycle and second-user acceptance tests, and Supabase Auth leaked-password protection on the Free plan.
