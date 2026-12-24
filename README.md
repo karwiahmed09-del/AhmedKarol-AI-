@@ -23,7 +23,7 @@ The latest verified live Render deploy is commit `91cbd9185e5351a5ebc366d356d3c3
 | UK Contracts Finder | 79 | 62 | 0 | 17 |
 | HAICOP (Tunisia) | 1 | 1 | 0 | 0 |
 
-**Total:** 30,763 records — 25,912 open, 4,476 requiring manual deadline review, 375 closed.
+**Total:** 30,913 records — 25,912 open, 4,476 requiring manual deadline review, 375 closed.
 
 The TED API completed a 27,032-result backfill over three bounded date windows and 110 pages; a new rolling refresh cycle is now progressing. All open records across the five sources passed the current deadline check: no open record has a missing, unparseable or past deadline. The Health API reports 172 distinct region values; this is **not** a verified count of countries.
 
@@ -81,9 +81,12 @@ python -m app.server
 
 ## Verified platform snapshot — 24 December 2026
 
-- Supabase stores **30,763** procurement records across TED (28,534), World Bank (2,000), UK Find a Tender (149), UK Contracts Finder (79) and one manually referenced HAICOP record.
-- Search returns 30,388 non-closed records by default; 375 closed records are excluded. 25,912 are marked open and 4,476 require manual review.
+- Supabase stores **30,763** procurement records across TED (28,684), World Bank (2,000), UK Find a Tender (149), UK Contracts Finder (79) and one manually referenced HAICOP record.
+- Search returns 30,544 non-closed records by default; 375 closed records are excluded. 26,068 are marked open and 4,476 require manual review.
 - The 34 migration files now match all 34 migrations recorded as applied in Supabase.
 - All three Supabase Edge Functions are active. The latest Render app deployment is live and its health, search and customer portal endpoints returned HTTP 200.
 - CI includes Python tests, inline JavaScript syntax and DOM-ID checks, Supabase Edge TypeScript checks, and a production Docker build.
 - Remaining launch blockers are listed in [PROJECT_AUDIT_AR.md](PROJECT_AUDIT_AR.md): invalid OpenAI key, provider credentials for SAM.gov/UNGM/Resend/Paddle, Tunisian source access authorization, authenticated file lifecycle and second-user acceptance tests, and Supabase Auth leaked-password protection on the Free plan.
+
+
+- Latest manual ingestion cycle (24 Dec 2026, 13:20–13:21 UTC) completed successfully: 30 TED pages processed, 7,312 TED upserts and 2,000 World Bank upserts; net database growth was 150 records. TED backfill remains in progress at 14,596 / 27,032 notices. SAM.gov imported zero records because its API key is not configured.
