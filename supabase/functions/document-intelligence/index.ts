@@ -104,7 +104,30 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method === "GET" && new URL(req.url).searchParams.get("action") === "health") {
-    return json({ status: "ok", service: "BidLens document intelligence", ai_configured: Boolean(Deno.env.get("OPENAI_API_KEY")), supported_formats: ["PDF", "DOCX", "XLSX", "XLS", "CSV", "TXT"], ocr_enabled: Boolean(Deno.env.get("OPENAI_API_KEY")), ocr_provider: Deno.env.get("OPENAI_API_KEY") ? "OpenAI Responses API visual PDF input" : null, ocr_max_pdf_mb: 15 });
+    const apiKey = Deno.env.get("OPENAI_API_KEY") || "";
+    let providerValid = false;
+    let providerStatus = apiKey ? "not_verified" : "missing_api_key";
+    if (apiKey) {
+      try {
+        const probe = await fetch("https://api.openai.com/v1/models", {
+          headers: { "Authorization": "Bearer " + apiKey },
+          signal: AbortSignal.timeout(10000),
+        });
+        providerValid = probe.ok;
+        providerStatus = probe.ok ? "valid" : (probe.status === 401 ? "invalid_api_key" : "http_" + probe.status);
+      } catch {
+        providerStatus = "network_error";
+      }
+    }
+    return json({
+      status: "ok", service: "BidLens document intelligence",
+      ai_key_present: Boolean(apiKey), ai_provider_valid: providerValid,
+      ai_provider_status: providerStatus, ai_configured: providerValid,
+      supported_formats: ["PDF", "DOCX", "XLSX", "XLS", "CSV", "TXT"],
+      ocr_enabled: providerValid,
+      ocr_provider: providerValid ? "OpenAI Responses API visual PDF input" : null,
+      ocr_max_pdf_mb: 15,
+    });
   }
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
   const internalSecret = req.headers.get("x-bidlens-sync-secret") || "";
