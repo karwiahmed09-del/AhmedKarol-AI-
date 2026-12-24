@@ -25,10 +25,10 @@ function first(v: unknown): string {
   return String(v).trim();
 }
 function deadlineTimestamp(value: string): number {
-  if (!value) return Number.NaN;
-  const normalized = /^\\d{4}-\\d{2}-\\d{2}$/.test(value.trim())
-    ? value.trim() + "T23:59:59Z"
-    : value;
+  const trimmed = value.trim();
+  if (!trimmed) return Number.NaN;
+  const dateWithOptionalZone = /^\d{4}-\d{2}-\d{2}(?:[+-]\d{2}:\d{2})?$/.test(trimmed);
+  const normalized = dateWithOptionalZone ? trimmed.slice(0, 10) + "T23:59:59Z" : trimmed;
   const parsed = Date.parse(normalized);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
@@ -39,14 +39,8 @@ function bestDeadline(...values: unknown[]): string {
   const chosen = future[0] ?? valid.sort((a, b) => a.time - b.time)[0];
   return chosen?.value ?? strings[0] ?? "";
 }
-
 function deadlinePassed(value: string): boolean {
-  if (!value) return false;
-  // Date-only deadlines remain valid through the end of that calendar day.
-  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
-    ? value.trim() + "T23:59:59Z"
-    : value;
-  const parsed = Date.parse(normalized);
+  const parsed = deadlineTimestamp(value);
   return Number.isFinite(parsed) && parsed < Date.now();
 }
 function json(data: unknown, status = 200) {
