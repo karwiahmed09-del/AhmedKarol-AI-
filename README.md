@@ -13,15 +13,15 @@ BidLens AI is an early public beta for discovering public procurement notices fr
 
 The MCP endpoint is a protocol endpoint for compatible clients, not a browser chatbot. The website's main call to action opens the customer workspace.
 
-## Data index — audit snapshot, 23 December 2026
+## Data index — audit snapshot, 24 December 2026
 
-The persistent opportunities table contains 2,366 records at the latest verified check (2026-12-23 20:39 UTC):
-- TED (European Union): 1,138 indexed notices.
-- World Bank Procurement Notices: 1,000 most recently indexed records; 892 marked open after deadline/status checks.
-- UK Contracts Finder: 79 unique notices; 63 marked open.
-- UK Find a Tender: 149 unique notices; 128 marked open (two OCDS pages, with cursor-following enabled up to three pages).
+The persistent opportunities table contains 3,291 unique records at the latest verified check (2026-12-24 06:15 UTC):
+- TED (European Union): 2,063 indexed notices; 2,062 marked open.
+- World Bank Procurement Notices: 1,000 most recently indexed records; 885 marked open.
+- UK Contracts Finder: 79 unique notices; 62 marked open.
+- UK Find a Tender: 149 unique notices; 128 marked open.
 
-TED and World Bank sync successfully through the protected Supabase Edge API; the latest verified run imported 1,000 records from each API page window. UK Contracts Finder and UK Find a Tender are fetched through Supabase database egress and processed by private SQL functions because their public OCDS APIs work from database egress. Each UK source has two pg_cron jobs for fetch and process, every six hours. Find a Tender follows its OCDS `links.next` cursor across up to three pages, processing follow-up pages at minutes 32, 37 and 42. The health API reports per-source counts and open counts; its 134 geographic labels are not equivalent to 134 sovereign countries. Deadline fields are absent from many TED and World Bank notices (687 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
+TED and World Bank sync through the protected Supabase Edge API; the latest scheduled global sync completed successfully at 06:15 UTC. UK Contracts Finder and UK Find a Tender are fetched through Supabase database egress and processed by private SQL functions because their public OCDS APIs work from database egress. All five pg_cron jobs are active and their latest recorded runs succeeded: the global sync at minute 15, Contracts Finder fetch/process at minutes 20/25, and Find a Tender fetch/process at minutes 27/32, 37 and 42, every six hours. The health API reports per-source counts and open counts; region labels are not equivalent to sovereign countries. Deadline fields are absent from many TED and World Bank notices (1,252 TED, 697 World Bank); the UI labels these as "not listed" and users must verify the issuing authority's notice before bidding.
 
 These are indexed public notices, not a complete global tender feed. Users must verify amendments, eligibility and deadlines at the issuing authority's source.
 
