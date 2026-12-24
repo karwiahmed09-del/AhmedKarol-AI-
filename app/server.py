@@ -264,7 +264,7 @@ function renderAssessmentResult(a,tender){
  const status=document.createElement("p");status.textContent=({strong_fit:"Strong preliminary fit",review_required:"Manual review required",weak_fit:"Weak preliminary fit",insufficient_data:"Insufficient data"})[a.readiness]||a.readiness;
  box.append(h,status);
  const sections=[["Strengths",a.assessment?.strengths],["Risks",a.assessment?.risks],["Missing information",a.assessment?.missing_information],["Pre-bid checklist",a.assessment?.checklist],["Matched terms",a.assessment?.matched_terms]];
- for(const [label,items] of sections){if(!items?.length)continue;const p=document.createElement("p");p.textContent=label+": "+items.join(" · ");box.append(p)}
+ for(const [label,items] of sections){if(!items?.length)continue;const p=document.createElement("p");const formatted=label==="Matched terms"?items.map(x=>typeof x==="string"?x:(x.company_term+" ↔ "+x.tender_term+" ("+x.match+")")):items;p.textContent=label+": "+formatted.join(" · ");box.append(p)}
  if(tender?.url){const link=document.createElement("a");link.href=tender.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open official tender notice ↗";box.append(link)}
  const disclaimer=document.createElement("p");disclaimer.className="small";disclaimer.textContent=a.assessment?.disclaimer||"Preliminary screening only. Verify the official tender documents.";box.append(disclaimer);
 }
