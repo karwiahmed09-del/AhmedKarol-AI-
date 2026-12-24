@@ -1,6 +1,6 @@
 # BidLens AI — Source coverage and verification
 
-**Verification snapshot:** 2026-12-24 11:31 UTC  
+**Verification snapshot:** 2026-12-24 11:35 UTC  
 **Database:** Supabase project `kqnlpbqmlxwcjvaqujic`  
 **API:** `bidlens-api` Edge Function, deployed version 20
 
@@ -8,20 +8,20 @@
 
 | Source | Records currently stored | Open status records | Automated ingestion | Notes |
 |---|---:|---:|---|---|
-| TED (EU Tenders Electronic Daily) | 3,442 | 3,437 | Yes | Public Search API v3. Latest 30-day query; 250 notices/page; current job processes up to 10 pages (2,500 notices/run). |
+| TED (EU Tenders Electronic Daily) | 5,066 | 5,060 | Yes | Public Search API v3. Latest 30-day query; 250 notices/page; current job processes up to 20 pages (5,000 notices/run). |
 | World Bank Procurement Notices | 2,000 | 1,711 | Yes | Public API; current job processes up to 20 pages of 100. Latest publication date observed in this snapshot: 2026-12-16. |
 | UK Find a Tender | 149 | 128 | Yes | OCDS release-package API; page processing recorded in source request log. |
 | UK Contracts Finder | 79 | 62 | Yes | OCDS search/record APIs; page processing recorded in source request log. |
 | HAICOP (Tunisia) | 1 | 1 | No | One manually added reference notice. This is not evidence of an automated HAICOP/TUNEPS feed. |
 
-**Total stored:** 5,671 opportunity rows.  
-The API health endpoint also reports 160 distinct values in the `region` field. This is a count of distinct region strings, **not a verified count of countries**.
+**Total stored:** 7,295 opportunity rows.  
+The API health endpoint also reports 161 distinct values in the `region` field. This is a count of distinct region strings, **not a verified count of countries**.
 
 ## Verification performed
 
 - `bidlens-api` deployed and active at version 20.
-- A forced ingestion run returned HTTP 200 and `status: success`: 2,500 TED notices processed and 2,000 World Bank notices processed.
-- Database totals after ingestion: 5,671 rows.
+- A forced ingestion run with the expanded page window returned HTTP 200 and `status: success`: 5,000 TED notices processed and 2,000 World Bank notices processed.
+- Database totals after ingestion: 7,295 rows.
 - Health endpoint returned HTTP 200 and reported the same total and successful sync state.
 - Search endpoint returned HTTP 200 and a filtered result set (example query: `construction`, count 666).
 - An unauthenticated sync attempt returned HTTP 401 as expected.
