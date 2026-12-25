@@ -263,6 +263,14 @@ function renderAssessmentResult(a,tender){
  const h=document.createElement("strong");h.textContent=(tender?.title||"Tender assessment")+" — "+a.fit_score+"/100";
  const status=document.createElement("p");status.textContent=({strong_fit:"Strong preliminary fit",review_required:"Manual review required",weak_fit:"Weak preliminary fit",insufficient_data:"Insufficient data"})[a.readiness]||a.readiness;
  box.append(h,status);
+ const components=a.assessment?.score_components||{};
+ const rubric=[["Capability match","capability_match",45],["Geographic fit","geographic_fit",15],["Deadline reliability","deadline_reliability",10],["Tender record completeness","tender_record_completeness",10],["Company profile completeness","company_profile_completeness",10]];
+ if(rubric.some(([,key])=>Number.isFinite(Number(components[key])))){
+  const p=document.createElement("p");
+  p.textContent="Score breakdown: "+rubric.map(([label,key,max])=>label+" "+(Number(components[key])||0)+"/"+max).join(" · ");
+  box.append(p);
+ }
+ const scoreNote=document.createElement("p");scoreNote.className="small";scoreNote.textContent="The score measures preliminary fit and profile/data completeness only. It does not establish legal, technical or financial eligibility, and declared certifications or turnover are not independently verified.";box.append(scoreNote);
  const sections=[["Strengths",a.assessment?.strengths],["Risks",a.assessment?.risks],["Missing information",a.assessment?.missing_information],["Pre-bid checklist",a.assessment?.checklist],["Matched terms",a.assessment?.matched_terms]];
  for(const [label,items] of sections){if(!items?.length)continue;const p=document.createElement("p");const formatted=label==="Matched terms"?items.map(x=>typeof x==="string"?x:(x.company_term+" ↔ "+x.tender_term+" ("+x.match+")")):items;p.textContent=label+": "+formatted.join(" · ");box.append(p)}
  if(tender?.url){const link=document.createElement("a");link.href=tender.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open official tender notice ↗";box.append(link)}
