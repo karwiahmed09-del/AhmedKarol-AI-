@@ -92,12 +92,31 @@ function requirementHits(text: string) {
   const sections: Record<string, string[]> = {};
   for (const [label, re] of rules) {
     const matches: string[] = [];
+    const ranges: Array<[number, number]> = [];
     let m: RegExpExecArray | null;
     re.lastIndex = 0;
-    while ((m = re.exec(text)) !== null && matches.length < 12) {
-      const start = Math.max(0, m.index - 180), end = Math.min(text.length, m.index + m[0].length + 260);
-      const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
-      if (snippet && !matches.includes(snippet)) matches.push(snippet);
+    while ((m = re.exec(text)) !== null && matches.length < 4) {
+      const matchStart = m.index;
+      const matchEnd = matchStart + m[0].length;
+      const before = text.slice(0, matchStart);
+      const after = text.slice(matchEnd);
+      const boundaryBefore = Math.max(before.lastIndexOf("."), before.lastIndexOf("!"), before.lastIndexOf("?"), before.lastIndexOf("\\n"));
+      const nextCandidates = [after.indexOf("."), after.indexOf("!"), after.indexOf("?"), after.indexOf("\\n")].filter(n => n >= 0);
+      const boundaryAfter = nextCandidates.length ? Math.min(...nextCandidates) + 1 : after.length;
+      let start = boundaryBefore >= 0 ? boundaryBefore + 1 : 0;
+      let end = matchEnd + boundaryAfter;
+      if (end - start > 650) {
+        start = Math.max(start, matchStart - 220);
+        end = Math.min(text.length, matchEnd + 360);
+        while (start > 0 && !/\\s/.test(text[start - 1])) start--;
+        while (end < text.length && !/\\s/.test(text[end])) end++;
+      }
+      const snippet = text.slice(start, end).replace(/\\s+/g, " ").trim();
+      const overlaps = ranges.some(([x, y]) => Math.max(0, Math.min(y, end) - Math.max(x, start)) / Math.max(1, Math.min(y - x, end - start)) > 0.55);
+      if (snippet && !overlaps && !matches.includes(snippet)) {
+        matches.push(snippet);
+        ranges.push([start, end]);
+      }
       if (m.index === re.lastIndex) re.lastIndex++;
     }
     if (matches.length) sections[label] = matches;
