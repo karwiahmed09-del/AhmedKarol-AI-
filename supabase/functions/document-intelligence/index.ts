@@ -1,9 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { Buffer } from "node:buffer";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import * as XLSX from "npm:xlsx@0.18.5";
-import mammoth from "npm:mammoth@1.9.0";
-import * as pdfjs from "npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs";
+// SheetJS documents its Deno ESM distribution as the supported import path.
+import * as XLSX from "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
+import mammoth from "npm:mammoth@1.13.1";
+import * as pdfjs from "npm:pdfjs-dist@6.5.438/legacy/build/pdf.mjs";
 
 // This endpoint is called directly by authenticated browsers from both the
 // legacy Render URL and the Cloudflare Workers hostname. CORS is not an
@@ -113,7 +114,7 @@ function requirementHits(text: string) {
 
 async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string; pages:number|null}> {
   if (ext === "pdf") {
-    const task = pdfjs.getDocument({ data: bytes, useSystemFonts: true, disableFontFace: true, isEvalSupported: false });
+    const task = pdfjs.getDocument({ data: bytes, useSystemFonts: true, disableFontFace: true });
     const doc = await task.promise;
     const pages: string[] = [];
     for (let n = 1; n <= Math.min(doc.numPages, 300); n++) {
@@ -134,7 +135,7 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
   }
   if (ext === "xlsx" || ext === "xls") {
     const workbook = XLSX.read(bytes, { type: "array", cellDates: true });
-    const chunks = workbook.SheetNames.map(name => "SHEET: " + name + "\n" + XLSX.utils.sheet_to_csv(workbook.Sheets[name]));
+    const chunks = workbook.SheetNames.map((name: string) => "SHEET: " + name + "\n" + XLSX.utils.sheet_to_csv(workbook.Sheets[name]));
     return { text: chunks.join("\n\n"), pages: workbook.SheetNames.length };
   }
   if (ext === "txt" || ext === "csv") return { text: new TextDecoder("utf-8", { fatal: false }).decode(bytes), pages: null };

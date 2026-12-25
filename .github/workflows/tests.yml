@@ -42,7 +42,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Edge Functions
-        run: deno check supabase/functions/bidlens-api/index.ts supabase/functions/customer-portal/index.ts supabase/functions/document-intelligence/index.ts
+        run: deno check --allow-import=cdn.sheetjs.com,deno.land,jsr.io,esm.sh,raw.esm.sh,cdn.jsdelivr.net,raw.githubusercontent.com,gist.githubusercontent.com supabase/functions/bidlens-api/index.ts supabase/functions/customer-portal/index.ts supabase/functions/document-intelligence/index.ts
 
   docker-build:
     name: Validate production Docker image
