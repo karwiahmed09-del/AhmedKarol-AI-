@@ -72,22 +72,22 @@ function requirementHits(text: string) {
   // Multilingual deterministic extraction: public procurement notices in Tunisia
   // are frequently published in French, while the assistant UI may be Arabic.
   const rules: [string, RegExp][] = [
-    ["Submission deadline", /(?:submission|tender|bid|offer|proposal)\\s+(?:submission\\s+)?deadline|date\\s+(?:and\\s+time\\s+of\\s+)?(?:submission|receipt)|last\\s+date\\s+for\\s+(?:submission|receipt)|closing\\s+date|deadline|dernier\\s+d[ée]lai\\s+(?:de\\s+)?r[ée]ception\\s+des\\s+offres|date\\s+limite\\s+(?:de\\s+)?(?:r[ée]ception|remise|d[ée]p[oô]t)\\s+des\\s+offres|au\\s+plus\\s+tard\\s+le/ig],
-    ["Eligibility and qualification", /eligib(?:ility|le)|qualification criteria|qualified bidder|participation requirements|right to participate|must be registered|conditions?\\s+de\\s+participation|soumissionnaires?\\s+admis|conditions?\\s+d['’]admission|capacit[ée]\\s+juridique/ig],
-    ["Bid security / tender guarantee", /bid security|bid bond|tender guarantee|guarantee of tender|bid guarantee|provisional guarantee|cautionnement\\s+provisoire|garantie\\s+(?:provisoire|de\\s+soumission)|caution\\s+de\\s+soumission/ig],
-    ["Performance security", /performance bond|performance security|performance guarantee|retention guarantee|cautionnement\\s+definitif|garantie\\s+de\\s+bonne\\s+execution/ig],
-    ["Financial capacity", /annual turnover|average annual turnover|financial statements|audited accounts|financial capacity|net worth|chiffre\\s+d['’]affaires|capacit[ée]\\s+financi[eè]re|bilans?\\s+financiers/ig],
-    ["Relevant experience", /similar contracts|relevant experience|past experience|contracts of similar nature|reference projects|r[ée]f[ée]rences?\\s+(?:techniques|professionnelles)|march[ée]s?\\s+similaires|exp[ée]rience\\s+similaire/ig],
-    ["Technical requirements", /technical specification|technical requirements|scope of work|terms of reference|technical proposal|fiches?\\s+techniques?|sp[ée]cifications?\\s+techniques?|bordereaux?\\s+des\\s+prix|consistance\\s+des\\s+[ée]quipements/ig],
-    ["Evaluation criteria", /evaluation criteria|award criteria|lowest price|most economically advantageous|technical score|financial score|[ée]valuation\\s+des\\s+offres|crit[eè]res?\\s+d['’] [ée]valuation|articles?\\s+\\d+\\s+et\\s+\\d+\\s+des\\s+conditions/ig],
-    ["Delivery and execution", /delivery period|delivery schedule|completion period|implementation period|place of delivery|d[ée]lai\\s+de\\s+livraison|lieu\\s+de\\s+livraison|mise\\s+en\\s+fonctionnement|installation/ig],
-    ["Submission method", /electronic submission|submit.*(?:portal|platform|envelope)|two-envelope|sealed envelope|submission format|tuneps|achat\\s+en\\s+ligne|offres?\\s+techniques?\\s+et\\s+financi[eè]res?/ig],
-    ["Mandatory certificates", /iso\\s*9001|quality certificate|professional licence|license|certification|tax clearance|social security clearance|attestation\\s+(?:fiscale|de\\s+situation\\s+fiscale)|certificat\\s+de\\s+non\\s+faillite/ig],
-    ["Lots and quantities", /lot\\s*(?:n[°ºo]?\\s*)?\\d+\\s*[:：-]\\s*[^\\n]{3,180}/ig],
-    ["Offer validity period", /validity\\s+(?:period|of\\s+the\\s+offer)|offer\\s+valid\\s+for|dur[ée]e\\s+de\\s+validit[ée]\\s+des\\s+offres|offres?\\s+seront\\s+valables?\\s+pour\\s+une\\s+p[ée]riode/ig],
-    ["Public opening session", /public\\s+opening|opening\\s+of\\s+(?:the\\s+)?offers?|ouverture\\s+des\\s+offres|s[ée]ance\\s+publique|commission\\s+d['’]ouverture/ig],
-    ["Training and support", /training\\s+(?:of\\s+)?(?:users|staff)|maintenance\\s+training|formation\\s+des\\s+utilisateurs|formation\\s+des\\s+techniciens|assistance\\s+technique/ig],
-    ["Tender document fees", /tender\\s+document\\s+fee|purchase\\s+of\\s+the\\s+tender|timbre\\s+fiscal|cahier\\s+des\\s+charges.{0,100}(?:dt|dinars?)/ig],
+    ["Submission deadline", /(?:submission|tender|bid|offer|proposal)\s+(?:submission\s+)?deadline|date\s+(?:and\s+time\s+of\s+)?(?:submission|receipt)|last\s+date\s+for\s+(?:submission|receipt)|closing\s+date|deadline|dernier\s+d[ée]lai\s+(?:de\s+)?r[ée]ception\s+des\s+offres|date\s+limite\s+(?:de\s+)?(?:r[ée]ception|remise|d[ée]p[oô]t)\s+des\s+offres|au\s+plus\s+tard\s+le/ig],
+    ["Eligibility and qualification", /eligib(?:ility|le)|qualification criteria|qualified bidder|participation requirements|right to participate|must be registered|conditions?\s+de\s+participation|soumissionnaires?\s+admis|conditions?\s+d['’]admission|capacit[ée]\s+juridique/ig],
+    ["Bid security / tender guarantee", /bid security|bid bond|tender guarantee|guarantee of tender|bid guarantee|provisional guarantee|cautionnement\s+provisoire|garantie\s+(?:provisoire|de\s+soumission)|caution\s+de\s+soumission/ig],
+    ["Performance security", /performance bond|performance security|performance guarantee|retention guarantee|cautionnement\s+definitif|garantie\s+de\s+bonne\s+execution/ig],
+    ["Financial capacity", /annual turnover|average annual turnover|financial statements|audited accounts|financial capacity|net worth|chiffre\s+d['’]affaires|capacit[ée]\s+financi[eè]re|bilans?\s+financiers/ig],
+    ["Relevant experience", /similar contracts|relevant experience|past experience|contracts of similar nature|reference projects|r[ée]f[ée]rences?\s+(?:techniques|professionnelles)|march[ée]s?\s+similaires|exp[ée]rience\s+similaire/ig],
+    ["Technical requirements", /technical specification|technical requirements|scope of work|terms of reference|technical proposal|fiches?\s+techniques?|sp[ée]cifications?\s+techniques?|bordereaux?\s+des\s+prix|consistance\s+des\s+[ée]quipements/ig],
+    ["Evaluation criteria", /evaluation criteria|award criteria|lowest price|most economically advantageous|technical score|financial score|[ée]valuation\s+des\s+offres|crit[eè]res?\s+d['’] [ée]valuation|articles?\s+\d+\s+et\s+\d+\s+des\s+conditions/ig],
+    ["Delivery and execution", /delivery period|delivery schedule|completion period|implementation period|place of delivery|d[ée]lai\s+de\s+livraison|lieu\s+de\s+livraison|mise\s+en\s+fonctionnement|installation/ig],
+    ["Submission method", /electronic submission|submit.*(?:portal|platform|envelope)|two-envelope|sealed envelope|submission format|tuneps|achat\s+en\s+ligne|offres?\s+techniques?\s+et\s+financi[eè]res?/ig],
+    ["Mandatory certificates", /iso\s*9001|quality certificate|professional licence|license|certification|tax clearance|social security clearance|attestation\s+(?:fiscale|de\s+situation\s+fiscale)|certificat\s+de\s+non\s+faillite/ig],
+    ["Lots and quantities", /lot\s*(?:n[°ºo]?\s*)?\d+\s*[:：-]\s*[^\n]{3,180}/ig],
+    ["Offer validity period", /validity\s+(?:period|of\s+the\s+offer)|offer\s+valid\s+for|dur[ée]e\s+de\s+validit[ée]\s+des\s+offres|offres?\s+seront\s+valables?\s+pour\s+une\s+p[ée]riode/ig],
+    ["Public opening session", /public\s+opening|opening\s+of\s+(?:the\s+)?offers?|ouverture\s+des\s+offres|s[ée]ance\s+publique|commission\s+d['’]ouverture/ig],
+    ["Training and support", /training\s+(?:of\s+)?(?:users|staff)|maintenance\s+training|formation\s+des\s+utilisateurs|formation\s+des\s+techniciens|assistance\s+technique/ig],
+    ["Tender document fees", /tender\s+document\s+fee|purchase\s+of\s+the\s+tender|timbre\s+fiscal|cahier\s+des\s+charges.{0,100}(?:dt|dinars?)/ig],
   ];
   const sections: Record<string, string[]> = {};
   for (const [label, re] of rules) {
@@ -96,7 +96,7 @@ function requirementHits(text: string) {
     re.lastIndex = 0;
     while ((m = re.exec(text)) !== null && matches.length < 12) {
       const start = Math.max(0, m.index - 180), end = Math.min(text.length, m.index + m[0].length + 260);
-      const snippet = text.slice(start, end).replace(/\\s+/g, " ").trim();
+      const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
       if (snippet && !matches.includes(snippet)) matches.push(snippet);
       if (m.index === re.lastIndex) re.lastIndex++;
     }
