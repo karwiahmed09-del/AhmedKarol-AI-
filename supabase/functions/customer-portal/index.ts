@@ -383,7 +383,7 @@ Deno.serve(async (req: Request) => {
       if (!tender.summary) risks.push("Only limited tender metadata is available; full specifications were not assessed.");
       const insufficient = !companyTerms.length || (!tender.title && !tender.category && !tender.summary);
       const readiness = insufficient ? "insufficient_data" : statusClosed ? "weak_fit" :
-        (score >= 75 && !deadlineUnknown && regionMatch && capabilityCoverage >= 0.5 ? "strong_fit" :
+        (score >= 75 && !deadlineUnknown && regionMatch && capabilityCoverage >= 0.5 && Boolean(company.certifications) && company.annual_turnover != null ? "strong_fit" :
         (score >= 35 ? "review_required" : "weak_fit"));
       const assessment = {
         method: "deterministic_weighted_rules_v2", generated_at: new Date().toISOString(),
