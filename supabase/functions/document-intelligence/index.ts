@@ -111,12 +111,12 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
     return { text: pages.join("\n\n"), pages: doc.numPages };
   }
   if (ext === "docx") {
-    // Mammoth's browser/edge build expects an ArrayBuffer option.
-    // Passing Node's Buffer option here caused "Could not find file in options"
-    // in Supabase Edge Runtime even though the object existed in Storage.
-    const documentBuffer = new ArrayBuffer(bytes.byteLength);
-    new Uint8Array(documentBuffer).set(bytes);
-    const result = await mammoth.extractRawText({ arrayBuffer: documentBuffer });
+    // The npm:mammoth package resolves its Node API in Supabase Edge Runtime.
+    // Its Node entrypoint expects a Node Buffer (not the browser-only arrayBuffer option).
+    // Keep a defensive size check before constructing the in-memory ZIP buffer.
+    if (!bytes.byteLength) throw new Error("The downloaded DOCX file is empty.");
+    const documentBuffer = Buffer.from(bytes);
+    const result = await mammoth.extractRawText({ buffer: documentBuffer });
     return { text: result.value || "", pages: null };
   }
   if (ext === "xlsx" || ext === "xls") {
