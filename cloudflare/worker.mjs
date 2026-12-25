@@ -23,10 +23,10 @@ async function handleWorkersAI(request, env) {
   if (!(account.memberships || []).some(m => m.organization_id === organizationId)) return Response.json({ error: "Company workspace access denied" }, { status: 403 });
 
   try {
-    const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", { messages, max_tokens: 1000, temperature: 0.2 });
+    const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages, max_tokens: 1000, temperature: 0.2 });
     const answer = String(result?.response || result?.output_text || "").trim();
     if (!answer) return Response.json({ error: "Workers AI returned an empty answer" }, { status: 502 });
-    return Response.json({ answer, provider: "Cloudflare Workers AI", model: "@cf/zai-org/glm-4.7-flash" });
+    return Response.json({ answer, provider: "Cloudflare Workers AI", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" });
   } catch (error) {
     return Response.json({ error: "Workers AI inference failed", detail: String(error).slice(0, 300) }, { status: 502 });
   }
