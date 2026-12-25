@@ -103,6 +103,10 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn("pages_truncated: extracted.truncatedPages === true", self.function_source)
         self.assertIn("const warnings = [", self.function_source)
 
+    def test_frontend_displays_document_extraction_warnings(self) -> None:
+        self.assertIn("Array.isArray(result.warnings)", self.source)
+        self.assertIn("extractionWarnings.join", self.source)
+
     def test_referenced_dom_ids_exist(self) -> None:
         html_ids = set(re.findall(r"""\bid=["']([^"']+)["']""", self.source))
         referenced_ids = set(re.findall(r"""\$\(["']([^"']+)["']\)""", self.source))
