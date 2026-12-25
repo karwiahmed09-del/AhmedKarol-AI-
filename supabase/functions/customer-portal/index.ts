@@ -366,6 +366,9 @@ Deno.serve(async (req: Request) => {
       const turnoverValue = Number(company.annual_turnover);
       const hasTurnover = company.annual_turnover !== null && company.annual_turnover !== undefined &&
         Number.isFinite(turnoverValue) && turnoverValue > 0;
+      const demoProfile = /\b(demo|demonstration|fictif|fictive|hypothetique|test company|test profile)\b/u.test(
+        normalizeText([company.company_name,company.sectors,company.capabilities,company.certifications].join(" "))
+      );
       const capabilityScore = companyTerms.length ? Math.round(50 * capabilityCoverage) : 0;
       const regionScore = !regionKnown ? 0 : (regionMatch ? 15 : 0);
       const deadlineScore = statusClosed || deadlineUnknown ? 0 : 10;
@@ -379,6 +382,7 @@ Deno.serve(async (req: Request) => {
       if (!hasTurnover) missing.push("A positive annual turnover is not declared; financial capacity cannot be assessed.");
       missing.push("Minimum turnover and financial thresholds have not been extracted into structured fields; verify the official tender documents.");
       if (!hasCertifications) missing.push("No usable certifications or licenses are declared; mandatory compliance remains unverified.");
+      if (demoProfile) missing.push("This company profile contains demonstration/test data; replace it with verified company information before relying on this assessment.");
       if (deadlineUnknown) missing.push("A reliable submission deadline is not indexed; verify the official notice.");
       if (!tender.summary) missing.push("The indexed tender description is incomplete; obtain the full official documents.");
       if (!regionMatch) missing.push("The tender geography does not match the declared operating regions.");
@@ -395,19 +399,21 @@ Deno.serve(async (req: Request) => {
       if (regionKnown && !regionMatch) risks.push("Geographic coverage mismatch.");
       if (!regionKnown) missing.push("Company operating regions or tender region are missing; geographic fit cannot be scored.");
       if (!hasCertifications) risks.push("No usable company certifications or licenses are declared; mandatory compliance cannot be verified.");
+      if (demoProfile) risks.push("This is a demonstration/test company profile; its score is not a real eligibility assessment.");
       if (companyTerms.length && capabilityCoverage < 0.25) risks.push("Low overlap between declared company capabilities and indexed tender terms.");
       if (!tender.summary) risks.push("Only limited tender metadata is available; full specifications were not assessed.");
       const insufficient = !companyTerms.length || (!tender.title && !tender.category && !tender.summary);
       const readiness = insufficient ? "insufficient_data" : statusClosed ? "weak_fit" :
         (score >= 75 && !deadlineUnknown && regionKnown && regionMatch && capabilityCoverage >= 0.5 &&
-          hasCertifications && hasTurnover ? "strong_fit" :
+          hasCertifications && hasTurnover && !demoProfile ? "strong_fit" :
         (score >= 35 ? "review_required" : "weak_fit"));
       const assessment = {
-        method: "deterministic_weighted_rules_v3", generated_at: new Date().toISOString(),
+        method: "deterministic_weighted_rules_v4", generated_at: new Date().toISOString(),
         disclaimer: "Automated preliminary screening only. It is not legal, financial or procurement eligibility advice. Similarity is not proof of compliance. Verify every requirement, deadline, lot and addendum in the official tender documents.",
         score_components: {
           capability_match: capabilityScore, geographic_fit: regionScore, deadline_reliability: deadlineScore,
           tender_record_completeness: completenessScore, company_profile_completeness: profileScore,
+          certification_declared: hasCertifications, turnover_declared: hasTurnover, demo_profile_detected: demoProfile,
           maximum_points: { capability_match: 50, geographic_fit: 15, deadline_reliability: 10, tender_record_completeness: 10, company_profile_completeness: 15 },
           capability_coverage_percent: Math.round(capabilityCoverage*100),
         },
