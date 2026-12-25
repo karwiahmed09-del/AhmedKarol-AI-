@@ -52,6 +52,11 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn('admin.storage', self.function_source)
         self.assertIn('tender_document_analyses', self.function_source)
 
+    def test_document_extract_is_scoped_to_authenticated_user(self) -> None:
+        self.assertIn("pathParts[0] !== orgId", self.function_source)
+        self.assertIn("pathParts[1] !== user.id", self.function_source)
+        self.assertIn("pathParts.length !== 3", self.function_source)
+
     def test_referenced_dom_ids_exist(self) -> None:
         html_ids = set(re.findall(r"""\bid=["']([^"']+)["']""", self.source))
         referenced_ids = set(re.findall(r"""\$\(["']([^"']+)["']\)""", self.source))
