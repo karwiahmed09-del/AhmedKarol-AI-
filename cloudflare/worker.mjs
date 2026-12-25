@@ -11,9 +11,26 @@ async function handleWorkersAI(request, env) {
   let body;
   try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON body" }, { status: 400 }); }
   const organizationId = String(body.organization_id || "");
-  const messages = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
-  const totalChars = messages.reduce((n, m) => n + String(m?.content || "").length, 0);
-  if (!organizationId || !messages.length || totalChars > 28000) return Response.json({ error: "Invalid or oversized AI request" }, { status: 400 });
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-12).map(m => ({
+    role: String(m?.role || "user"),
+    content: String(m?.content || "")
+  })) : [];
+  if (!organizationId || !messages.length) return Response.json({ error: "Invalid AI request" }, { status: 400 });
+  let totalChars = messages.reduce((n, m) => n + m.content.length, 0);
+  // Keep system instructions and the latest user question; trim older history first.
+  for (let i = 2; i < messages.length - 1 && totalChars > 28000; i++) {
+    const excess = totalChars - 28000;
+    const remove = Math.min(excess, messages[i].content.length);
+    messages[i].content = messages[i].content.slice(0, messages[i].content.length - remove);
+    totalChars -= remove;
+  }
+  if (totalChars > 28000 && messages.length > 1) {
+    const excess = totalChars - 28000;
+    const remove = Math.min(excess, messages[1].content.length);
+    messages[1].content = messages[1].content.slice(0, messages[1].content.length - remove);
+    totalChars -= remove;
+  }
+  if (totalChars > 28000) return Response.json({ error: "Latest question exceeds the AI request limit" }, { status: 413 });
 
   const membershipResponse = await fetch(SUPABASE_URL + "/functions/v1/customer-portal?action=bootstrap", {
     headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: authorization }
