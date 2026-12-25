@@ -205,6 +205,47 @@ Deno.serve(async (req: Request) => {
     if (memberError) throw memberError;
     if (!member) return json({ error: "You are not a member of this company workspace." }, 403);
 
+    if (action === "list") {
+      // Use the authenticated server-side catalog so Storage and analysis rows
+      // are returned as one consistent list for the selected workspace member.
+      const folder = orgId + "/" + user.id;
+      const { data: files, error: listError } = await admin.storage
+        .from("bidlens-documents")
+        .list(folder, { limit: 100, sortBy: { column: "created_at", order: "desc" } });
+      if (listError) throw listError;
+      const visibleFiles = (files || []).filter((file: any) => file?.name && !String(file.name).startsWith("."));
+      const paths = visibleFiles.map((file: any) => folder + "/" + file.name);
+      let analyses: any[] = [];
+      if (paths.length) {
+        const { data, error } = await admin.from("tender_document_analyses")
+          .select("id,storage_path,file_name,mime_type,extraction_status,word_count,metadata,updated_at")
+          .eq("organization_id", orgId).in("storage_path", paths);
+        if (error) throw error;
+        analyses = data || [];
+      }
+      const byPath = new Map(analyses.map((item: any) => [item.storage_path, item]));
+      return json({
+        documents: visibleFiles.map((file: any) => {
+          const path = folder + "/" + file.name;
+          const analysis: any = byPath.get(path);
+          return {
+            storage_path: path,
+            file_name: file.name,
+            mime_type: file.metadata?.mimetype || analysis?.mime_type || "application/octet-stream",
+            size: file.metadata?.size ?? null,
+            created_at: file.created_at || null,
+            analysis: analysis ? {
+              id: analysis.id,
+              extraction_status: analysis.extraction_status,
+              word_count: analysis.word_count,
+              metadata: analysis.metadata || {},
+              updated_at: analysis.updated_at,
+            } : null,
+          };
+        }),
+      });
+    }
+
     if (action === "history") {
       const { data: latest, error: latestError } = await admin.from("bidlens_assistant_conversations")
         .select("id,title").eq("organization_id", orgId).eq("user_id", user.id)
