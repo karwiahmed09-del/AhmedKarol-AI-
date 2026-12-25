@@ -81,7 +81,7 @@ function requirementHits(text: string) {
     ["Technical requirements", /technical specification|technical requirements|scope of work|terms of reference|technical proposal|fiches?\s+techniques?|sp[ée]cifications?\s+techniques?|bordereaux?\s+des\s+prix|consistance\s+des\s+[ée]quipements/ig],
     ["Evaluation criteria", /evaluation criteria|award criteria|lowest price|most economically advantageous|technical score|financial score|[ée]valuation\s+des\s+offres|crit[eè]res?\s+d['’] [ée]valuation|articles?\s+\d+\s+et\s+\d+\s+des\s+conditions/ig],
     ["Delivery and execution", /delivery period|delivery schedule|completion period|implementation period|place of delivery|d[ée]lai\s+de\s+livraison|lieu\s+de\s+livraison|mise\s+en\s+fonctionnement|installation/ig],
-    ["Submission method", /electronic submission|submit.*(?:portal|platform|envelope)|two-envelope|sealed envelope|submission format|tuneps|achat\s+en\s+ligne|offres?\s+techniques?\s+et\s+financi[eè]res?/ig],
+    ["Submission method", /electronic submission|submit.*(?:portal|platform|envelope)|two-envelope|sealed envelope|submission format|achat\s+en\s+ligne|offres?\s+techniques?\s+et\s+financi[eè]res?/ig],
     ["Mandatory certificates", /iso\s*9001|quality certificate|professional licence|license|certification|tax clearance|social security clearance|attestation\s+(?:fiscale|de\s+situation\s+fiscale)|certificat\s+de\s+non\s+faillite/ig],
     ["Lots and quantities", /lot\s*(?:n[°ºo]?\s*)?\d+\s*[:：-]\s*[^\n]{3,180}/ig],
     ["Offer validity period", /validity\s+(?:period|of\s+the\s+offer)|offer\s+valid\s+for|dur[ée]e\s+de\s+validit[ée]\s+des\s+offres|offres?\s+seront\s+valables?\s+pour\s+une\s+p[ée]riode/ig],
