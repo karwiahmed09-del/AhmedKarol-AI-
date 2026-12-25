@@ -40,6 +40,11 @@ class FrontendIntegrityTests(unittest.TestCase):
                 f"Inline script {index} has a JavaScript syntax error:\n{result.stderr}",
             )
 
+    def test_document_upload_formats_match_extractor_support(self) -> None:
+        self.assertIn('accept=".pdf,.docx,.xls,.xlsx,.csv,.txt"', self.source)
+        self.assertNotIn('"application/msword"', self.source)
+        self.assertIn('["pdf","docx","xls","xlsx","csv","txt"]', self.source)
+
     def test_referenced_dom_ids_exist(self) -> None:
         html_ids = set(re.findall(r"""\bid=["']([^"']+)["']""", self.source))
         referenced_ids = set(re.findall(r"""\$\(["']([^"']+)["']\)""", self.source))
