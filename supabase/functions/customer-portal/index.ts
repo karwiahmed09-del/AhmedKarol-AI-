@@ -364,7 +364,6 @@ Deno.serve(async (req: Request) => {
       const missing = [];
       if (!company.sectors) missing.push("Company sectors are not specified.");
       if (!company.capabilities) missing.push("Add a detailed description of products, services and delivery capacity.");
-      if (!company.certifications) missing.push("Certifications are not declared; mandatory certification requirements cannot be verified.");
       if (company.annual_turnover == null) missing.push("Annual turnover is not declared; financial thresholds cannot be checked.");
       if (deadlineUnknown) missing.push("A reliable submission deadline is not indexed; verify the official notice.");
       if (!tender.summary) missing.push("The indexed tender description is incomplete; obtain the full official documents.");
