@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { Buffer } from "node:buffer";
 import { createClient } from "npm:@supabase/supabase-js@2";
 // SheetJS documents its Deno ESM distribution as the supported import path.
-import * as XLSX from "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
+import * as XLSX from "npm:@stackline/xlsx@1.0.11";
 import mammoth from "npm:mammoth@1.13.1";
 import * as pdfjs from "npm:pdfjs-dist@6.5.438/legacy/build/pdf.mjs";
 
