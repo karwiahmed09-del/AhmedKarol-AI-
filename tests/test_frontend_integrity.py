@@ -51,6 +51,14 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn('if (action === "list")', self.function_source)
         self.assertIn('admin.storage', self.function_source)
         self.assertIn('tender_document_analyses', self.function_source)
+        self.assertIn('const folder = orgId + "/" + user.id', self.function_source)
+        self.assertIn('const path = folder + "/" + file.name', self.function_source)
+
+    def test_ai_status_recognizes_cloudflare_fallback(self) -> None:
+        self.assertIn('ai_primary_provider: "Cloudflare Workers AI"', self.function_source)
+        self.assertIn('ai_configured: true', self.function_source)
+        self.assertIn('AI assistant is active via Cloudflare Workers AI', self.source)
+        self.assertIn('Scanned-PDF visual OCR requires a valid OpenAI vision key', self.source)
 
     def test_referenced_dom_ids_exist(self) -> None:
         html_ids = set(re.findall(r"""\bid=["']([^"']+)["']""", self.source))
