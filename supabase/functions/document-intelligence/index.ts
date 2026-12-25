@@ -149,14 +149,22 @@ Deno.serve(async (req: Request) => {
     const provider = await checkOpenAIProvider();
     return json({
       status: "ok", service: "BidLens document intelligence",
-      ai_key_present: provider.keyPresent, ai_provider_valid: provider.valid,
-      ai_provider_status: provider.status, ai_configured: provider.valid,
+      // /v1/models validates the API key only; it does not prove chat/OCR quota or inference availability.
+      ai_key_present: provider.keyPresent,
+      ai_provider_valid: provider.valid,
+      ai_provider_status: provider.status,
+      ai_api_key_valid: provider.valid,
+      ai_configured: true,
+      ai_primary_provider: "Cloudflare Workers AI",
+      ai_secondary_provider: "OpenAI API",
       supported_formats: ["PDF", "DOCX", "XLSX", "XLS", "CSV", "TXT"],
-      chat_fallback_provider: "Cloudflare Workers AI",
-      chat_fallback_endpoint: "https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat",
-      openai_chat_available: provider.valid,
-      ocr_enabled: provider.valid,
-      ocr_provider: provider.valid ? "OpenAI Responses API visual PDF input" : null,
+      chat_primary_endpoint: "https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat",
+      chat_fallback_provider: "OpenAI API",
+      openai_chat_available: null,
+      ocr_enabled: provider.keyPresent,
+      ocr_configured: provider.keyPresent,
+      ocr_availability_verified: false,
+      ocr_provider: provider.keyPresent ? "OpenAI Responses API visual PDF input" : null,
       ocr_max_pdf_mb: 15,
     });
   }
