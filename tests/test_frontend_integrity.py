@@ -92,6 +92,17 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn("pathParts[1] !== user.id", self.function_source)
         self.assertIn("pathParts.length !== 3", self.function_source)
 
+    def test_document_parser_uses_stored_extension_not_client_display_name(self) -> None:
+        self.assertIn("const storedFileName = pathParts[2]", self.function_source)
+        self.assertIn('new Set(["pdf", "docx", "xls", "xlsx", "csv", "txt"])', self.function_source)
+        self.assertIn("const ext = storedFileName.split", self.function_source)
+
+    def test_document_extraction_reports_truncated_content(self) -> None:
+        self.assertIn("truncatedPages: doc.numPages > 300", self.function_source)
+        self.assertIn("text_truncated: textTruncated", self.function_source)
+        self.assertIn("pages_truncated: extracted.truncatedPages === true", self.function_source)
+        self.assertIn("const warnings = [", self.function_source)
+
     def test_referenced_dom_ids_exist(self) -> None:
         html_ids = set(re.findall(r"""\bid=["']([^"']+)["']""", self.source))
         referenced_ids = set(re.findall(r"""\$\(["']([^"']+)["']\)""", self.source))
