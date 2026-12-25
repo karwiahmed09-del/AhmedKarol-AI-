@@ -141,3 +141,13 @@ python -m app.server
 - If both providers fail, the function returns grounded document excerpts with an explicit provider status instead of throwing an undefined-variable error or fabricating a response.
 - Context controls: 4 prior messages, 1,000 characters each, 16,000 characters of document context. Supabase Edge Function `document-intelligence` deployed successfully as version 16 (ACTIVE) on 25 Dec 2026.
 - The Worker hostname and AI binding were verified from Cloudflare's deployed architecture. Full customer-path verification still requires a signed-in browser request; deployment success alone is not proof of that round trip.
+
+
+## Verified free AI fallback and data readiness — 25 Dec 2026
+
+- Cloudflare deployed settings read-back confirms the `bidlens-ai-edge` Worker has an active AI binding named `AI`, observability enabled, and a deployed version receiving 100% traffic.
+- Cloudflare telemetry records a real authenticated `POST /__bidlens-ai/chat` with HTTP 200 and successful Worker outcome (4.6 s wall time). The Worker code returns HTTP 200 only after receiving a non-empty generated answer from Workers AI.
+- Supabase Edge logs record matching `document-intelligence` POST 200 responses on version 17. The latest assistant exchange is persisted in `bidlens_assistant_messages`, proving the request, fallback response, and database save completed.
+- OpenAI currently returns 429. Chat does not depend on OpenAI availability because Cloudflare Workers AI is the fallback. OpenAI-dependent scanned-PDF visual OCR remains unavailable while the OpenAI quota/key issue persists; text-based PDF, DOCX, XLSX, XLS, CSV and TXT extraction is implemented.
+- Database snapshot: 34,293 procurement opportunities; 0 analyzed tender documents; 1 tender assessment; 4 assistant messages. The latest user test was explicitly hypothetical and had no tender source document, so the assistant correctly refused to invent eligibility conditions, guarantees or risks.
+- Next meaningful acceptance test: upload a real tender PDF with selectable text, verify extraction status and extracted text, then ask the assistant to cite exact requirements from that file. Test a scanned PDF separately because visual OCR currently depends on OpenAI.
