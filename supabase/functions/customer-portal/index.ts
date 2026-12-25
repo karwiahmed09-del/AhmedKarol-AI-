@@ -416,7 +416,7 @@ Deno.serve(async (req: Request) => {
           hasCertifications && hasTurnover && !demoProfile ? "strong_fit" :
         (score >= 35 ? "review_required" : "weak_fit"));
       const assessment = {
-        method: "deterministic_weighted_rules_v4", generated_at: new Date().toISOString(),
+        method: "deterministic_weighted_rules_v5", generated_at: new Date().toISOString(),
         disclaimer: "Automated preliminary screening only. It is not legal, financial or procurement eligibility advice. Similarity is not proof of compliance. Verify every requirement, deadline, lot and addendum in the official tender documents.",
         score_components: {
           capability_match: capabilityScore, geographic_fit: regionScore, deadline_reliability: deadlineScore,
