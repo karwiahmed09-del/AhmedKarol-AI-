@@ -263,7 +263,12 @@ Deno.serve(async (req: Request) => {
 
     if (action === "extract") {
       const path = clean(body.storage_path, 700);
-      if (!path.startsWith(orgId + "/") || path.split("/").length < 3) return json({ error: "Invalid company document path." }, 400);
+      const pathParts = path.split("/");
+      // The document catalog is scoped to orgId/userId. Enforce the same boundary
+      // before using the service-role client, which bypasses Storage RLS.
+      if (pathParts.length !== 3 || pathParts[0] !== orgId || pathParts[1] !== user.id || !pathParts[2] || pathParts[2].startsWith(".")) {
+        return json({ error: "This document is not available in your personal workspace folder." }, 403);
+      }
       const fileName = clean(body.file_name || path.split("/").pop(), 180);
       const ext = fileName.split(".").pop()?.toLowerCase() || "";
       const { data: file, error: downloadError } = await admin.storage.from("bidlens-documents").download(path);
