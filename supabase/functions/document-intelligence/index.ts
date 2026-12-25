@@ -1,9 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { Buffer } from "node:buffer";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import * as XLSX from "npm:xlsx@0.18.5";
-import mammoth from "npm:mammoth@1.9.0";
-import * as pdfjs from "npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs";
+// SheetJS documents its Deno ESM distribution as the supported import path.\nimport * as XLSX from "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
+import mammoth from "npm:mammoth@1.13.1";
+import * as pdfjs from "npm:pdfjs-dist@6.5.438/legacy/build/pdf.mjs";
 
 // This endpoint is called directly by authenticated browsers from both the
 // legacy Render URL and the Cloudflare Workers hostname. CORS is not an
