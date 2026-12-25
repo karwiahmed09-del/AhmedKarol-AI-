@@ -350,7 +350,7 @@ Deno.serve(async (req: Request) => {
       const apiKey = Deno.env.get("OPENAI_API_KEY") || "";
       let answer = "";
       let mode = "grounded_retrieval";
-      let aiProviderStatus: string = apiKey ? "not_verified" : "missing_api_key";
+      let aiProviderStatus = "cloudflare_not_attempted";
       const history = await admin.from("bidlens_assistant_messages").select("role,content")
         .eq("conversation_id", conversationId).eq("organization_id", orgId).eq("user_id", user.id)
         .order("created_at", { ascending: false }).limit(4);
@@ -361,49 +361,55 @@ Deno.serve(async (req: Request) => {
         ...(history.data || []).reverse().map((m: any) => ({ role: m.role, content: String(m.content || "").slice(0, 1000) })),
         { role: "user", content: message },
       ];
-      if (apiKey) {
+
+      // Cloudflare Workers AI is the configured low-cost primary chat provider.
+      // The Worker independently validates the Supabase session and workspace membership.
+      try {
+        const workerResponse = await fetch("https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ organization_id: orgId, messages }),
+          signal: AbortSignal.timeout(30000),
+        });
+        const workerPayload = await workerResponse.json();
+        if (workerResponse.ok && typeof workerPayload.answer === "string" && workerPayload.answer.trim()) {
+          answer = workerPayload.answer.trim();
+          mode = "workers_ai";
+          aiProviderStatus = "cloudflare_workers_ai";
+        } else {
+          aiProviderStatus = "cloudflare_http_" + workerResponse.status;
+          console.error("Cloudflare Workers AI primary provider failed", workerPayload);
+        }
+      } catch (workerError) {
+        aiProviderStatus = "cloudflare_network_error";
+        console.error("Cloudflare Workers AI primary provider request failed", workerError);
+      }
+
+      // OpenAI is secondary: a quota/rate-limit error must not block the Cloudflare path.
+      if (!answer && apiKey) {
         try {
           const response = await fetch("https://api.openai.com/v1/chat/completions", {
-            method: "POST", headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+            method: "POST",
+            headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
             body: JSON.stringify({ model: Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini", messages, temperature: 0.2, max_tokens: 1200 }),
             signal: AbortSignal.timeout(30000),
           });
           if (response.ok) {
             const completion = await response.json();
             answer = String(completion.choices?.[0]?.message?.content || "").trim();
-            if (answer) { mode = "generative_ai"; aiProviderStatus = "valid"; }
-            else aiProviderStatus = "empty_response";
+            if (answer) {
+              mode = "generative_ai";
+              aiProviderStatus = "openai_secondary";
+            } else {
+              aiProviderStatus += ";openai_empty_response";
+            }
           } else {
-            aiProviderStatus = response.status === 401 ? "invalid_api_key" : "http_" + response.status;
+            aiProviderStatus += ";openai_http_" + response.status;
+            console.error("OpenAI secondary provider failed with HTTP " + response.status);
           }
         } catch (providerError) {
-          aiProviderStatus = "openai_network_error";
-          console.error("OpenAI provider failed; trying Cloudflare Workers AI", providerError);
-        }
-      }
-
-      // Cloudflare Workers AI is the free-tier fallback; the Worker independently verifies
-      // the user's Supabase session and membership before running inference.
-      if (!answer) {
-        try {
-          const workerResponse = await fetch("https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat", {
-            method: "POST",
-            headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
-            body: JSON.stringify({ organization_id: orgId, messages }),
-            signal: AbortSignal.timeout(30000),
-          });
-          const workerPayload = await workerResponse.json();
-          if (workerResponse.ok && typeof workerPayload.answer === "string" && workerPayload.answer.trim()) {
-            answer = workerPayload.answer.trim();
-            mode = "workers_ai";
-            aiProviderStatus = "cloudflare_workers_ai";
-          } else {
-            aiProviderStatus = "cloudflare_http_" + workerResponse.status;
-            console.error("Cloudflare Workers AI fallback failed", workerPayload);
-          }
-        } catch (workerError) {
-          aiProviderStatus = "cloudflare_network_error";
-          console.error("Cloudflare Workers AI request failed", workerError);
+          aiProviderStatus += ";openai_network_error";
+          console.error("OpenAI secondary provider request failed", providerError);
         }
       }
 
