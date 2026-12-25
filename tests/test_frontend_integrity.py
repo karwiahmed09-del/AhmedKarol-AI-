@@ -14,6 +14,7 @@ class FrontendIntegrityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.source = SERVER.read_text(encoding="utf-8")
+        cls.function_source = (ROOT / "supabase" / "functions" / "document-intelligence" / "index.ts").read_text(encoding="utf-8")
 
     def test_inline_javascript_parses(self) -> None:
         scripts = re.findall(
@@ -44,6 +45,12 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn('accept=".pdf,.docx,.xls,.xlsx,.csv,.txt"', self.source)
         self.assertNotIn('"application/msword"', self.source)
         self.assertIn('["pdf","docx","xls","xlsx","csv","txt"]', self.source)
+
+    def test_document_list_uses_authenticated_server_catalog(self) -> None:
+        self.assertIn('documentIntel("list",{})', self.source)
+        self.assertIn('if (action === "list")', self.function_source)
+        self.assertIn('admin.storage', self.function_source)
+        self.assertIn('tender_document_analyses', self.function_source)
 
     def test_referenced_dom_ids_exist(self) -> None:
         html_ids = set(re.findall(r"""\bid=["']([^"']+)["']""", self.source))
