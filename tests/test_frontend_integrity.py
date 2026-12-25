@@ -57,7 +57,10 @@ class FrontendIntegrityTests(unittest.TestCase):
 
     def test_ai_status_recognizes_cloudflare_fallback(self) -> None:
         self.assertIn('ai_primary_provider: "Cloudflare Workers AI"', self.function_source)
+        self.assertIn('ai_secondary_provider: "OpenAI API"', self.function_source)
         self.assertIn('ai_configured: true', self.function_source)
+        self.assertIn('openai_chat_available: null', self.function_source)
+        self.assertIn('ocr_availability_verified: false', self.function_source)
         self.assertIn('AI assistant is active via Cloudflare Workers AI', self.source)
         self.assertIn('Scanned-PDF visual OCR requires a valid OpenAI vision key', self.source)
 
