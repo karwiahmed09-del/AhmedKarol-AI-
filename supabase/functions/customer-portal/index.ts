@@ -350,47 +350,58 @@ Deno.serve(async (req: Request) => {
       const capabilityCoverage = totalWeight ? matchedWeight/totalWeight : 0;
       const regionTerms = tokenize(company.operating_regions);
       const tenderRegion = tokenize(tender.region);
-      const regionMatch = !regionTerms.length || regionTerms.some(x=>tenderRegion.some(y=>equivalent(x,y)||x.includes(y)||y.includes(x)));
+      const regionKnown = regionTerms.length > 0 && tenderRegion.length > 0;
+      const regionMatch = regionKnown && regionTerms.some(x=>tenderRegion.some(y=>equivalent(x,y)||x.includes(y)||y.includes(x)));
       const deadlineDate = tender.deadline ? new Date(tender.deadline) : null;
       const deadlineValid = Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() >= Date.now());
       const deadlineUnknown = !tender.deadline || !deadlineDate || !Number.isFinite(deadlineDate.getTime());
-      const statusClosed = String(tender.status).toLowerCase() !== "open" || Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
-      const keywordScore = companyTerms.length ? Math.round(50 * capabilityCoverage) : 0;
-      const regionScore = !regionTerms.length ? 10 : (regionMatch ? 15 : 0);
-      const deadlineScore = statusClosed ? 0 : (deadlineUnknown ? 5 : 15);
-      const completenessScore = (tender.buyer ? 5 : 0) + (tender.category ? 5 : 0) + (tender.summary ? 10 : 0);
-      const profileScore = (company.sectors ? 2 : 0) + (company.capabilities ? 3 : 0) + (company.keywords ? 2 : 0);
-      const score = Math.max(0,Math.min(100,keywordScore+regionScore+deadlineScore+completenessScore+profileScore));
+      const statusValue = String(tender.status ?? "").toLowerCase();
+      const statusExplicitlyClosed = ["closed","cancelled","canceled","expired","withdrawn"].includes(statusValue);
+      const deadlinePassed = Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
+      const statusClosed = statusExplicitlyClosed || deadlinePassed;
+      const capabilityScore = companyTerms.length ? Math.round(50 * capabilityCoverage) : 0;
+      const regionScore = !regionKnown ? 0 : (regionMatch ? 15 : 0);
+      const deadlineScore = statusClosed || deadlineUnknown ? 0 : 10;
+      const completenessScore = (tender.buyer ? 2 : 0) + (tender.category ? 2 : 0) + (tender.summary ? 6 : 0);
+      const profileScore = (company.sectors ? 3 : 0) + (company.capabilities ? 4 : 0) +
+        (company.keywords ? 3 : 0) + (company.certifications ? 2 : 0) + (company.annual_turnover != null ? 3 : 0);
+      const score = Math.max(0,Math.min(100,capabilityScore+regionScore+deadlineScore+completenessScore+profileScore));
       const missing = [];
       if (!company.sectors) missing.push("Company sectors are not specified.");
       if (!company.capabilities) missing.push("Add a detailed description of products, services and delivery capacity.");
-      if (company.annual_turnover == null) missing.push("Annual turnover is not declared; financial thresholds cannot be checked.");
+      if (company.annual_turnover == null) missing.push("Annual turnover is not declared; financial capacity cannot be assessed.");
+      missing.push("Minimum turnover and financial thresholds have not been extracted into structured fields; verify the official tender documents.");
+      if (!company.certifications) missing.push("Certifications and licenses are not declared; mandatory compliance remains unverified.");
       if (deadlineUnknown) missing.push("A reliable submission deadline is not indexed; verify the official notice.");
       if (!tender.summary) missing.push("The indexed tender description is incomplete; obtain the full official documents.");
       if (!regionMatch) missing.push("The tender geography does not match the declared operating regions.");
       if (!companyTerms.length) missing.push("The company profile has no searchable sector, capability or keyword terms.");
       const strengths = [];
       if (matchedPairs.length) strengths.push("Capability terms matched: " + matchedPairs.slice(0,12).map(x=>x.company_term+" ↔ "+x.tender_term+" ("+x.match+")").join(", "));
-      if (regionMatch && regionTerms.length) strengths.push("Tender geography matches a declared operating region.");
+      if (regionMatch) strengths.push("Tender geography matches a declared operating region.");
       if (tender.buyer) strengths.push("Buyer identity is present in the indexed record.");
       if (deadlineValid) strengths.push("A future submission deadline is indexed; confirm its timezone and addenda.");
       const risks = [];
-      if (statusClosed) risks.push("The notice is not marked open or its indexed deadline has passed.");
+      if (statusExplicitlyClosed || deadlinePassed) risks.push("The notice is explicitly closed/cancelled or its indexed deadline has passed.");
+      if (!statusValue && !deadlinePassed) missing.push("Tender status is not confirmed; verify that the notice remains open.");
       if (deadlineUnknown) risks.push("Submission deadline is missing or invalid; do not rely on this record for filing.");
-      if (!regionMatch) risks.push("Geographic coverage mismatch.");
+      if (regionKnown && !regionMatch) risks.push("Geographic coverage mismatch.");
+      if (!regionKnown) missing.push("Company operating regions or tender region are missing; geographic fit cannot be scored.");
       if (!company.certifications) risks.push("Company certifications are undeclared; eligibility cannot be confirmed.");
       if (companyTerms.length && capabilityCoverage < 0.25) risks.push("Low overlap between declared company capabilities and indexed tender terms.");
       if (!tender.summary) risks.push("Only limited tender metadata is available; full specifications were not assessed.");
       const insufficient = !companyTerms.length || (!tender.title && !tender.category && !tender.summary);
       const readiness = insufficient ? "insufficient_data" : statusClosed ? "weak_fit" :
-        (score >= 75 && !deadlineUnknown && regionMatch && capabilityCoverage >= 0.5 && Boolean(company.certifications) && company.annual_turnover != null ? "strong_fit" :
+        (score >= 75 && !deadlineUnknown && regionKnown && regionMatch && capabilityCoverage >= 0.5 &&
+          Boolean(company.certifications) && company.annual_turnover != null ? "strong_fit" :
         (score >= 35 ? "review_required" : "weak_fit"));
       const assessment = {
-        method: "deterministic_weighted_rules_v2", generated_at: new Date().toISOString(),
+        method: "deterministic_weighted_rules_v3", generated_at: new Date().toISOString(),
         disclaimer: "Automated preliminary screening only. It is not legal, financial or procurement eligibility advice. Similarity is not proof of compliance. Verify every requirement, deadline, lot and addendum in the official tender documents.",
         score_components: {
-          capability_match: keywordScore, geographic_fit: regionScore, deadline_reliability: deadlineScore,
+          capability_match: capabilityScore, geographic_fit: regionScore, deadline_reliability: deadlineScore,
           tender_record_completeness: completenessScore, company_profile_completeness: profileScore,
+          maximum_points: { capability_match: 50, geographic_fit: 15, deadline_reliability: 10, tender_record_completeness: 10, company_profile_completeness: 15 },
           capability_coverage_percent: Math.round(capabilityCoverage*100),
         },
         matched_terms: matchedPairs.slice(0,30), other_company_terms: unmatched.slice(0,30),
