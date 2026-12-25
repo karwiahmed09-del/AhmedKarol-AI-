@@ -15,6 +15,7 @@ class FrontendIntegrityTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.source = SERVER.read_text(encoding="utf-8")
         cls.function_source = (ROOT / "supabase" / "functions" / "document-intelligence" / "index.ts").read_text(encoding="utf-8")
+        cls.portal_source = (ROOT / "supabase" / "functions" / "customer-portal" / "index.ts").read_text(encoding="utf-8")
 
     def test_inline_javascript_parses(self) -> None:
         scripts = re.findall(
@@ -66,6 +67,11 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertLess(cloudflare, openai)
         self.assertIn("cloudflare_http_", self.function_source[cloudflare:openai])
         self.assertIn("openai_http_", self.function_source[openai:])
+
+    def test_assessment_treats_date_only_deadlines_as_inclusive_days(self) -> None:
+        self.assertIn("dateOnlyDeadline ? deadlineRaw + \\\"T23:59:59.999Z\\\" : deadlineRaw", self.portal_source)
+        self.assertIn("deadline_interpretation: dateOnlyDeadline ?", self.portal_source)
+        self.assertIn("if (regionKnown && !regionMatch)", self.portal_source)
 
     def test_document_extract_is_scoped_to_authenticated_user(self) -> None:
         self.assertIn("pathParts[0] !== orgId", self.function_source)
