@@ -355,7 +355,7 @@ Deno.serve(async (req: Request) => {
       // A date-only deadline represents the full published calendar day, not midnight UTC.
       // Timestamp deadlines retain their exact instant and timezone offset.
       const deadlineRaw = String(tender.deadline ?? "").trim();
-      const dateOnlyDeadline = /^\\d{4}-\\d{2}-\\d{2}$/.test(deadlineRaw);
+      const dateOnlyDeadline = /^\d{4}-\d{2}-\d{2}$/.test(deadlineRaw);
       const deadlineDate = deadlineRaw
         ? new Date(dateOnlyDeadline ? deadlineRaw + "T23:59:59.999Z" : deadlineRaw)
         : null;
