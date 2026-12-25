@@ -112,7 +112,7 @@ function requirementHits(text: string) {
   return sections;
 }
 
-async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string; pages:number|null}> {
+async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string; pages:number|null; truncatedPages?:boolean}> {
   if (ext === "pdf") {
     const task = pdfjs.getDocument({ data: bytes, useSystemFonts: true, disableFontFace: true });
     const doc = await task.promise;
@@ -122,7 +122,7 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
       const content = await page.getTextContent();
       pages.push(content.items.map((x: any) => typeof x.str === "string" ? x.str : "").join(" "));
     }
-    return { text: pages.join("\n\n"), pages: doc.numPages };
+    return { text: pages.join("\n\n"), pages: doc.numPages, truncatedPages: doc.numPages > 300 };
   }
   if (ext === "docx") {
     // The npm:mammoth package resolves its Node API in Supabase Edge Runtime.
@@ -281,13 +281,19 @@ Deno.serve(async (req: Request) => {
       if (pathParts.length !== 3 || pathParts[0] !== orgId || pathParts[1] !== user.id || !pathParts[2] || pathParts[2].startsWith(".")) {
         return json({ error: "This document is not available in your personal workspace folder." }, 403);
       }
-      const fileName = clean(body.file_name || path.split("/").pop(), 180);
-      const ext = fileName.split(".").pop()?.toLowerCase() || "";
+      // Derive the parser format from the immutable object path, never from
+      // the caller-supplied display name or MIME type.
+      const storedFileName = pathParts[2];
+      const ext = storedFileName.split(".").pop()?.toLowerCase() || "";
+      const supportedExtensions = new Set(["pdf", "docx", "xls", "xlsx", "csv", "txt"]);
+      if (!supportedExtensions.has(ext)) return json({ error: "Unsupported document type. Upload PDF, DOCX, XLSX, XLS, CSV or TXT." }, 415);
+      const fileName = clean(body.file_name || storedFileName, 180);
       const { data: file, error: downloadError } = await admin.storage.from("bidlens-documents").download(path);
       if (downloadError || !file) return json({ error: "The private document could not be read. Check its workspace access and try again." }, 404);
       if (file.size > 50 * 1024 * 1024) return json({ error: "The document exceeds the 50 MB processing limit." }, 413);
       const bytes = new Uint8Array(await file.arrayBuffer());
       const extracted = await extractText(bytes, ext);
+      const textTruncated = extracted.text.length > 1_200_000;
       let text = extracted.text.replace(/\u0000/g, "").slice(0, 1_200_000);
       let ocrUsed = false;
       if (text.trim().length < 30 && ext === "pdf") { text = await ocrPdfWithOpenAI(bytes, fileName); ocrUsed = true; }
@@ -298,14 +304,25 @@ Deno.serve(async (req: Request) => {
         mime_type: clean(body.mime_type || file.type || "application/octet-stream", 120),
         extraction_status: "processed", extracted_text: text, page_count: extracted.pages,
         word_count: text.split(/\s+/).filter(Boolean).length, extraction_error: null,
-        metadata: { requirements: sections, characters: text.length, parser_version: "bidlens-doc-intel-1.1", ocr_used: ocrUsed, ocr_provider: ocrUsed ? "openai_responses_pdf_visual" : null },
+        metadata: {
+          requirements: sections, characters: text.length, parser_version: "bidlens-doc-intel-1.2",
+          ocr_used: ocrUsed, ocr_provider: ocrUsed ? "openai_responses_pdf_visual" : null,
+          text_truncated: textTruncated, pages_truncated: extracted.truncatedPages === true,
+        },
         updated_at: new Date().toISOString(),
       };
       const { data: saved, error: saveError } = await admin.from("tender_document_analyses")
         .upsert(row, { onConflict: "storage_path" })
         .select("id,file_name,extraction_status,page_count,word_count,metadata,created_at").single();
       if (saveError) throw saveError;
-      return json({ analysis: saved, extracted_characters: text.length, sections, note: "Text extraction and rule-based requirement detection completed. Scanned-image OCR and generative AI review are separate capabilities." });
+      const warnings = [
+        ...(textTruncated ? ["Extracted text exceeded the 1.2-million-character storage limit; the saved text is truncated."] : []),
+        ...(extracted.truncatedPages ? ["PDF exceeds the 300-page extraction limit; pages after page 300 were not processed."] : []),
+      ];
+      return json({
+        analysis: saved, extracted_characters: text.length, sections, warnings,
+        note: "Text extraction and rule-based requirement detection completed. Scanned-image OCR and generative AI review are separate capabilities.",
+      });
     }
 
     if (action === "chat") {
