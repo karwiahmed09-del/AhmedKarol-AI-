@@ -95,25 +95,21 @@ function requirementHits(text: string) {
     const ranges: Array<[number, number]> = [];
     let m: RegExpExecArray | null;
     re.lastIndex = 0;
-    while ((m = re.exec(text)) !== null && matches.length < 4) {
+    while ((m = re.exec(text)) !== null && matches.length < 6) {
       const matchStart = m.index;
       const matchEnd = matchStart + m[0].length;
-      const before = text.slice(0, matchStart);
-      const after = text.slice(matchEnd);
-      const boundaryBefore = Math.max(before.lastIndexOf("."), before.lastIndexOf("!"), before.lastIndexOf("?"), before.lastIndexOf("\\n"));
-      const nextCandidates = [after.indexOf("."), after.indexOf("!"), after.indexOf("?"), after.indexOf("\\n")].filter(n => n >= 0);
-      const boundaryAfter = nextCandidates.length ? Math.min(...nextCandidates) + 1 : after.length;
-      let start = boundaryBefore >= 0 ? boundaryBefore + 1 : 0;
-      let end = matchEnd + boundaryAfter;
-      if (end - start > 650) {
-        start = Math.max(start, matchStart - 220);
-        end = Math.min(text.length, matchEnd + 360);
-        while (start > 0 && !/\\s/.test(text[start - 1])) start--;
-        while (end < text.length && !/\\s/.test(text[end])) end++;
-      }
-      const snippet = text.slice(start, end).replace(/\\s+/g, " ").trim();
-      const overlaps = ranges.some(([x, y]) => Math.max(0, Math.min(y, end) - Math.max(x, start)) / Math.max(1, Math.min(y - x, end - start)) > 0.55);
-      if (snippet && !overlaps && !matches.includes(snippet)) {
+      // Ignore matches that are only part of a web address.
+      const left = text.slice(Math.max(0, matchStart - 12), matchStart);
+      const right = text.slice(matchEnd, Math.min(text.length, matchEnd + 8));
+      if (/www\.$/i.test(left) || /^\.t[nf]?\b/i.test(right)) continue;
+      // Build a compact context around the actual match, then align to word boundaries.
+      let start = Math.max(0, matchStart - 150);
+      let end = Math.min(text.length, matchEnd + 210);
+      while (start > 0 && !/\s/.test(text[start - 1])) start--;
+      while (end < text.length && !/\s/.test(text[end])) end++;
+      const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
+      const overlap = ranges.some(([x, y]) => Math.max(0, Math.min(y, end) - Math.max(x, start)) / Math.max(1, Math.min(y - x, end - start)) > 0.65);
+      if (snippet && !overlap && !matches.includes(snippet)) {
         matches.push(snippet);
         ranges.push([start, end]);
       }
