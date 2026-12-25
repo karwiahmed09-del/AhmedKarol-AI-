@@ -352,9 +352,17 @@ Deno.serve(async (req: Request) => {
       const tenderRegion = tokenize(tender.region);
       const regionKnown = regionTerms.length > 0 && tenderRegion.length > 0;
       const regionMatch = regionKnown && regionTerms.some(x=>tenderRegion.some(y=>equivalent(x,y)||x.includes(y)||y.includes(x)));
-      const deadlineDate = tender.deadline ? new Date(tender.deadline) : null;
-      const deadlineValid = Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() >= Date.now());
-      const deadlineUnknown = !tender.deadline || !deadlineDate || !Number.isFinite(deadlineDate.getTime());
+      // A date-only deadline represents the full published calendar day, not midnight UTC.
+      // Timestamp deadlines retain their exact instant and timezone offset.
+      const deadlineRaw = String(tender.deadline ?? "").trim();
+      const dateOnlyDeadline = /^\\d{4}-\\d{2}-\\d{2}$/.test(deadlineRaw);
+      const deadlineDate = deadlineRaw
+        ? new Date(dateOnlyDeadline ? deadlineRaw + "T23:59:59.999Z" : deadlineRaw)
+        : null;
+      const deadlineParseValid = Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) &&
+        (!dateOnlyDeadline || deadlineDate.toISOString().slice(0, 10) === deadlineRaw));
+      const deadlineValid = Boolean(deadlineParseValid && deadlineDate && deadlineDate.getTime() >= Date.now());
+      const deadlineUnknown = !deadlineRaw || !deadlineParseValid;
       const statusValue = String(tender.status ?? "").toLowerCase();
       const statusExplicitlyClosed = ["closed","cancelled","canceled","expired","withdrawn"].includes(statusValue);
       const deadlinePassed = Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
@@ -385,7 +393,7 @@ Deno.serve(async (req: Request) => {
       if (demoProfile) missing.push("This company profile contains demonstration/test data; replace it with verified company information before relying on this assessment.");
       if (deadlineUnknown) missing.push("A reliable submission deadline is not indexed; verify the official notice.");
       if (!tender.summary) missing.push("The indexed tender description is incomplete; obtain the full official documents.");
-      if (!regionMatch) missing.push("The tender geography does not match the declared operating regions.");
+      if (regionKnown && !regionMatch) missing.push("The tender geography does not match the declared operating regions.");
       if (!companyTerms.length) missing.push("The company profile has no searchable sector, capability or keyword terms.");
       const strengths = [];
       if (matchedPairs.length) strengths.push("Capability terms matched: " + matchedPairs.slice(0,12).map(x=>x.company_term+" ↔ "+x.tender_term+" ("+x.match+")").join(", "));
@@ -416,6 +424,7 @@ Deno.serve(async (req: Request) => {
           certification_declared: hasCertifications, turnover_declared: hasTurnover, demo_profile_detected: demoProfile,
           maximum_points: { capability_match: 50, geographic_fit: 15, deadline_reliability: 10, tender_record_completeness: 10, company_profile_completeness: 15 },
           capability_coverage_percent: Math.round(capabilityCoverage*100),
+          deadline_interpretation: dateOnlyDeadline ? "date_only_inclusive_utc_end_of_day" : "timestamp_exact_instant",
         },
         matched_terms: matchedPairs.slice(0,30), other_company_terms: unmatched.slice(0,30),
         strengths, risks, missing_information: missing,
