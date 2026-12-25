@@ -1,5 +1,8 @@
 # BidLens AI — Global Procurement Intelligence
 
+> **Document processing update — 25 December 2026.** The `document-intelligence` Edge Function is deployed as v35 from GitHub commit `f97b107cf5837315e282656897819dccccef5cb2`. CI for this exact commit passed all three jobs: Python/unit tests, Supabase Edge TypeScript type-check, and production Docker build. The parser derives format from the actual Storage object name (not the client display name), rejects unsupported stored extensions, and reports when PDF pages (over 300) or extracted text (over 1.2 million characters) were truncated. The workspace UI displays these warnings. Post-deploy health returned HTTP 200; an unauthenticated POST returned HTTP 401 as intended. No authenticated live extraction was run in this verification window.
+
+
 > **Current verified snapshot — 25 December 2026, 20:10 UTC.** This block supersedes older dated snapshots and historical status notes later in this README.
 >
 > - GitHub `main`: `9fb1f9ed628492b3fc3081ea77ea02b376c54861`. GitHub Actions CI for this exact commit completed successfully (run 51840557988). No open pull requests were found.
