@@ -64,6 +64,14 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn('AI assistant is active via Cloudflare Workers AI', self.source)
         self.assertIn('Scanned-PDF visual OCR requires a valid OpenAI vision key', self.source)
 
+    def test_document_health_is_liveness_only(self) -> None:
+        start = self.function_source.index('if (req.method === "GET" && new URL(req.url).searchParams.get("action") === "health")')
+        end = self.function_source.index('if (req.method !== "POST")', start)
+        health = self.function_source[start:end]
+        self.assertNotIn("checkOpenAIProvider()", health)
+        self.assertIn('ai_provider_status: "not_probed_by_health"', health)
+        self.assertIn("openai_chat_available: null", health)
+
     def test_cloudflare_is_primary_and_openai_is_secondary_chat_provider(self) -> None:
         cloudflare = self.function_source.index("Cloudflare Workers AI is the configured low-cost primary chat provider")
         openai = self.function_source.index("OpenAI is secondary: a quota/rate-limit error must not block the Cloudflare path")
