@@ -359,19 +359,26 @@ Deno.serve(async (req: Request) => {
       const statusExplicitlyClosed = ["closed","cancelled","canceled","expired","withdrawn"].includes(statusValue);
       const deadlinePassed = Boolean(deadlineDate && Number.isFinite(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
       const statusClosed = statusExplicitlyClosed || deadlinePassed;
+      const hasText = (value: unknown) => typeof value === "string" && value.trim().length > 0;
+      const certificationText = normalizeText(company.certifications);
+      const hasCertifications = hasText(company.certifications) &&
+        !/(aucune|aucun|none|no certification|not declared|non declare|n a pas|n\/a|a completer|demo|fictif)/u.test(certificationText);
+      const turnoverValue = Number(company.annual_turnover);
+      const hasTurnover = company.annual_turnover !== null && company.annual_turnover !== undefined &&
+        Number.isFinite(turnoverValue) && turnoverValue > 0;
       const capabilityScore = companyTerms.length ? Math.round(50 * capabilityCoverage) : 0;
       const regionScore = !regionKnown ? 0 : (regionMatch ? 15 : 0);
       const deadlineScore = statusClosed || deadlineUnknown ? 0 : 10;
-      const completenessScore = (tender.buyer ? 2 : 0) + (tender.category ? 2 : 0) + (tender.summary ? 6 : 0);
-      const profileScore = (company.sectors ? 3 : 0) + (company.capabilities ? 4 : 0) +
-        (company.keywords ? 3 : 0) + (company.certifications ? 2 : 0) + (company.annual_turnover != null ? 3 : 0);
+      const completenessScore = (hasText(tender.buyer) ? 2 : 0) + (hasText(tender.category) ? 2 : 0) + (hasText(tender.summary) ? 6 : 0);
+      const profileScore = (hasText(company.sectors) ? 3 : 0) + (hasText(company.capabilities) ? 4 : 0) +
+        (hasText(company.keywords) ? 3 : 0) + (hasCertifications ? 2 : 0) + (hasTurnover ? 3 : 0);
       const score = Math.max(0,Math.min(100,capabilityScore+regionScore+deadlineScore+completenessScore+profileScore));
       const missing = [];
       if (!company.sectors) missing.push("Company sectors are not specified.");
       if (!company.capabilities) missing.push("Add a detailed description of products, services and delivery capacity.");
-      if (company.annual_turnover == null) missing.push("Annual turnover is not declared; financial capacity cannot be assessed.");
+      if (!hasTurnover) missing.push("A positive annual turnover is not declared; financial capacity cannot be assessed.");
       missing.push("Minimum turnover and financial thresholds have not been extracted into structured fields; verify the official tender documents.");
-      if (!company.certifications) missing.push("Certifications and licenses are not declared; mandatory compliance remains unverified.");
+      if (!hasCertifications) missing.push("No usable certifications or licenses are declared; mandatory compliance remains unverified.");
       if (deadlineUnknown) missing.push("A reliable submission deadline is not indexed; verify the official notice.");
       if (!tender.summary) missing.push("The indexed tender description is incomplete; obtain the full official documents.");
       if (!regionMatch) missing.push("The tender geography does not match the declared operating regions.");
@@ -387,13 +394,13 @@ Deno.serve(async (req: Request) => {
       if (deadlineUnknown) risks.push("Submission deadline is missing or invalid; do not rely on this record for filing.");
       if (regionKnown && !regionMatch) risks.push("Geographic coverage mismatch.");
       if (!regionKnown) missing.push("Company operating regions or tender region are missing; geographic fit cannot be scored.");
-      if (!company.certifications) risks.push("Company certifications are undeclared; eligibility cannot be confirmed.");
+      if (!hasCertifications) risks.push("No usable company certifications or licenses are declared; mandatory compliance cannot be verified.");
       if (companyTerms.length && capabilityCoverage < 0.25) risks.push("Low overlap between declared company capabilities and indexed tender terms.");
       if (!tender.summary) risks.push("Only limited tender metadata is available; full specifications were not assessed.");
       const insufficient = !companyTerms.length || (!tender.title && !tender.category && !tender.summary);
       const readiness = insufficient ? "insufficient_data" : statusClosed ? "weak_fit" :
         (score >= 75 && !deadlineUnknown && regionKnown && regionMatch && capabilityCoverage >= 0.5 &&
-          Boolean(company.certifications) && company.annual_turnover != null ? "strong_fit" :
+          hasCertifications && hasTurnover ? "strong_fit" :
         (score >= 35 ? "review_required" : "weak_fit"));
       const assessment = {
         method: "deterministic_weighted_rules_v3", generated_at: new Date().toISOString(),
