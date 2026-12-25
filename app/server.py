@@ -324,7 +324,11 @@ async function loadDocuments(){
    try{
     const result=await documentIntel("extract",{storage_path:path,file_name:file.file_name,mime_type:file.mime_type||"application/octet-stream"});
     showAnalysis(file.file_name,result.analysis?.word_count,result.sections||{});
-    notice("document-status","Document analysed and saved. The saved result is now available in the document list.");
+    const extractionWarnings=Array.isArray(result.warnings)?result.warnings.filter(Boolean):[];
+    notice("document-status",extractionWarnings.length
+     ?"Document analysed, but review these extraction limits: "+extractionWarnings.join(" ")
+     :"Document analysed and saved. The saved result is now available in the document list.",
+     extractionWarnings.length>0);
     await loadDocuments();
    }catch(e){notice("document-status",e.message,true)}
    finally{analyze.disabled=false;analyze.textContent="Analyse document"}
