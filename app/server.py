@@ -193,7 +193,7 @@ async def customer_portal(request: Request) -> HTMLResponse:
 </main></div><footer class="footer">BidLens AI · Owner workspace · Independent procurement discovery platform</footer></div>
 <script>
 (function(){
-const SUPABASE_URL="https://kqnlpbqmlxwcjvaqujic.supabase.co",KEY="sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA",API=SUPABASE_URL+"/functions/v1/customer-portal",APP_URL="https://ahmedkarol-ai-mcp.onrender.com";
+const SUPABASE_URL="https://kqnlpbqmlxwcjvaqujic.supabase.co",KEY="sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA",API=SUPABASE_URL+"/functions/v1/customer-portal",APP_URL=window.location.origin;
 const sb=window.supabase.createClient(SUPABASE_URL,KEY);let token="",orgId="",profile={},currentUser={},membership=null;
 const $=id=>document.getElementById(id),show=(id,on)=>$(id).classList.toggle("hidden",!on),notice=(id,t,bad)=>{const e=$(id);e.textContent=t;e.classList.remove("hidden","error");if(bad)e.classList.add("error")};
 async function api(action,method,body,params){const u=new URL(API);u.searchParams.set("action",action);Object.entries(params||{}).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u,{method:method||"GET",headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
