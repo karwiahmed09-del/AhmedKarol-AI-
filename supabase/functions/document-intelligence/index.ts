@@ -152,6 +152,9 @@ Deno.serve(async (req: Request) => {
       ai_key_present: provider.keyPresent, ai_provider_valid: provider.valid,
       ai_provider_status: provider.status, ai_configured: provider.valid,
       supported_formats: ["PDF", "DOCX", "XLSX", "XLS", "CSV", "TXT"],
+      chat_fallback_provider: "Cloudflare Workers AI",
+      chat_fallback_endpoint: "https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat",
+      openai_chat_available: provider.valid,
       ocr_enabled: provider.valid,
       ocr_provider: provider.valid ? "OpenAI Responses API visual PDF input" : null,
       ocr_max_pdf_mb: 15,
@@ -252,13 +255,13 @@ Deno.serve(async (req: Request) => {
         .order("updated_at", { ascending: false }).limit(1).maybeSingle();
       if (latestError) throw latestError;
       const provider = await checkOpenAIProvider();
-      if (!latest) return json({ conversation_id: null, messages: [], ai_configured: provider.valid, ai_provider_status: provider.status });
+      if (!latest) return json({ conversation_id: null, messages: [], ai_configured: true, ai_primary_provider: "Cloudflare Workers AI", ai_provider_status: provider.status, openai_chat_available: provider.valid });
       const { data: messages, error: messagesError } = await admin.from("bidlens_assistant_messages")
         .select("id,role,content,sources,created_at").eq("conversation_id", latest.id)
         .eq("organization_id", orgId).eq("user_id", user.id)
         .order("created_at", { ascending: true }).limit(40);
       if (messagesError) throw messagesError;
-      return json({ conversation_id: latest.id, title: latest.title, messages: messages ?? [], ai_configured: provider.valid, ai_provider_status: provider.status });
+      return json({ conversation_id: latest.id, title: latest.title, messages: messages ?? [], ai_configured: true, ai_primary_provider: "Cloudflare Workers AI", ai_provider_status: provider.status, openai_chat_available: provider.valid });
     }
 
     if (action === "extract") {
