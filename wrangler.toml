@@ -2,6 +2,12 @@ name = "bidlens-ai-edge"
 main = "cloudflare/worker.mjs"
 compatibility_date = "2026-12-25"
 
+[ai]
+binding = "AI"
+
+[vars]
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA"
+
 [observability]
 enabled = true
 head_sampling_rate = 1
