@@ -111,9 +111,12 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
     return { text: pages.join("\n\n"), pages: doc.numPages };
   }
   if (ext === "docx") {
+    // Mammoth's browser/edge build expects an ArrayBuffer option.
+    // Passing Node's Buffer option here caused "Could not find file in options"
+    // in Supabase Edge Runtime even though the object existed in Storage.
     const documentBuffer = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(documentBuffer).set(bytes);
-    const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
+    const result = await mammoth.extractRawText({ arrayBuffer: documentBuffer });
     return { text: result.value || "", pages: null };
   }
   if (ext === "xlsx" || ext === "xls") {
