@@ -119,3 +119,15 @@ python -m app.server
 - Assistant status now verifies the OpenAI provider rather than treating a merely present key as valid; chat falls back to clearly labeled, source-grounded document retrieval when generation is unavailable.
 - Health check returns HTTP 200 with `ai_configured=false` and `ocr_enabled=false` because the current key returns `invalid_api_key`; unauthenticated POST remains HTTP 401.
 - Full generative AI and scanned-PDF OCR remain disabled until a valid OpenAI API key is configured.
+
+
+## Free-tier AI fallback — verified 25 December 2026
+
+- Cloudflare Worker `bidlens-ai-edge` is deployed as version 6 with the Workers AI binding and a Supabase publishable key.
+- The private `/__bidlens-ai/chat` route requires a Supabase bearer session and verifies company-workspace membership through `customer-portal?action=bootstrap` before inference. It caps request context at 28,000 characters and output at 1,000 tokens.
+- The Supabase `document-intelligence` Edge Function is active at version 15. It tries OpenAI when valid, then falls back to the authenticated Cloudflare Workers AI route when the OpenAI key is missing or invalid; if both providers fail, it returns source-grounded document excerpts instead of inventing an answer.
+- Model selected after live inference checks: `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Direct Cloudflare inference tests passed in English and Arabic. This validates model availability, not a complete authenticated customer-chat round trip.
+- Cloudflare Workers AI currently includes 10,000 Neurons per account per day at no charge; the Free plan stops further inference when the daily allocation is exhausted. It is not unlimited. See [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+- The customer portal now uses `window.location.origin` for email confirmation and password-reset redirects, and document-intelligence CORS permits the Cloudflare proxy origin.
+- Render deployment `dep-dcn4cv4s728c73d64bmg` is live on commit `adee47957e7a50e92d4703ca0de1897d3f59cd68`; GitHub CI run #330 passed all three jobs. Cloudflare Workers Build from commit `a9dd9a93435e9128463139b8602830c4401ae750` succeeded and deployed Worker version 6.
+- Remaining validation: a real signed-in customer's end-to-end assistant request through the Worker, storage upload/download/delete lifecycle, and second-organization isolation with a separate real account. Scanned-PDF visual OCR still depends on a valid OpenAI key; Workers AI text chat does not automatically enable scanned-PDF OCR.
