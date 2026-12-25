@@ -131,3 +131,13 @@ python -m app.server
 - The customer portal now uses `window.location.origin` for email confirmation and password-reset redirects, and document-intelligence CORS permits the Cloudflare proxy origin.
 - Render deployment `dep-dcn4cv4s728c73d64bmg` is live on commit `adee47957e7a50e92d4703ca0de1897d3f59cd68`; GitHub CI run #330 passed all three jobs. Cloudflare Workers Build from commit `a2185057a14d2873f4e2aba8e21b539cc99673c9` succeeded and deployed Worker version 7.
 - Remaining validation: a real signed-in customer's end-to-end assistant request through the Worker, storage upload/download/delete lifecycle, and second-organization isolation with a separate real account. Scanned-PDF visual OCR still depends on a valid OpenAI key; Workers AI text chat does not automatically enable scanned-PDF OCR.
+
+
+## Assistant runtime fix — 25 December 2026
+
+- Reproduced from customer screenshot: assistant returned `aiProviderStatus is not defined` while the banner incorrectly indicated generative AI was active.
+- Root cause addressed at the Supabase Edge Function provider orchestration layer: provider status is now explicitly initialized in the chat request scope and returned consistently. Conversation history is fetched independently of OpenAI key availability.
+- OpenAI is attempted first when configured. On missing key, provider error, timeout, or empty response, the function now calls the authenticated Cloudflare Worker endpoint `/__bidlens-ai/chat`; the Worker independently validates the Supabase bearer session and organization membership before Workers AI inference.
+- If both providers fail, the function returns grounded document excerpts with an explicit provider status instead of throwing an undefined-variable error or fabricating a response.
+- Context controls: 4 prior messages, 1,000 characters each, 16,000 characters of document context. Supabase Edge Function `document-intelligence` deployed successfully as version 16 (ACTIVE) on 25 Dec 2026.
+- The Worker hostname and AI binding were verified from Cloudflare's deployed architecture. Full customer-path verification still requires a signed-in browser request; deployment success alone is not proof of that round trip.
