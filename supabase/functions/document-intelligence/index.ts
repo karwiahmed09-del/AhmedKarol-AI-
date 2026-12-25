@@ -4,10 +4,16 @@ import * as XLSX from "npm:xlsx@0.18.5";
 import mammoth from "npm:mammoth@1.9.0";
 import * as pdfjs from "npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs";
 
+// This endpoint is called directly by authenticated browsers from both the
+// legacy Render URL and the Cloudflare Workers hostname. CORS is not an
+// authorization boundary: every non-OPTIONS request still validates the
+// Supabase bearer token and company membership below.
 const cors = {
-  "Access-Control-Allow-Origin": "https://ahmedkarol-ai-mcp.onrender.com",
+  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+  "Access-Control-Max-Age": "86400",
+  "Vary": "Origin",
   "Content-Type": "application/json; charset=utf-8",
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: cors });
