@@ -264,7 +264,7 @@ function renderAssessmentResult(a,tender){
  const status=document.createElement("p");status.textContent=({strong_fit:"Strong preliminary fit",review_required:"Manual review required",weak_fit:"Weak preliminary fit",insufficient_data:"Insufficient data"})[a.readiness]||a.readiness;
  box.append(h,status);
  const components=a.assessment?.score_components||{};
- const rubric=[["Capability match","capability_match",45],["Geographic fit","geographic_fit",15],["Deadline reliability","deadline_reliability",10],["Tender record completeness","tender_record_completeness",10],["Company profile completeness","company_profile_completeness",10]];
+ const rubric=[["Capability match","capability_match",50],["Geographic fit","geographic_fit",15],["Deadline reliability","deadline_reliability",10],["Tender record completeness","tender_record_completeness",10],["Company profile completeness","company_profile_completeness",15]];
  if(rubric.some(([,key])=>Number.isFinite(Number(components[key])))){
   const p=document.createElement("p");
   p.textContent="Score breakdown: "+rubric.map(([label,key,max])=>label+" "+(Number(components[key])||0)+"/"+max).join(" · ");
