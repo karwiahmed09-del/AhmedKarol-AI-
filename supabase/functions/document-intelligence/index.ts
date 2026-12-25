@@ -146,14 +146,15 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method === "GET" && new URL(req.url).searchParams.get("action") === "health") {
-    const provider = await checkOpenAIProvider();
+    const apiKeyPresent = Boolean(Deno.env.get("OPENAI_API_KEY"));
+    // Liveness stays fast and independent of third-party API availability or quota.
+    // Key presence is configuration only; inference availability is not probed here.
     return json({
       status: "ok", service: "BidLens document intelligence",
-      // /v1/models validates the API key only; it does not prove chat/OCR quota or inference availability.
-      ai_key_present: provider.keyPresent,
-      ai_provider_valid: provider.valid,
-      ai_provider_status: provider.status,
-      ai_api_key_valid: provider.valid,
+      ai_key_present: apiKeyPresent,
+      ai_provider_valid: null,
+      ai_provider_status: "not_probed_by_health",
+      ai_api_key_valid: null,
       ai_configured: true,
       ai_primary_provider: "Cloudflare Workers AI",
       ai_secondary_provider: "OpenAI API",
@@ -161,10 +162,10 @@ Deno.serve(async (req: Request) => {
       chat_primary_endpoint: "https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat",
       chat_fallback_provider: "OpenAI API",
       openai_chat_available: null,
-      ocr_enabled: provider.keyPresent,
-      ocr_configured: provider.keyPresent,
+      ocr_enabled: apiKeyPresent,
+      ocr_configured: apiKeyPresent,
       ocr_availability_verified: false,
-      ocr_provider: provider.keyPresent ? "OpenAI Responses API visual PDF input" : null,
+      ocr_provider: apiKeyPresent ? "OpenAI Responses API visual PDF input" : null,
       ocr_max_pdf_mb: 15,
     });
   }
