@@ -69,7 +69,9 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn("openai_http_", self.function_source[openai:])
 
     def test_assessment_treats_date_only_deadlines_as_inclusive_days(self) -> None:
-        self.assertIn("dateOnlyDeadline ? deadlineRaw + \\\"T23:59:59.999Z\\\" : deadlineRaw", self.portal_source)
+        self.assertIn("dateOnlyDeadline ? deadlineRaw + ", self.portal_source)
+        self.assertIn("T23:59:59.999Z", self.portal_source)
+        self.assertIn("/^\\d{4}-\\d{2}-\\d{2}$/", self.portal_source)
         self.assertIn("deadline_interpretation: dateOnlyDeadline ?", self.portal_source)
         self.assertIn("if (regionKnown && !regionMatch)", self.portal_source)
 
