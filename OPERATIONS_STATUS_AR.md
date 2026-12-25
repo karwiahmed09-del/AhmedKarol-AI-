@@ -1,5 +1,15 @@
 # BidLens AI — تقرير الحالة التشغيلية الموثّقة
 
+> **ملحق تحقق — 25 ديسمبر 2026، 20:15 UTC**
+>
+> - GitHub `main` عند commit `620efbd565e177ec1cb33c0d2f9d3962e3d12292`؛ CI لهذا commit نجح (run 51841462694). لا توجد Pull Requests مفتوحة.
+> - Render: الخدمة ما زالت `live` على deploy `dep-dcncchuk1f9s738gh410` وcommit `f9bb073d169fcb5d51ee86ac8e09563d2abdf143`. AutoDeploy مفعّل، لكن هذا النشر لا يساوي GitHub HEAD الحالي؛ لا توجد تغييرات Python/واجهة جديدة في commit التوثيق الأخير تستلزم نشر Render.
+> - Supabase: تم تأكيد `document-intelligence` v34 و`customer-portal` v27 و`bidlens-api` v40 كوظائف ACTIVE. استجابة health للوثائق كانت HTTP 200؛ سجل التنفيذ سجّل 3,797 ms. الاستجابة تقول صراحة إن فحص health لا يجرب inference، وإن OCR availability غير متحقق.
+> - تحقق تاريخي مهم: سجل Cloudflare Observability يحتوي على طلب chat مصادق عليه إلى Worker الحالي `bd5a5a20-4063-4282-828d-9c15d4f8f571` أعاد HTTP 200 بعد 4,627 ms. وفي الوقت نفسه سجّل Supabase `document-intelligence` v17 طلب POST 200، كما حُفظت رسالة مستخدم ورسالة مساعد في `bidlens_assistant_messages` عند 10:58:39 UTC. هذا يثبت نجاح رحلة محادثة مصادق عليها في ذلك الإصدار؛ لكنه لا يثبت إعادة اختبار الرحلة بعد تحديث الدالة إلى v34.
+> - اختبارات Worker غير المصادق عليها أعادت 401 كما ينبغي. لم تُستخدم أي جلسة مستخدم أو أسرار لتجاوز المصادقة.
+> - حالة الأمان كما في الفحص السابق: RLS على 18/18 جدولاً، و0 منح خطرة متبقية لـ`TRUNCATE/REFERENCES/TRIGGER` على أدوار العميل. لا يزال اختبار مؤسسة ثانية بحساب حقيقي ودورة Storage bytes كاملة غير منفذين.
+
+
 **تاريخ التحديث:** 25 ديسمبر 2026، 20:03 UTC  
 **الغرض:** سجل تشغيل مبني على فحوص GitHub وSupabase وRender وCloudflare. لا يمثل إعلان جاهزية تجارية.
 
