@@ -76,6 +76,7 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn("T23:59:59.999Z", self.portal_source)
         self.assertIn("/^\\d{4}-\\d{2}-\\d{2}$/", self.portal_source)
         self.assertIn("deadline_interpretation: dateOnlyDeadline ?", self.portal_source)
+        self.assertIn('method: "deterministic_weighted_rules_v5"', self.portal_source)
         self.assertIn("if (regionKnown && !regionMatch)", self.portal_source)
 
     def test_document_extract_is_scoped_to_authenticated_user(self) -> None:
