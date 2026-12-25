@@ -57,6 +57,16 @@ For full source scope, data-quality details and official API references, see [SO
 - Supabase organization is on the Free tier. Supabase documents leaked-password protection as Pro+ only; the warning cannot be removed on the current tier through SQL or app code.
 - Render's autoDeploy setting is On Commit, but it did not catch up after 63 GitHub commits. A verified manual deploy brought the app to commit `e9336e23`; `/health`, `/api/opportunities` and `/app` returned HTTP 200. Runtime code is live; documentation/test-only commits after that do not change the app container.
 
+## Cloudflare Edge — Git-connected deployment
+
+- Cloudflare Worker: https://bidlens-ai-edge.bidlens-ai.workers.dev
+- The Worker is a reverse-proxy edge layer in front of the existing Render Python application. Render remains the origin for the website, customer portal and MCP transport; Supabase remains the persistent database, authentication, storage, Edge API and scheduled-ingestion platform.
+- Public GET requests to `/health` and `/api/opportunities` are eligible for short edge caching (10 seconds for health, 20 seconds for public search). Requests carrying Authorization or Cookie headers bypass cache. Customer workspace and MCP routes are not cached.
+- Cloudflare Workers Builds is connected to this GitHub repository (`main`) with automatic builds enabled. Production builds watch only `cloudflare/**` and `wrangler.toml`; build caching is enabled. This avoids redeploying the edge Worker for unrelated Python or database changes.
+- Worker source of truth: [cloudflare/worker.mjs](./cloudflare/worker.mjs); deployment config: [wrangler.toml](./wrangler.toml).
+- The first Git-connected build from commit `56a13ede242ce692ac796bdbfb0252980e287621` completed successfully and produced Worker version 3 on 25 December 2026. GitHub CI run 325 also completed successfully, including Python tests, Supabase Edge TypeScript checks, Docker build and Worker syntax validation.
+- Important: this is an edge proxy/cache layer, not a full migration of the Python app to Cloudflare Pages. The Pages project list is empty; the customer portal and MCP remain served by Render. The Worker deployment is verified in Cloudflare control-plane metadata, but a complete external browser acceptance test of login, search, file upload and MCP through the Worker URL is still pending.
+
 ## Architecture
 
 - **GitHub:** source code, SQL migrations and CI.
