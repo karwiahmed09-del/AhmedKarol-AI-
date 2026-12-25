@@ -1,16 +1,44 @@
 const ORIGIN = "https://ahmedkarol-ai-mcp.onrender.com";
+const SUPABASE_URL = "https://kqnlpbqmlxwcjvaqujic.supabase.co";
 const CACHEABLE_PATHS = new Set(["/health", "/api/opportunities"]);
 
-export default {
-  async fetch(request) {
-    const incoming = new URL(request.url);
-    const target = new URL(incoming.pathname + incoming.search, ORIGIN);
+async function handleWorkersAI(request, env) {
+  if (request.method !== "POST") return Response.json({ error: "POST required" }, { status: 405 });
+  const authorization = request.headers.get("Authorization") || "";
+  if (!/^Bearer\s+\S+/i.test(authorization)) return Response.json({ error: "Authentication required" }, { status: 401 });
+  if (!env.SUPABASE_PUBLISHABLE_KEY || !env.AI) return Response.json({ error: "Workers AI is not configured" }, { status: 503 });
 
-    // Only public, unauthenticated GET endpoints are eligible for short caching.
-    const cacheable = request.method === "GET"
-      && CACHEABLE_PATHS.has(incoming.pathname)
-      && !request.headers.has("authorization")
-      && !request.headers.has("cookie");
+  let body;
+  try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON body" }, { status: 400 }); }
+  const organizationId = String(body.organization_id || "");
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
+  const totalChars = messages.reduce((n, m) => n + String(m?.content || "").length, 0);
+  if (!organizationId || !messages.length || totalChars > 28000) return Response.json({ error: "Invalid or oversized AI request" }, { status: 400 });
+
+  const membershipResponse = await fetch(SUPABASE_URL + "/functions/v1/customer-portal?action=bootstrap", {
+    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: authorization }
+  });
+  if (!membershipResponse.ok) return Response.json({ error: "User session could not be verified" }, { status: membershipResponse.status === 401 ? 401 : 502 });
+  const account = await membershipResponse.json();
+  if (!(account.memberships || []).some(m => m.organization_id === organizationId)) return Response.json({ error: "Company workspace access denied" }, { status: 403 });
+
+  try {
+    const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", { messages, max_tokens: 1000, temperature: 0.2 });
+    const answer = String(result?.response || result?.output_text || "").trim();
+    if (!answer) return Response.json({ error: "Workers AI returned an empty answer" }, { status: 502 });
+    return Response.json({ answer, provider: "Cloudflare Workers AI", model: "@cf/zai-org/glm-4.7-flash" });
+  } catch (error) {
+    return Response.json({ error: "Workers AI inference failed", detail: String(error).slice(0, 300) }, { status: 502 });
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const incoming = new URL(request.url);
+    if (incoming.pathname === "/__bidlens-ai/chat") return handleWorkersAI(request, env);
+    const target = new URL(incoming.pathname + incoming.search, ORIGIN);
+    const cacheable = request.method === "GET" && CACHEABLE_PATHS.has(incoming.pathname)
+      && !request.headers.has("authorization") && !request.headers.has("cookie");
     const cacheKey = cacheable ? new Request(target.toString(), { method: "GET" }) : null;
 
     if (cacheKey) {
@@ -27,7 +55,6 @@ export default {
     headers.set("X-Forwarded-Host", incoming.host);
     headers.set("X-Forwarded-Proto", "https");
     headers.delete("host");
-
     const init = { method: request.method, headers, redirect: "manual" };
     if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
 
@@ -36,36 +63,19 @@ export default {
       const responseHeaders = new Headers(upstream.headers);
       responseHeaders.set("X-BidLens-Edge", "Cloudflare Workers");
       responseHeaders.set("X-BidLens-Cache", cacheKey ? "MISS" : "BYPASS");
-
       const location = responseHeaders.get("Location");
-      if (location && location.startsWith(ORIGIN)) {
-        responseHeaders.set("Location", incoming.origin + location.slice(ORIGIN.length));
-      }
-
-      const response = new Response(upstream.body, {
-        status: upstream.status,
-        statusText: upstream.statusText,
-        headers: responseHeaders
-      });
-
-      // Cache only successful public responses; never cache private or authenticated data.
+      if (location && location.startsWith(ORIGIN)) responseHeaders.set("Location", incoming.origin + location.slice(ORIGIN.length));
+      const response = new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: responseHeaders });
       if (cacheKey && upstream.status === 200 && !responseHeaders.has("Set-Cookie")
           && !/no-store|private/i.test(responseHeaders.get("Cache-Control") || "")) {
-        const ttl = incoming.pathname === "/health" ? 10 : 20;
         const cachedHeaders = new Headers(response.headers);
-        cachedHeaders.set("Cache-Control", "public, max-age=" + ttl);
+        cachedHeaders.set("Cache-Control", "public, max-age=" + (incoming.pathname === "/health" ? 10 : 20));
         cachedHeaders.delete("Set-Cookie");
-        await caches.default.put(cacheKey, new Response(response.clone().body, {
-          status: response.status,
-          headers: cachedHeaders
-        }));
+        await caches.default.put(cacheKey, new Response(response.clone().body, { status: response.status, headers: cachedHeaders }));
       }
       return response;
     } catch {
-      return Response.json({
-        status: "edge_error",
-        message: "Origin temporarily unavailable"
-      }, { status: 502 });
+      return Response.json({ status: "edge_error", message: "Origin temporarily unavailable" }, { status: 502 });
     }
   }
 };
