@@ -69,54 +69,45 @@ async function ocrPdfWithOpenAI(bytes: Uint8Array, fileName: string): Promise<st
 }
 
 function requirementHits(text: string) {
-  // Multilingual deterministic extraction: public procurement notices in Tunisia
-  // are frequently published in French, while the assistant UI may be Arabic.
+  // Classify complete source paragraphs instead of arbitrary character windows.
+  // This preserves dates, amounts and full procurement clauses without URL fragments.
+  const paragraphs = text
+    .split(/\r?\n+/)
+    .map((value) => value.replace(/\s+/g, " ").trim())
+    .filter((value) => value.length >= 12);
+
   const rules: [string, RegExp][] = [
-    ["Submission deadline", /(?:submission|tender|bid|offer|proposal)\s+(?:submission\s+)?deadline|date\s+(?:and\s+time\s+of\s+)?(?:submission|receipt)|last\s+date\s+for\s+(?:submission|receipt)|closing\s+date|deadline|dernier\s+d[ée]lai\s+(?:de\s+)?r[ée]ception\s+des\s+offres|date\s+limite\s+(?:de\s+)?(?:r[ée]ception|remise|d[ée]p[oô]t)\s+des\s+offres|au\s+plus\s+tard\s+le/ig],
-    ["Eligibility and qualification", /eligib(?:ility|le)|qualification criteria|qualified bidder|participation requirements|right to participate|must be registered|conditions?\s+de\s+participation|soumissionnaires?\s+admis|conditions?\s+d['’]admission|capacit[ée]\s+juridique/ig],
-    ["Bid security / tender guarantee", /bid security|bid bond|tender guarantee|guarantee of tender|bid guarantee|provisional guarantee|cautionnement\s+provisoire|garantie\s+(?:provisoire|de\s+soumission)|caution\s+de\s+soumission/ig],
-    ["Performance security", /performance bond|performance security|performance guarantee|retention guarantee|cautionnement\s+definitif|garantie\s+de\s+bonne\s+execution/ig],
-    ["Financial capacity", /annual turnover|average annual turnover|financial statements|audited accounts|financial capacity|net worth|chiffre\s+d['’]affaires|capacit[ée]\s+financi[eè]re|bilans?\s+financiers/ig],
-    ["Relevant experience", /similar contracts|relevant experience|past experience|contracts of similar nature|reference projects|r[ée]f[ée]rences?\s+(?:techniques|professionnelles)|march[ée]s?\s+similaires|exp[ée]rience\s+similaire/ig],
-    ["Technical requirements", /technical specification|technical requirements|scope of work|terms of reference|technical proposal|fiches?\s+techniques?|sp[ée]cifications?\s+techniques?|bordereaux?\s+des\s+prix|consistance\s+des\s+[ée]quipements/ig],
-    ["Evaluation criteria", /evaluation criteria|award criteria|lowest price|most economically advantageous|technical score|financial score|[ée]valuation\s+des\s+offres|crit[eè]res?\s+d['’] [ée]valuation|articles?\s+\d+\s+et\s+\d+\s+des\s+conditions/ig],
-    ["Delivery and execution", /delivery period|delivery schedule|completion period|implementation period|place of delivery|d[ée]lai\s+de\s+livraison|lieu\s+de\s+livraison|mise\s+en\s+fonctionnement|installation/ig],
-    ["Submission method", /electronic submission|submit.*(?:portal|platform|envelope)|two-envelope|sealed envelope|submission format|achat\s+en\s+ligne|offres?\s+techniques?\s+et\s+financi[eè]res?/ig],
-    ["Mandatory certificates", /iso\s*9001|quality certificate|professional licence|license|certification|tax clearance|social security clearance|attestation\s+(?:fiscale|de\s+situation\s+fiscale)|certificat\s+de\s+non\s+faillite/ig],
-    ["Lots and quantities", /lot\s*(?:n[°ºo]?\s*)?\d+\s*[:：-]\s*[^\n]{3,180}/ig],
-    ["Offer validity period", /validity\s+(?:period|of\s+the\s+offer)|offer\s+valid\s+for|dur[ée]e\s+de\s+validit[ée]\s+des\s+offres|offres?\s+seront\s+valables?\s+pour\s+une\s+p[ée]riode/ig],
-    ["Public opening session", /public\s+opening|opening\s+of\s+(?:the\s+)?offers?|ouverture\s+des\s+offres|s[ée]ance\s+publique|commission\s+d['’]ouverture/ig],
-    ["Training and support", /training\s+(?:of\s+)?(?:users|staff)|maintenance\s+training|formation\s+des\s+utilisateurs|formation\s+des\s+techniciens|assistance\s+technique/ig],
-    ["Tender document fees", /tender\s+document\s+fee|purchase\s+of\s+the\s+tender|timbre\s+fiscal|cahier\s+des\s+charges.{0,100}(?:dt|dinars?)/ig],
+    ["Submission deadline", /dernier\s+d[ée]lai\s+(?:de\s+)?r[ée]ception\s+des\s+offres|date\s+limite\s+(?:de\s+)?(?:r[ée]ception|remise|d[ée]p[oô]t)\s+des\s+offres|closing\s+date|submission\s+deadline/i],
+    ["Eligibility and qualification", /conditions?\s+de\s+participation|conditions?\s+d['’]admission|capacit[ée]\s+juridique|eligib(?:ility|le)|qualification\s+(?:criteria|requirements)/i],
+    ["Bid security / tender guarantee", /cautionnement\s+provisoire|garantie\s+(?:provisoire|de\s+soumission)|caution\s+de\s+soumission|bid\s+security|tender\s+guarantee/i],
+    ["Performance security", /cautionnement\s+d[ée]finitif|garantie\s+de\s+bonne\s+ex[ée]cution|performance\s+(?:bond|security|guarantee)/i],
+    ["Financial capacity", /chiffre\s+d['’]affaires|capacit[ée]\s+financi[eè]re|bilans?\s+financiers|financial\s+capacity|annual\s+turnover/i],
+    ["Relevant experience", /r[ée]f[ée]rences?\s+(?:techniques|professionnelles)|march[ée]s?\s+similaires|exp[ée]rience\s+similaire|relevant\s+experience/i],
+    ["Technical requirements", /fiches?\s+techniques?|sp[ée]cifications?\s+techniques?|bordereaux?\s+des\s+prix|technical\s+specification|technical\s+requirements/i],
+    ["Evaluation criteria", /[ée]valuation\s+des\s+offres|crit[eè]res?\s+d['’]?[ée]valuation|evaluation\s+criteria|award\s+criteria|articles?\s+\d+\s+et\s+\d+\s+des\s+conditions/i],
+    ["Delivery and execution", /d[ée]lai\s+de\s+livraison|lieu\s+de\s+livraison|calendrier\s+de\s+livraison|delivery\s+period|delivery\s+schedule|place\s+of\s+delivery/i],
+    ["Submission method", /offres?\s+techniques?\s+et\s+financi[eè]res\s+doivent\s+[ée]tre\s+re[çc]ues|soumission\s+[ée]lectronique|electronic\s+submission|sealed\s+envelope|achat\s+en\s+ligne/i],
+    ["Mandatory certificates", /attestation\s+(?:fiscale|de\s+situation\s+fiscale)|certificat\s+de\s+non\s+faillite|iso\s*9001|quality\s+certificate|tax\s+clearance/i],
+    ["Offer validity period", /offres?\s+seront\s+valables?\s+pour\s+une\s+p[ée]riode|dur[ée]e\s+de\s+validit[ée]\s+des\s+offres|offer\s+valid\s+for|validity\s+period/i],
+    ["Public opening session", /ouverture\s+des\s+offres|s[ée]ance\s+publique|commission\s+d['’]ouverture|public\s+opening/i],
+    ["Training and support", /formation\s+des\s+utilisateurs|formation\s+des\s+techniciens|assistance\s+technique|maintenance\s+training/i],
+    ["Tender document fees", /timbre\s+fiscal|paiement.{0,50}(?:dt|dinars?)|tender\s+document\s+fee/i],
   ];
+
   const sections: Record<string, string[]> = {};
   for (const [label, re] of rules) {
-    const matches: string[] = [];
-    const ranges: Array<[number, number]> = [];
-    let m: RegExpExecArray | null;
-    re.lastIndex = 0;
-    while ((m = re.exec(text)) !== null && matches.length < 6) {
-      const matchStart = m.index;
-      const matchEnd = matchStart + m[0].length;
-      // Ignore matches that are only part of a web address.
-      const left = text.slice(Math.max(0, matchStart - 12), matchStart);
-      const right = text.slice(matchEnd, Math.min(text.length, matchEnd + 8));
-      if (/www\.$/i.test(left) || /^\.t[nf]?\b/i.test(right)) continue;
-      // Build a compact context around the actual match, then align to word boundaries.
-      let start = Math.max(0, matchStart - 150);
-      let end = Math.min(text.length, matchEnd + 210);
-      while (start > 0 && !/\s/.test(text[start - 1])) start--;
-      while (end < text.length && !/\s/.test(text[end])) end++;
-      const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
-      const overlap = ranges.some(([x, y]) => Math.max(0, Math.min(y, end) - Math.max(x, start)) / Math.max(1, Math.min(y - x, end - start)) > 0.65);
-      if (snippet && !overlap && !matches.includes(snippet)) {
-        matches.push(snippet);
-        ranges.push([start, end]);
-      }
-      if (m.index === re.lastIndex) re.lastIndex++;
-    }
-    if (matches.length) sections[label] = matches;
+    const matches = paragraphs.filter((paragraph) => re.test(paragraph));
+    if (matches.length) sections[label] = [...new Set(matches)].slice(0, 4);
   }
+
+  // The lots are separate paragraphs in DOCX extraction; return the complete list once.
+  const lotParagraphs = paragraphs.filter((paragraph) =>
+    /(?:^|\s)lot\s*(?:n[°ºo]?\s*)?\d+\s*[:：-]/i.test(paragraph)
+  );
+  if (lotParagraphs.length) {
+    sections["Lots and quantities"] = [lotParagraphs.join(" ")];
+  }
+
   return sections;
 }
 
