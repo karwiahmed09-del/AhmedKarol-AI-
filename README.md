@@ -1,5 +1,15 @@
 # BidLens AI — Global Procurement Intelligence
 
+> **Current verified snapshot — 25 December 2026, 20:10 UTC.** This block supersedes older dated snapshots and historical status notes later in this README.
+>
+> - GitHub `main`: `9fb1f9ed628492b3fc3081ea77ea02b376c54861`. GitHub Actions CI for this exact commit completed successfully (run 51840557988). No open pull requests were found.
+> - Supabase project is active. Current Edge Function versions: `bidlens-api` v40, `document-intelligence` v34, `customer-portal` v27. The document-intelligence health endpoint returned HTTP 200 and reports Cloudflare Workers AI as primary and OpenAI as secondary. Its health check deliberately does not probe inference; `openai_chat_available=null` and `ocr_availability_verified=false`. A configured binding/key is not proof that a new customer chat or OCR request succeeds.
+> - Cloudflare Worker `bidlens-ai-edge` has the AI binding and enforces a Supabase bearer session plus organization membership before chat inference. Earlier telemetry recorded a successful authenticated Worker chat request, but the current deployed document-intelligence v34 customer round trip has not been re-tested in this verification window.
+> - Database security snapshot: RLS enabled on all 18 public tables; no remaining client grants for `TRUNCATE`, `REFERENCES` or `TRIGGER`. Real second-account isolation and full authenticated Storage upload/download/delete acceptance tests remain outstanding.
+> - Render remains the web/MCP origin and was not redeployed by the latest Supabase-only and documentation commits. Do not infer that Render serves the latest GitHub commit.
+> - Tunisia's HAICOP/TUNEPS automated ingestion is still not enabled; no documented API authorization or reuse permission has been verified. SAM.gov and UNGM credentials, email sender and billing setup also remain unconfigured. Tender-fit scoring is preliminary screening, not a legal eligibility decision.
+
+
 BidLens AI is an early public beta for discovering procurement notices, matching them against a company's capability profile, and tracking saved searches. It is **not yet a complete worldwide tender feed or a final legal eligibility system**.
 
 ## Current deployment
