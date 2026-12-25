@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { Buffer } from "node:buffer";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 import mammoth from "npm:mammoth@1.9.0";
@@ -112,7 +113,7 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
   if (ext === "docx") {
     const documentBuffer = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(documentBuffer).set(bytes);
-    const result = await mammoth.extractRawText({ arrayBuffer: documentBuffer });
+    const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
     return { text: result.value || "", pages: null };
   }
   if (ext === "xlsx" || ext === "xls") {
