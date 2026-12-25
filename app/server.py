@@ -292,17 +292,9 @@ async function loadAlerts(){if(!orgId){renderAlerts([]);$("m-alerts").textConten
 async function loadDocuments(){
  const box=$("documents-list");box.replaceChildren();
  if(!orgId||!currentUser.id){box.innerHTML='<div class="empty">Select a company workspace first.</div>';return}
- const folder=orgId+"/"+currentUser.id;
- const {data,error}=await sb.storage.from("bidlens-documents").list(folder,{limit:100,sortBy:{column:"created_at",order:"desc"}});
- if(error)throw error;
- const files=(data||[]).filter(x=>x.name&&!x.name.startsWith("."));
+ const {documents}=await documentIntel("list",{});
+ const files=documents||[];
  if(!files.length){box.innerHTML='<div class="empty">No documents uploaded yet. Upload your first tender document above.</div>';return}
- const paths=files.map(file=>folder+"/"+file.name);
- const {data:analyses,error:analysisError}=await sb.from("tender_document_analyses")
-  .select("storage_path,file_name,extraction_status,word_count,metadata,updated_at")
-  .eq("organization_id",orgId).in("storage_path",paths);
- if(analysisError)throw analysisError;
- const analysisByPath=new Map((analyses||[]).map(item=>[item.storage_path,item]));
  const showAnalysis=(name,wordCount,requirements)=>{
   const lines=Object.entries(requirements||{}).flatMap(([key,values])=>[key,...(Array.isArray(values)?values:[]).map(value=>"• "+value)]);
   const report=[name,"Extraction complete · "+(wordCount||0)+" words",...(lines.length?lines:["No procurement requirement sections were detected. Reanalyse the document or review its source text."])].join("\n");
@@ -310,14 +302,13 @@ async function loadDocuments(){
   $("document-analysis-result").classList.remove("hidden");
  };
  files.forEach(file=>{
-  const path=folder+"/"+file.name,analysis=analysisByPath.get(path),requirements=analysis?.metadata?.requirements||{};
-  const hasRequirements=Object.keys(requirements).length>0;
+  const path=file.storage_path,analysis=file.analysis||null,requirements=analysis?.metadata?.requirements||{};
   const row=document.createElement("div");row.className="item";
-  const title=document.createElement("strong");title.textContent=file.name;
-  const baseMeta=(file.metadata?.mimetype||"Document")+" · "+(file.metadata?.size?Math.round(file.metadata.size/1024)+" KB":"Size unavailable")+" · "+(file.created_at?new Date(file.created_at).toLocaleString():"");
+  const title=document.createElement("strong");title.textContent=file.file_name;
+  const baseMeta=(file.mime_type||"Document")+" · "+(file.size?Math.round(file.size/1024)+" KB":"Size unavailable")+" · "+(file.created_at?new Date(file.created_at).toLocaleString():"");
   const status=document.createElement("p");status.className="small muted";
   status.textContent=analysis?.extraction_status==="processed"
-   ? (hasRequirements?"Analysis saved · "+(analysis.word_count||0)+" words":"Text extracted · requirements need reanalysis")
+   ? "Analysis saved · "+(analysis.word_count||0)+" words"
    : (analysis?.extraction_status==="failed"?"Previous extraction failed · retry available":"Not yet analysed");
   const meta=document.createElement("p");meta.textContent=baseMeta;
   const actions=document.createElement("div");actions.className="row";
@@ -326,13 +317,13 @@ async function loadDocuments(){
   const remove=document.createElement("button");remove.className="btn danger";remove.textContent="Delete";
   remove.onclick=async()=>{if(!confirm("Permanently delete this document?"))return;try{const {error}=await sb.storage.from("bidlens-documents").remove([path]);if(error)throw error;await loadDocuments();notice("globalmsg","Document deleted.")}catch(e){notice("globalmsg",e.message,true)}};
   const analyze=document.createElement("button");analyze.className="btn";
-  analyze.textContent=analysis?.extraction_status==="processed"&&hasRequirements?"View analysis":"Analyse document";
+  analyze.textContent=analysis?.extraction_status==="processed"?"View analysis":"Analyse document";
   analyze.onclick=async()=>{
-   if(analysis?.extraction_status==="processed"&&hasRequirements){showAnalysis(file.name,analysis.word_count,requirements);return}
+   if(analysis?.extraction_status==="processed"){showAnalysis(file.file_name,analysis.word_count,requirements);return}
    analyze.disabled=true;analyze.textContent="Analysing…";notice("document-status","Extracting document text and identifying procurement requirements…");
    try{
-    const result=await documentIntel("extract",{storage_path:path,file_name:file.name,mime_type:file.metadata?.mimetype||"application/octet-stream"});
-    showAnalysis(file.name,result.analysis?.word_count,result.sections||{});
+    const result=await documentIntel("extract",{storage_path:path,file_name:file.file_name,mime_type:file.mime_type||"application/octet-stream"});
+    showAnalysis(file.file_name,result.analysis?.word_count,result.sections||{});
     notice("document-status","Document analysed and saved. The saved result is now available in the document list.");
     await loadDocuments();
    }catch(e){notice("document-status",e.message,true)}
