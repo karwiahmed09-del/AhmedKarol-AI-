@@ -16,9 +16,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: bidlens-cloudflare-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: cloudflare
@@ -32,5 +37,9 @@ jobs:
       - run: npm run typecheck
       - name: Validate Wrangler configuration
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
-      - name: Verify deployed development Worker
+      - name: Verify deployed development Worker health
         run: curl --fail --silent --show-error https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health | grep -q '"status":"ok"'
+      - name: Verify unauthenticated opportunity API remains closed
+        run: test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/opportunities)" = "404"
+      - name: Verify unsupported methods are rejected
+        run: test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health)" = "404"
