@@ -32,18 +32,7 @@ export default {
       }
     }
 
-    if (url.pathname === "/api/opportunities" && request.method === "GET") {
-      const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 25), 1), 100);
-      const cursor = Math.max(Number(url.searchParams.get("cursor") || 0), 0);
-      try {
-        const result = await env.DB.prepare(
-          "SELECT id, source, source_id, title, buyer, category, region, published_at, deadline, estimated_value, url, summary, status, created_at FROM opportunities WHERE id > ? ORDER BY id ASC LIMIT ?"
-        ).bind(cursor, limit).all();
-        return json({ data: result.results, next_cursor: result.results.length === limit ? result.results[result.results.length - 1].id : null });
-      } catch {
-        return json({ error: "Opportunity query unavailable during migration bootstrap" }, 503);
-      }
-    }
+
 
     return json({ error: "Not found" }, 404);
   },
