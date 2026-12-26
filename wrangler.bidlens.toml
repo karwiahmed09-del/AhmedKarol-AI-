@@ -16,4 +16,8 @@ binding = "AI"
 enabled = true
 head_sampling_rate = 1
 
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
 # Secrets are configured separately after the authentication implementation is tested.
