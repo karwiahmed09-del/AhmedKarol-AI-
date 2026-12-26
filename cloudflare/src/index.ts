@@ -1,5 +1,5 @@
 import { betterAuth } from "better-auth";
-import { findOrganizationMembership } from "./tenant-authorization";
+import { resolveOrganizationAccess } from "./tenant-authorization";
 
 export interface Env {
   DB: D1Database;
@@ -75,38 +75,19 @@ export default {
       }
       try {
         const auth = createAuth(env);
-        const session = await auth.api.getSession({ headers: request.headers });
-        if (!session?.user?.id) {
-          return json({ error: "Authentication required" }, 401);
-        }
-
         let organizationId: string;
         try {
           organizationId = decodeURIComponent(membershipMatch[1]);
         } catch {
           return json({ error: "Not found" }, 404);
         }
-        if (!organizationId || organizationId.length > 160) {
-          return json({ error: "Not found" }, 404);
-        }
-
-        const membership = await findOrganizationMembership(
+        const result = await resolveOrganizationAccess(
           env.DB,
+          request.headers,
           organizationId,
-          session.user.id,
+          (headers) => auth.api.getSession({ headers }),
         );
-
-        if (!membership) {
-          // Use the same response for missing organizations and non-members
-          // to avoid confirming another tenant's existence.
-          return json({ error: "Not found" }, 404);
-        }
-
-        return json({
-          authorized: true,
-          organization_id: organizationId,
-          role: membership.role,
-        });
+        return json(result.body, result.status);
       } catch {
         return json({ error: "Authorization service unavailable" }, 503);
       }
