@@ -9,7 +9,7 @@
     "d1:tables": "wrangler d1 execute bidlens-ai-dev --config ../wrangler.bidlens.toml --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\""
   },
   "dependencies": {
-    "better-auth": "^1.4.0"
+    "better-auth": "1.7.6"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
