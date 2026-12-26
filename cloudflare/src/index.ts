@@ -1,5 +1,9 @@
+import { betterAuth } from "better-auth";
+
 export interface Env {
   DB: D1Database;
+  BETTER_AUTH_SECRET?: string;
+  APP_URL?: string;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -20,9 +24,66 @@ function boundedInteger(value: string | null, fallback: number, max: number): nu
   return Math.min(parsed, max);
 }
 
+function createAuth(env: Env) {
+  if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
+    throw new Error("AUTH_SECRET_NOT_CONFIGURED");
+  }
+  if (!env.APP_URL) {
+    throw new Error("APP_URL_NOT_CONFIGURED");
+  }
+
+  const appUrl = new URL(env.APP_URL);
+  if (appUrl.protocol !== "https:" && appUrl.hostname !== "localhost") {
+    throw new Error("APP_URL_MUST_USE_HTTPS");
+  }
+
+  return betterAuth({
+    database: env.DB,
+    secret: env.BETTER_AUTH_SECRET,
+    baseURL: appUrl.origin,
+    trustedOrigins: [appUrl.origin],
+    // Public sign-up stays disabled until the account recovery and verification
+    // flow is configured and tested with a real mail provider.
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      requireEmailVerification: true,
+    },
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip"],
+      },
+      useSecureCookies: appUrl.protocol === "https:",
+    },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (
+      url.pathname === "/api/auth" ||
+      url.pathname.startsWith("/api/auth/")
+    ) {
+      if (request.method !== "GET" && request.method !== "POST") {
+        return json({ error: "Method not allowed" }, 405);
+      }
+      try {
+        const auth = createAuth(env);
+        return await auth.handler(request);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "";
+        if (
+          reason === "AUTH_SECRET_NOT_CONFIGURED" ||
+          reason === "APP_URL_NOT_CONFIGURED" ||
+          reason === "APP_URL_MUST_USE_HTTPS"
+        ) {
+          return json({ error: "Authentication is not configured" }, 503);
+        }
+        return json({ error: "Authentication service unavailable" }, 503);
+      }
+    }
 
     if (request.method === "GET" && url.pathname === "/health") {
       try {
@@ -83,8 +144,8 @@ export default {
       }
     }
 
-    // Private business routes remain closed until authentication and tenant
-    // authorization tests pass. Never expose user, organization or document rows.
+    // Private business routes remain closed until session validation and
+    // organization-membership authorization tests pass for multiple tenants.
     return json({ error: "Not found" }, 404);
   },
 };
