@@ -442,10 +442,10 @@ Deno.serve(async (req: Request) => {
       if (!answer) {
         mode = "grounded_retrieval";
         // Keep the fallback notice in the user's language too; source excerpts remain verbatim.
-        const fallbackLocale = /\\p{Script=Arabic}/u.test(message) ? "ar"
-          : /[ñ¿¡]/i.test(message) || /\\b(el|la|los|las|licitación|plazo|empresa)\\b/i.test(message) ? "es"
-          : /[äöüß]/i.test(message) || /\\b(der|die|das|und|ausschreibung)\\b/i.test(message) ? "de"
-          : /[àâçéèêëîïôùûüÿœ]/i.test(message) || /\\b(le|la|les|des|une|appel|offre|entreprise)\\b/i.test(message) ? "fr" : "en";
+        const fallbackLocale = /\p{Script=Arabic}/u.test(message) ? "ar"
+          : /[ñ¿¡]/i.test(message) || /\b(el|la|los|las|licitación|plazo|empresa)\b/i.test(message) ? "es"
+          : /[äöüß]/i.test(message) || /\b(der|die|das|und|ausschreibung)\b/i.test(message) ? "de"
+          : /[àâçéèêëîïôùûüÿœ]/i.test(message) || /\b(le|la|les|des|une|appel|offre|entreprise)\b/i.test(message) ? "fr" : "en";
         const fallbackCopy: Record<string, { unavailable: string; excerpts: string; noDocs: string; source: string; status: string }> = {
           ar: { unavailable: "تعذّر تشغيل التوليد الذكي حالياً.", excerpts: "هذه مقتطفات موثقة من مستندات مساحة شركتك، وليست إجابة مولّدة أو قرار أهلية:", noDocs: "أنا مساعد BidLens داخل مساحة عمل شركتك. محرك التوليد غير متاح مؤقتاً، ولا توجد مستندات محللة للاستشهاد بها بعد. يمكنك متابعة البحث ورفع وثائق المناقصات؛ لن أخترع إجابة دون مصادر.", source: "المستند", status: "حالة مزود الذكاء الاصطناعي" },
           fr: { unavailable: "La génération IA est temporairement indisponible.", excerpts: "Voici des extraits vérifiables des documents de votre espace. Ils ne constituent ni une réponse générée ni une décision d'éligibilité :", noDocs: "Je suis l'assistant BidLens de votre espace entreprise. La génération IA est temporairement indisponible et aucun document analysé n'est encore disponible comme source. Vous pouvez poursuivre la recherche et téléverser des documents ; je n'inventerai pas de réponse sans source.", source: "Document", status: "État du fournisseur IA" },
@@ -455,7 +455,7 @@ Deno.serve(async (req: Request) => {
         };
         const copy = fallbackCopy[fallbackLocale];
         answer = sources.length
-          ? copy.unavailable + " " + copy.excerpts + "\\n\\n" + sources.map((s: any) => copy.source + ": " + s.file_name + "\\n- " + s.excerpts.join("\\n- ")).join("\\n\\n") + "\\n\\n" + copy.status + ": " + aiProviderStatus
+          ? copy.unavailable + " " + copy.excerpts + "\n\n" + sources.map((s: any) => copy.source + ": " + s.file_name + "\n- " + s.excerpts.join("\n- ")).join("\n\n") + "\n\n" + copy.status + ": " + aiProviderStatus
           : copy.noDocs + " " + copy.status + ": " + aiProviderStatus;
       }
       if (!answer) answer = "لم أتمكن من إعداد إجابة. حاول مرة أخرى.";
