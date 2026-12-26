@@ -8,7 +8,8 @@ All security testing must be authorized and limited to BidLens AI-owned reposito
 
 - The Cloudflare Worker `bidlens-ai-cloudflare-dev` is a development-only service.
 - The D1 database `bidlens-ai-dev` is a development database.
-- The public opportunities endpoint is intentionally absent until authentication and tenant authorization are implemented and tested.
+- The development Worker exposes only a bounded, read-only search endpoint for public procurement notices (`GET /api/opportunities`). It must never return account, organization, assessment, or document data.
+- All private business routes remain closed until Better Auth session verification and tenant authorization tests pass.
 - Production Supabase remains active and must not be disabled or migrated without a reconciled migration and rollback plan.
 
 ## Required release gates
@@ -39,7 +40,7 @@ Reference: https://supabase.com/docs/guides/auth/password-security
 ## Current verified development checks
 
 - Cloudflare Worker CI passed on commit `ca27d3889c6e3921c70fb4bbabf27cbea8345736`, including TypeScript, Wrangler dry-run, and the deployed development health check.
-- A follow-up CI change adds negative smoke tests confirming the unauthenticated opportunities route and unsupported methods remain closed. Its run must pass before this change is considered verified.
+- The public opportunity search endpoint has a live smoke test for bounded pagination and source filtering. Unsupported methods and private routes must remain closed.
 - D1 contains the development schema only; production customer/opportunity data has not been migrated.
 
 ## Incident handling
