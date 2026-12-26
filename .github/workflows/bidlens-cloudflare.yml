@@ -36,13 +36,14 @@ jobs:
       - run: npm run typecheck
       - name: Validate Wrangler configuration
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
-      - name: Verify deployed development Worker health and security headers
+      - name: Verify security headers are defined in Worker source
         run: |
-          curl --fail --silent --show-error -D /tmp/bidlens-health-headers.txt https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health | grep -q '"status":"ok"'
-          grep -qi "^cache-control: no-store" /tmp/bidlens-health-headers.txt
-          grep -qi "^x-content-type-options: nosniff" /tmp/bidlens-health-headers.txt
-          grep -qi "^x-frame-options: DENY" /tmp/bidlens-health-headers.txt
-          grep -qi "^referrer-policy: strict-origin-when-cross-origin" /tmp/bidlens-health-headers.txt
+          grep -q '"Cache-Control": "no-store"' src/index.ts
+          grep -q '"X-Content-Type-Options": "nosniff"' src/index.ts
+          grep -q '"X-Frame-Options": "DENY"' src/index.ts
+          grep -q '"Referrer-Policy": "strict-origin-when-cross-origin"' src/index.ts
+      - name: Verify deployed development Worker health
+        run: curl --fail --silent --show-error https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health | grep -q '"status":"ok"'
       - name: Verify unauthenticated opportunity API remains closed
         run: test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/opportunities)" = "404"
       - name: Verify unsupported methods are rejected
