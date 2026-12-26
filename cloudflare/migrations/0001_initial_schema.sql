@@ -307,8 +307,8 @@ CREATE TABLE IF NOT EXISTS "private_source_http_requests" (
 );
 
 -- Port safe B-tree indexes; PostgreSQL GIN/trigram indexes are intentionally replaced later by a measured D1 FTS5 design.
-CREATE UNIQUE INDEX IF NOT EXISTS "platform_admins_pkey" ON "platform_admins" (user_id);
-CREATE UNIQUE INDEX IF NOT EXISTS "source_http_requests_pkey" ON "source_http_requests" (request_id);
+CREATE UNIQUE INDEX IF NOT EXISTS "platform_admins_pkey" ON "private_platform_admins" (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS "source_http_requests_pkey" ON "private_source_http_requests" (request_id);
 CREATE INDEX IF NOT EXISTS "alert_events_opportunity_id_idx" ON "alert_events" (opportunity_id);
 CREATE INDEX IF NOT EXISTS "alert_events_organization_id_idx" ON "alert_events" (organization_id);
 CREATE UNIQUE INDEX IF NOT EXISTS "alert_events_pkey" ON "alert_events" (id);
