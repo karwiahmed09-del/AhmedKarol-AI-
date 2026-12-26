@@ -3,6 +3,9 @@ main = "cloudflare/src/index.ts"
 compatibility_date = "2026-12-26"
 compatibility_flags = ["nodejs_compat"]
 
+[vars]
+APP_URL = "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "bidlens-ai-dev"
@@ -17,4 +20,4 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
-# Secrets are configured separately after the authentication implementation is tested.
+# BETTER_AUTH_SECRET must be set separately as a Worker secret; never commit it.
