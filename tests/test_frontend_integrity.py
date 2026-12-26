@@ -42,6 +42,15 @@ class FrontendIntegrityTests(unittest.TestCase):
                 f"Inline script {index} has a JavaScript syntax error:\n{result.stderr}",
             )
 
+    def test_supabase_auth_forms_require_cloudflare_turnstile(self) -> None:
+        self.assertIn("challenges.cloudflare.com/turnstile/v0/api.js", self.source)
+        self.assertIn('id="bidlens-turnstile"', self.source)
+        self.assertIn('sitekey:"0x4AAAAAAHCZ_9tAMkEk-xsi"', self.source)
+        self.assertIn("options:{captchaToken:window.bidLensCaptchaToken}", self.source)
+        self.assertIn("captchaToken:window.bidLensCaptchaToken", self.source)
+        self.assertIn("window.resetBidLensCaptcha()", self.source)
+        self.assertIn("Complete the security verification first.", self.source)
+
     def test_document_upload_formats_match_extractor_support(self) -> None:
         self.assertIn('accept=".pdf,.docx,.xls,.xlsx,.csv,.txt"', self.source)
         self.assertNotIn('"application/msword"', self.source)
