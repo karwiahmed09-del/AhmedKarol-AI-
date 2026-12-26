@@ -122,7 +122,7 @@ const attrOriginals=new WeakMap();
 function chosen(){const saved=localStorage.getItem("bidlens-language");if(saved&&translations[saved])return saved;const browser=(navigator.language||"en").slice(0,2).toLowerCase();return translations[browser]?browser:"en"}
 function current(){return selector&&selector.value||chosen()}
 function translateNode(node,lang){
- if(node.nodeType===Node.TEXT_NODE){if(!originals.has(node))originals.set(node,node.nodeValue);const raw=originals.get(node);const trimmed=raw.trim();if(!trimmed)return;const value=(translations[lang]||{})[trimmed];if(value){const lead=raw.match(/^\s*/)?.[0]||"",tail=raw.match(/\s*$/)?.[0]||"";node.nodeValue=lead+value+tail}else node.nodeValue=raw;return}
+ if(node.nodeType===Node.TEXT_NODE){if(!originals.has(node))originals.set(node,node.nodeValue);const raw=originals.get(node);const trimmed=raw.trim();if(!trimmed)return;const value=(translations[lang]||{})[trimmed];if(value){const lead=raw.slice(0,raw.length-raw.trimStart().length),tail=raw.slice(raw.trimEnd().length);node.nodeValue=lead+value+tail}else node.nodeValue=raw;return}
  if(node.nodeType!==Node.ELEMENT_NODE)return;
  if(node.id==="bidlens-language-switcher"||node.tagName==="SCRIPT"||node.tagName==="STYLE")return;
  for(const attr of ["placeholder","aria-label","title"]){if(node.hasAttribute(attr)){let m=attrOriginals.get(node);if(!m){m={};attrOriginals.set(node,m)}if(!(attr in m))m[attr]=node.getAttribute(attr);node.setAttribute(attr,(translations[lang]||{})[m[attr]]||m[attr])}}
@@ -243,7 +243,7 @@ const attrOriginals=new WeakMap();
 function chosen(){const saved=localStorage.getItem("bidlens-language");if(saved&&translations[saved])return saved;const browser=(navigator.language||"en").slice(0,2).toLowerCase();return translations[browser]?browser:"en"}
 function current(){return selector&&selector.value||chosen()}
 function translateNode(node,lang){
- if(node.nodeType===Node.TEXT_NODE){if(!originals.has(node))originals.set(node,node.nodeValue);const raw=originals.get(node);const trimmed=raw.trim();if(!trimmed)return;const value=(translations[lang]||{})[trimmed];if(value){const lead=raw.match(/^\s*/)?.[0]||"",tail=raw.match(/\s*$/)?.[0]||"";node.nodeValue=lead+value+tail}else node.nodeValue=raw;return}
+ if(node.nodeType===Node.TEXT_NODE){if(!originals.has(node))originals.set(node,node.nodeValue);const raw=originals.get(node);const trimmed=raw.trim();if(!trimmed)return;const value=(translations[lang]||{})[trimmed];if(value){const lead=raw.slice(0,raw.length-raw.trimStart().length),tail=raw.slice(raw.trimEnd().length);node.nodeValue=lead+value+tail}else node.nodeValue=raw;return}
  if(node.nodeType!==Node.ELEMENT_NODE)return;
  if(node.id==="bidlens-language-switcher"||node.tagName==="SCRIPT"||node.tagName==="STYLE")return;
  for(const attr of ["placeholder","aria-label","title"]){if(node.hasAttribute(attr)){let m=attrOriginals.get(node);if(!m){m={};attrOriginals.set(node,m)}if(!(attr in m))m[attr]=node.getAttribute(attr);node.setAttribute(attr,(translations[lang]||{})[m[attr]]||m[attr])}}
