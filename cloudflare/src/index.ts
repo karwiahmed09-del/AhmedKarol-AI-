@@ -9,6 +9,7 @@ const json = (data: unknown, status = 200) =>
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
+      "X-Frame-Options": "DENY",
     },
   });
 
@@ -17,23 +18,13 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       try {
-        const result = await env.DB.prepare(
-          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
-        ).all<{ name: string }>();
-        return json({
-          status: "ok",
-          service: "bidlens-ai-cloudflare-dev",
-          database: "connected",
-          tables: result.results.length,
-          runtime: "cloudflare-workers",
-        });
+        await env.DB.prepare("SELECT 1").first();
+        return json({ status: "ok", service: "bidlens-ai-cloudflare-dev", database: "connected", runtime: "cloudflare-workers" });
       } catch {
         return json({ status: "degraded", database: "unavailable" }, 503);
       }
     }
-
-
-
+    // Business routes stay closed until authentication and tenant authorization tests pass.
     return json({ error: "Not found" }, 404);
   },
 };
