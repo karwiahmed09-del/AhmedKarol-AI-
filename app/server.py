@@ -201,6 +201,25 @@ async def customer_portal(request: Request) -> HTMLResponse:
     """Responsive authenticated BidLens AI owner workspace."""
     return HTMLResponse(r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#081321"><title>BidLens AI | Owner Workspace</title>
+<script>
+window.bidLensCaptchaToken="";
+window.bidLensTurnstileWidget=null;
+window.bidLensTurnstileReady=function(){
+ const target=document.getElementById("bidlens-turnstile");
+ if(!target||!window.turnstile||window.bidLensTurnstileWidget!==null)return;
+ window.bidLensTurnstileWidget=window.turnstile.render(target,{
+  sitekey:"0x4AAAAAAHCZ_9tAMkEk-xsi",
+  callback:function(token){window.bidLensCaptchaToken=token},
+  "expired-callback":function(){window.bidLensCaptchaToken=""},
+  "error-callback":function(){window.bidLensCaptchaToken=""}
+ });
+};
+window.resetBidLensCaptcha=function(){
+ window.bidLensCaptchaToken="";
+ if(window.turnstile&&window.bidLensTurnstileWidget!==null)window.turnstile.reset(window.bidLensTurnstileWidget);
+};
+</script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=bidLensTurnstileReady&render=explicit" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{color-scheme:dark;--bg:#081321;--panel:#102238;--panel2:#132b43;--line:#29445d;--text:#eff6ff;--muted:#9bb0c5;--accent:#6be0bf;--gold:#e9c77a;--red:#ff8c8c;--shadow:0 18px 45px #0003}
@@ -261,7 +280,7 @@ window.BidLensI18n={setLanguage:function(lang){if(!translations[lang])return;loc
 <div class="field"><label for="email">Business email</label><input id="email" type="email" autocomplete="username" placeholder="you@company.com"></div>
 <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your password"></div>
 <div id="namefield" class="field hidden"><label for="name">Full name</label><input id="name" autocomplete="name" placeholder="Your full name"></div><div id="companyfield" class="field hidden"><label for="signup-company">Company name</label><input id="signup-company" autocomplete="organization" placeholder="Your legal or trading company name"></div>
-<div class="authactions"><button id="login" class="btn">Sign in</button><button id="signup" class="btn secondary">Create account</button><button id="reset" class="btn ghost">Reset password</button></div>
+<div id="bidlens-turnstile" class="field" aria-label="Security verification" style="margin-top:14px"></div><div class="authactions"><button id="login" class="btn">Sign in</button><button id="signup" class="btn secondary">Create account</button><button id="reset" class="btn ghost">Reset password</button></div>
 <p class="muted small">Your account and company workspace are protected by Supabase authentication.</p></section>
 <section id="recovery" class="auth hidden"><div class="brand">BidLens <span>AI</span></div><h1>Set a new password</h1><div id="recoverymsg" class="notice hidden"></div><div class="field"><label>New password</label><input id="new-password" type="password" autocomplete="new-password"></div><button id="update-password" class="btn">Save password</button></section>
 <div id="dashboard" class="wrap hidden">
@@ -476,9 +495,9 @@ $("assistant-new").onclick=()=>{assistantConversationId="";$("assistant-messages
 $("assistant-form").onsubmit=async e=>{e.preventDefault();const input=$("assistant-question"),button=$("assistant-send"),message=input.value.trim();if(!message)return;addAssistantMessage("user",message);input.value="";button.disabled=true;button.textContent="Thinking…";try{const d=await documentIntel("chat",{message,conversation_id:assistantConversationId||undefined});assistantConversationId=d.conversation_id;addAssistantMessage("assistant",d.answer,d.sources||[]);const note=$("assistant-mode-note");if(d.ai_configured){note.textContent="Generative AI is active. Answers are grounded in your company profile and analysed documents.";note.classList.remove("error")}else{note.textContent="AI generation is temporarily unavailable. Grounded source retrieval remains active; check the Cloudflare Workers AI connection.";note.classList.add("error")}}catch(err){addAssistantMessage("assistant","Unable to answer: "+err.message)}finally{button.disabled=false;button.textContent="Send question"}};
 
 
-$("login").onclick=async()=>{try{const {data,error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;await enter(data.session)}catch(e){authMessage(e.message,true)}};
-$("signup").onclick=async()=>{show("namefield",true);show("companyfield",true);const fullName=$("name").value.trim(),companyName=$("signup-company").value.trim(),inviteToken=new URLSearchParams(window.location.search).get("invite");if(fullName.length<2){authMessage("Enter your full name to continue.");return}if(!inviteToken&&companyName.length<2){authMessage("Enter your company name to create its private workspace.");return}try{const {data,error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value,options:{emailRedirectTo:APP_URL+"/app"+(inviteToken?"?invite="+encodeURIComponent(inviteToken):""),data:{full_name:fullName,company_name:companyName}}});if(error)throw error;if(data.session){await enter(data.session);if(!inviteToken){const created=await api("create-organization","POST",{name:companyName});orgId=created.organization_id;localStorage.setItem("bidlens-active-org",orgId);await loadDashboard();notice("globalmsg","Your account and private company workspace are ready.")}}else authMessage("Confirmation email sent. Confirm your email, then sign in. Your company name will be ready in the workspace setup.")}catch(e){authMessage(e.message,true)}};
-$("reset").onclick=async()=>{try{const email=$("email").value.trim();if(!email)throw Error("Enter your account email first.");const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL+"/app"});if(error)throw error;authMessage("Password reset email sent.")}catch(e){authMessage(e.message,true)}};
+$("login").onclick=async()=>{try{if(!window.bidLensCaptchaToken)throw Error("Complete the security verification first.");const {data,error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value,options:{captchaToken:window.bidLensCaptchaToken}});if(error)throw error;await enter(data.session)}catch(e){authMessage(e.message,true)}finally{window.resetBidLensCaptcha()}};
+$("signup").onclick=async()=>{if(!window.bidLensCaptchaToken){authMessage("Complete the security verification first.",true);return}show("namefield",true);show("companyfield",true);const fullName=$("name").value.trim(),companyName=$("signup-company").value.trim(),inviteToken=new URLSearchParams(window.location.search).get("invite");if(fullName.length<2){authMessage("Enter your full name to continue.");return}if(!inviteToken&&companyName.length<2){authMessage("Enter your company name to create its private workspace.");return}try{const {data,error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("password").value,options:{emailRedirectTo:APP_URL+"/app"+(inviteToken?"?invite="+encodeURIComponent(inviteToken):""),captchaToken:window.bidLensCaptchaToken,data:{full_name:fullName,company_name:companyName}}});if(error)throw error;if(data.session){await enter(data.session);if(!inviteToken){const created=await api("create-organization","POST",{name:companyName});orgId=created.organization_id;localStorage.setItem("bidlens-active-org",orgId);await loadDashboard();notice("globalmsg","Your account and private company workspace are ready.")}}else authMessage("Confirmation email sent. Confirm your email, then sign in. Your company name will be ready in the workspace setup.")}catch(e){authMessage(e.message,true)}finally{window.resetBidLensCaptcha()}};
+$("reset").onclick=async()=>{try{const email=$("email").value.trim();if(!email)throw Error("Enter your account email first.");if(!window.bidLensCaptchaToken)throw Error("Complete the security verification first.");const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL+"/app",captchaToken:window.bidLensCaptchaToken});if(error)throw error;authMessage("Password reset email sent.")}catch(e){authMessage(e.message,true)}finally{window.resetBidLensCaptcha()}};
 $("update-password").onclick=async()=>{try{const p=$("new-password").value;if(p.length<8)throw Error("Use at least 8 characters.");const {error}=await sb.auth.updateUser({password:p});if(error)throw error;notice("recoverymsg","Password updated.");const {data}=await sb.auth.getSession();if(data.session)await enter(data.session)}catch(e){notice("recoverymsg",e.message,true)}};
 sb.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY"){token=session?.access_token||"";show("auth",false);show("dashboard",false);show("recovery",true)}});
 $("logout").onclick=async()=>{await sb.auth.signOut();token="";show("dashboard",false);show("auth",true)};
