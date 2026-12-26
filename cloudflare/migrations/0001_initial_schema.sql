@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS "alert_events" (
   "body" TEXT NOT NULL DEFAULT '',
   "source_url" TEXT,
   "read_at" TEXT,
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "match_key" TEXT NOT NULL,
   PRIMARY KEY ("id"),
   FOREIGN KEY (opportunity_id) REFERENCES opportunities(id) ON DELETE SET NULL,
@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS "bidlens_assistant_conversations" (
   "organization_id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
   "title" TEXT NOT NULL DEFAULT 'New tender discussion',
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS "bidlens_assistant_messages" (
   "role" TEXT NOT NULL,
   "content" TEXT NOT NULL,
   "sources" TEXT NOT NULL DEFAULT '[]' CHECK ("sources" IS NULL OR json_valid("sources")),
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   FOREIGN KEY (conversation_id) REFERENCES bidlens_assistant_conversations(id) ON DELETE CASCADE,
   FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
@@ -63,8 +63,8 @@ CREATE TABLE IF NOT EXISTS "bidlens_company_capabilities" (
   "certifications" TEXT NOT NULL DEFAULT '',
   "annual_turnover" TEXT,
   "turnover_currency" TEXT NOT NULL DEFAULT 'USD',
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE RESTRICT,
   FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS "company_profiles" (
   "regions" TEXT NOT NULL DEFAULT '',
   "keywords" TEXT NOT NULL DEFAULT '',
   "email" TEXT,
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "organization_id" TEXT,
   "created_by" TEXT,
   FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL,
@@ -91,15 +91,15 @@ CREATE TABLE IF NOT EXISTS "content_queue" (
   "format" TEXT NOT NULL,
   "brief" TEXT NOT NULL,
   "status" TEXT NOT NULL DEFAULT 'queued',
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now')
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS "notification_preferences" (
   "user_id" TEXT NOT NULL,
   "email_enabled" INTEGER NOT NULL DEFAULT 1 CHECK ("email_enabled" IN (0,1)),
   "frequency" TEXT NOT NULL DEFAULT 'daily',
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("user_id"),
   FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE
 );
@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS "opportunities" (
   "url" TEXT NOT NULL,
   "summary" TEXT,
   "status" TEXT NOT NULL DEFAULT 'open',
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (source, source_id)
 );
 
@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS "organization_invitations" (
   "invited_by" TEXT NOT NULL,
   "expires_at" TEXT NOT NULL,
   "accepted_at" TEXT,
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   CHECK (((length(trim(email)) >= 3) AND (length(trim(email)) <= 320))),
   FOREIGN KEY (invited_by) REFERENCES "user"(id) ON DELETE CASCADE,
@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS "organization_members" (
   "organization_id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
   "role" TEXT NOT NULL DEFAULT 'member',
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE,
@@ -155,8 +155,8 @@ CREATE TABLE IF NOT EXISTS "organizations" (
   "id" TEXT NOT NULL,
   "name" TEXT NOT NULL,
   "created_by" TEXT NOT NULL,
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   CHECK (((length(trim(name)) >= 2) AND (length(trim(name)) <= 160))),
   FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE RESTRICT
@@ -180,8 +180,8 @@ CREATE TABLE IF NOT EXISTS "saved_searches" (
   "region" TEXT NOT NULL DEFAULT '',
   "filters" TEXT NOT NULL DEFAULT '{}' CHECK ("filters" IS NULL OR json_valid("filters")),
   "is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0,1)),
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   CHECK (((length(trim(name)) >= 2) AND (length(trim(name)) <= 120))),
   FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE CASCADE,
@@ -196,8 +196,8 @@ CREATE TABLE IF NOT EXISTS "subscriptions" (
   "provider_customer_id" TEXT,
   "provider_subscription_id" TEXT,
   "current_period_end" TEXT,
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("organization_id"),
   FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
   FOREIGN KEY (plan_code) REFERENCES plan_catalog(code)
@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS "sync_control" (
   "last_finished_at" TEXT,
   "last_status" TEXT NOT NULL DEFAULT 'never',
   "last_error" TEXT,
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "ted_iteration_query" TEXT,
   "ted_iteration_next_token" TEXT,
   "ted_iteration_started_at" TEXT,
@@ -248,7 +248,7 @@ CREATE TABLE IF NOT EXISTS "tender_assessments" (
   "fit_score" INTEGER NOT NULL,
   "readiness" TEXT NOT NULL,
   "assessment" TEXT NOT NULL DEFAULT '{}' CHECK ("assessment" IS NULL OR json_valid("assessment")),
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   CHECK (((fit_score >= 0) AND (fit_score <= 100))),
   FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE RESTRICT,
@@ -270,8 +270,8 @@ CREATE TABLE IF NOT EXISTS "tender_document_analyses" (
   "word_count" INTEGER,
   "extraction_error" TEXT,
   "metadata" TEXT NOT NULL DEFAULT '{}' CHECK ("metadata" IS NULL OR json_valid("metadata")),
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
   FOREIGN KEY (uploaded_by) REFERENCES "user"(id) ON DELETE CASCADE,
@@ -281,15 +281,15 @@ CREATE TABLE IF NOT EXISTS "tender_document_analyses" (
 CREATE TABLE IF NOT EXISTS "user_profiles" (
   "id" TEXT NOT NULL,
   "full_name" TEXT NOT NULL DEFAULT '',
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-  "updated_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id"),
   FOREIGN KEY (id) REFERENCES "user"(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS "private_platform_admins" (
   "user_id" TEXT NOT NULL,
-  "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("user_id"),
   FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE
 );
@@ -298,7 +298,7 @@ CREATE TABLE IF NOT EXISTS "private_source_http_requests" (
   "request_id" INTEGER NOT NULL,
   "source" TEXT NOT NULL,
   "page" INTEGER NOT NULL,
-  "requested_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  "requested_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "processed_at" TEXT,
   "status_code" INTEGER,
   "records_upserted" INTEGER,
