@@ -9,9 +9,6 @@ database_name = "bidlens-ai-dev"
 database_id = "5b23ed99-d4c2-4f96-a949-9d964e66c25f"
 migrations_dir = "cloudflare/migrations"
 
-[ai]
-binding = "AI"
-
 [observability]
 enabled = true
 head_sampling_rate = 1
