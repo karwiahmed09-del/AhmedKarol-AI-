@@ -1,6 +1,5 @@
 export interface Env {
   DB: D1Database;
-  AI: Ai;
 }
 
 const json = (data: unknown, status = 200) =>
