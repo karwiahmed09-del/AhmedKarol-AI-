@@ -59,7 +59,7 @@ function createAuth(env: Env, ctx: ExecutionContext) {
           sendGmail(env, {
             to: user.email,
             subject: "Réinitialisation de votre mot de passe BidLens-AI",
-            text: `Pour choisir un nouveau mot de passe, ouvrez ce lien : ${url}\\n\\nSi vous n'avez pas demandé cette opération, ignorez ce message.`,
+            text: `Pour choisir un nouveau mot de passe, ouvrez ce lien : ${url}\n\nSi vous n'avez pas demandé cette opération, ignorez ce message.`,
           }).catch(() => {
             console.error("BidLens-AI password-reset email delivery failed.");
           }),
@@ -72,7 +72,7 @@ function createAuth(env: Env, ctx: ExecutionContext) {
           sendGmail(env, {
             to: user.email,
             subject: "Vérifiez votre adresse e-mail — BidLens-AI",
-            text: `Pour vérifier votre adresse e-mail, ouvrez ce lien : ${url}\\n\\nSi vous n'avez pas créé de compte BidLens-AI, ignorez ce message.`,
+            text: `Pour vérifier votre adresse e-mail, ouvrez ce lien : ${url}\n\nSi vous n'avez pas créé de compte BidLens-AI, ignorez ce message.`,
           }).catch(() => {
             console.error("BidLens-AI verification email delivery failed.");
           }),
@@ -130,7 +130,7 @@ export default {
         return json({ error: "Method not allowed" }, 405);
       }
       try {
-        const auth = createAuth(env);
+        const auth = createAuth(env, ctx);
         return await auth.handler(request);
       } catch (error) {
         const reason = error instanceof Error ? error.message : "";
