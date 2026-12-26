@@ -52,7 +52,8 @@ export default {
           OR instr(lower(coalesce(buyer, '')), lower(?)) > 0
           OR instr(lower(coalesce(summary, '')), lower(?)) > 0)
           AND (? = '' OR lower(coalesce(region, '')) = lower(?))
-          AND (? = '' OR source = ?)`;
+          AND (? = '' OR source = ?)
+          AND status IN ('open', 'review_required')`;
         const params = [query, query, query, query, region, region, source, source];
 
         const count = await env.DB.prepare(
