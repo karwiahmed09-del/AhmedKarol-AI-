@@ -27,9 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: cloudflare/package-lock.json
-      - run: npm install --package-lock-only --ignore-scripts
+      - run: npm install
       - run: npm ci
       - run: npm run typecheck
       - name: Validate Wrangler configuration
