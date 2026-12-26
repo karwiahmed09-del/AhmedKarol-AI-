@@ -92,6 +92,25 @@ class FrontendIntegrityTests(unittest.TestCase):
         self.assertIn("pathParts[1] !== user.id", self.function_source)
         self.assertIn("pathParts.length !== 3", self.function_source)
 
+    def test_document_detector_includes_arabic_procurement_clauses(self) -> None:
+        arabic_terms = (
+            "شروط المشاركة",
+            "الضمان الابتدائي",
+            "الضمان النهائي",
+            "القدرة المالية",
+            "الخبرة السابقة",
+            "المواصفات الفنية",
+            "معايير التقييم",
+            "مدة التسليم",
+            "الشهادة الجبائية",
+            "مدة صلاحية العرض",
+            "فتح العروض",
+            "معلوم كراس الشروط",
+        )
+        for term in arabic_terms:
+            self.assertIn(term, self.function_source)
+        self.assertIn('[PAGE " + n + "]', self.function_source)
+
     def test_document_parser_uses_stored_extension_not_client_display_name(self) -> None:
         self.assertIn("const storedFileName = pathParts[2]", self.function_source)
         self.assertIn('new Set(["pdf", "docx", "xls", "xlsx", "csv", "txt"])', self.function_source)
