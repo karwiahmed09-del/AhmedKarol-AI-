@@ -1,10 +1,15 @@
 import { betterAuth } from "better-auth";
 import { resolveOrganizationAccess } from "./tenant-authorization";
+import { sendGmail } from "./gmail";
 
 export interface Env {
   DB: D1Database;
   BETTER_AUTH_SECRET?: string;
   APP_URL?: string;
+  GOOGLE_OAUTH_CLIENT_ID?: string;
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
+  GOOGLE_OAUTH_REFRESH_TOKEN?: string;
+  GMAIL_FROM?: string;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -25,7 +30,7 @@ function boundedInteger(value: string | null, fallback: number, max: number): nu
   return Math.min(parsed, max);
 }
 
-function createAuth(env: Env) {
+function createAuth(env: Env, ctx: ExecutionContext) {
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
     throw new Error("AUTH_SECRET_NOT_CONFIGURED");
   }
@@ -49,6 +54,30 @@ function createAuth(env: Env) {
       enabled: true,
       disableSignUp: true,
       requireEmailVerification: true,
+      sendResetPassword: async ({ user, url }) => {
+        ctx.waitUntil(
+          sendGmail(env, {
+            to: user.email,
+            subject: "Réinitialisation de votre mot de passe BidLens-AI",
+            text: `Pour choisir un nouveau mot de passe, ouvrez ce lien : ${url}\\n\\nSi vous n'avez pas demandé cette opération, ignorez ce message.`,
+          }).catch(() => {
+            console.error("BidLens-AI password-reset email delivery failed.");
+          }),
+        );
+      },
+    },
+    emailVerification: {
+      sendVerificationEmail: async ({ user, url }) => {
+        ctx.waitUntil(
+          sendGmail(env, {
+            to: user.email,
+            subject: "Vérifiez votre adresse e-mail — BidLens-AI",
+            text: `Pour vérifier votre adresse e-mail, ouvrez ce lien : ${url}\\n\\nSi vous n'avez pas créé de compte BidLens-AI, ignorez ce message.`,
+          }).catch(() => {
+            console.error("BidLens-AI verification email delivery failed.");
+          }),
+        );
+      },
     },
     advanced: {
       ipAddress: {
@@ -60,7 +89,7 @@ function createAuth(env: Env) {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     // Session-aware organization membership probe. This endpoint exposes only
@@ -74,7 +103,7 @@ export default {
         return json({ error: "Method not allowed" }, 405);
       }
       try {
-        const auth = createAuth(env);
+        const auth = createAuth(env, ctx);
         let organizationId: string;
         try {
           organizationId = decodeURIComponent(membershipMatch[1]);
