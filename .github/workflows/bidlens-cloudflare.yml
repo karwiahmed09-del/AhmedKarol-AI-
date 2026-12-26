@@ -34,6 +34,8 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
+      - name: Apply all D1 migrations to an isolated local database
+        run: npx wrangler d1 migrations apply bidlens-ai-dev --local --config ../wrangler.bidlens.toml
       - name: Validate Wrangler configuration
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
       - name: Verify security headers are defined in Worker source
