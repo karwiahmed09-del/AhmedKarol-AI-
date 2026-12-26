@@ -19,7 +19,7 @@ def project_status() -> dict:
     """Show BidLens AI project stage and enabled capabilities."""
     return {
         "project": "BidLens AI",
-        "stage": "Global procurement beta",
+        "stage": "Pre-launch development (not yet launched)",
         "implemented": ["remote MCP server", "persistent Supabase procurement index", "public Supabase Edge API for health and search", "Supabase pg_cron six-hour ingestion schedule", "official TED Search API connector", "official BOAMP France public procurement API connector", "official CanadaBuys federal procurement CSV connector", "official World Bank Procurement Notices API connector", "SAM.gov public opportunities API adapter (key-gated)", "scanned-PDF visual OCR implementation (provider key validation pending)", "UK Contracts Finder OCDS connector via Supabase pg_net and pg_cron", "UK Find a Tender OCDS connector via Supabase pg_net and pg_cron", "global opportunity search", "interactive public tender search page", "GitHub Actions tests and Docker build validation", "Render-hosted MCP transport"],
         "official_sources_to_integrate": [
             {"name":"TED EU","country_scope":"European Union","url":"https://docs.ted.europa.eu/api/latest/search.html","access":"public search API; no key for published notices"},
