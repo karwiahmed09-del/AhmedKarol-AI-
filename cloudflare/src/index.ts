@@ -62,6 +62,59 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    // Session-aware organization membership probe. This endpoint exposes only
+    // the authenticated user's own membership and is useful for validating
+    // tenant boundaries before any private business data routes are enabled.
+    const membershipMatch = url.pathname.match(
+      /^\\/api\\/organizations\\/([^/]+)\\/access-check$/,
+    );
+    if (membershipMatch) {
+      if (request.method !== "GET") {
+        return json({ error: "Method not allowed" }, 405);
+      }
+      try {
+        const auth = createAuth(env);
+        const session = await auth.api.getSession({ headers: request.headers });
+        if (!session?.user?.id) {
+          return json({ error: "Authentication required" }, 401);
+        }
+
+        let organizationId: string;
+        try {
+          organizationId = decodeURIComponent(membershipMatch[1]);
+        } catch {
+          return json({ error: "Not found" }, 404);
+        }
+        if (!organizationId || organizationId.length > 160) {
+          return json({ error: "Not found" }, 404);
+        }
+
+        const membership = await env.DB.prepare(
+          `SELECT om.role
+           FROM organization_members om
+           INNER JOIN organizations o ON o.id = om.organization_id
+           WHERE om.organization_id = ? AND om.user_id = ?
+           LIMIT 1`,
+        )
+          .bind(organizationId, session.user.id)
+          .first<{ role: string }>();
+
+        if (!membership) {
+          // Use the same response for missing organizations and non-members
+          // to avoid confirming another tenant's existence.
+          return json({ error: "Not found" }, 404);
+        }
+
+        return json({
+          authorized: true,
+          organization_id: organizationId,
+          role: membership.role,
+        });
+      } catch {
+        return json({ error: "Authorization service unavailable" }, 503);
+      }
+    }
+
     if (
       url.pathname === "/api/auth" ||
       url.pathname.startsWith("/api/auth/")
