@@ -120,7 +120,7 @@ async function extractText(bytes: Uint8Array, ext: string): Promise<{text:string
     for (let n = 1; n <= Math.min(doc.numPages, 300); n++) {
       const page = await doc.getPage(n);
       const content = await page.getTextContent();
-      pages.push("[PAGE " + n + "]\n" + content.items.map((x: any) => typeof x.str === "string" ? x.str : "").join(" "));
+      pages.push("[PAGE " + n + "] " + content.items.map((x: any) => typeof x.str === "string" ? x.str : "").join(" "));
     }
     return { text: pages.join("\n\n"), pages: doc.numPages, truncatedPages: doc.numPages > 300 };
   }
