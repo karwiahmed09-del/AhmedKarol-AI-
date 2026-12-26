@@ -204,7 +204,7 @@ CREATE TABLE IF NOT EXISTS "subscriptions" (
 );
 
 CREATE TABLE IF NOT EXISTS "sync_control" (
-  "id" INTEGER PRIMARY KEY AUTOINCREMENT DEFAULT 1 CHECK ("id" IN (0,1)),
+  "id" INTEGER NOT NULL DEFAULT 1 CHECK ("id" IN (0,1)),
   "last_started_at" TEXT NOT NULL DEFAULT '2000-01-01T00:00:00.000Z',
   "last_finished_at" TEXT,
   "last_status" TEXT NOT NULL DEFAULT 'never',
