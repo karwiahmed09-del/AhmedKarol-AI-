@@ -441,9 +441,22 @@ Deno.serve(async (req: Request) => {
 
       if (!answer) {
         mode = "grounded_retrieval";
+        // Keep the fallback notice in the user's language too; source excerpts remain verbatim.
+        const fallbackLocale = /\p{Script=Arabic}/u.test(message) ? "ar"
+          : /[ñ¿¡]/i.test(message) || /\b(el|la|los|las|licitación|plazo|empresa)\b/i.test(message) ? "es"
+          : /[äöüß]/i.test(message) || /\b(der|die|das|und|ausschreibung)\b/i.test(message) ? "de"
+          : /[àâçéèêëîïôùûüÿœ]/i.test(message) || /\b(le|la|les|des|une|appel|offre|entreprise)\b/i.test(message) ? "fr" : "en";
+        const fallbackCopy: Record<string, { unavailable: string; excerpts: string; noDocs: string; source: string; status: string }> = {
+          ar: { unavailable: "تعذّر تشغيل التوليد الذكي حالياً.", excerpts: "هذه مقتطفات موثقة من مستندات مساحة شركتك، وليست إجابة مولّدة أو قرار أهلية:", noDocs: "أنا مساعد BidLens داخل مساحة عمل شركتك. محرك التوليد غير متاح مؤقتاً، ولا توجد مستندات محللة للاستشهاد بها بعد. يمكنك متابعة البحث ورفع وثائق المناقصات؛ لن أخترع إجابة دون مصادر.", source: "المستند", status: "حالة مزود الذكاء الاصطناعي" },
+          fr: { unavailable: "La génération IA est temporairement indisponible.", excerpts: "Voici des extraits vérifiables des documents de votre espace. Ils ne constituent ni une réponse générée ni une décision d'éligibilité :", noDocs: "Je suis l'assistant BidLens de votre espace entreprise. La génération IA est temporairement indisponible et aucun document analysé n'est encore disponible comme source. Vous pouvez poursuivre la recherche et téléverser des documents ; je n'inventerai pas de réponse sans source.", source: "Document", status: "État du fournisseur IA" },
+          es: { unavailable: "La generación de IA no está disponible temporalmente.", excerpts: "Estos son extractos verificables de los documentos de tu espacio. No son una respuesta generada ni una decisión de elegibilidad:", noDocs: "Soy el asistente BidLens de tu espacio de empresa. La generación de IA no está disponible temporalmente y aún no hay documentos analizados para citar. Puedes seguir buscando y subir documentos; no inventaré respuestas sin fuentes.", source: "Documento", status: "Estado del proveedor de IA" },
+          de: { unavailable: "Die KI-Generierung ist vorübergehend nicht verfügbar.", excerpts: "Dies sind belegbare Auszüge aus den Dokumenten Ihres Arbeitsbereichs, keine generierte Antwort und keine Eignungsentscheidung:", noDocs: "Ich bin der BidLens-Assistent Ihres Unternehmensbereichs. Die KI-Generierung ist vorübergehend nicht verfügbar und es liegen noch keine analysierten Dokumente als Quellen vor. Sie können weiter suchen und Unterlagen hochladen; ich erfinde keine Antwort ohne Quellen.", source: "Dokument", status: "Status des KI-Anbieters" },
+          en: { unavailable: "AI generation is temporarily unavailable.", excerpts: "These are cited excerpts from your company workspace documents, not a generated answer or an eligibility decision:", noDocs: "I am the BidLens assistant for your company workspace. AI generation is temporarily unavailable and there are no analysed documents to cite yet. You can continue searching and upload tender documents; I will not invent an answer without sources.", source: "Document", status: "AI provider status" },
+        };
+        const copy = fallbackCopy[fallbackLocale];
         answer = sources.length
-          ? "تعذّر تشغيل التوليد الذكي حالياً. هذه مقتطفات موثقة من مستندات مساحة شركتك، وليست إجابة مولّدة أو قرار أهلية:\\n\\n" + sources.map((s: any) => "المستند: " + s.file_name + "\\n- " + s.excerpts.join("\\n- ")).join("\\n\\n") + "\\n\\nحالة مزود الذكاء الاصطناعي: " + aiProviderStatus
-          : "أنا مساعد BidLens داخل مساحة عمل شركتك. محرك التوليد غير متاح مؤقتاً، ولا توجد مستندات محللة للاستشهاد بها بعد. حالة مزود الذكاء الاصطناعي: " + aiProviderStatus + ". يمكنك متابعة البحث ورفع وثائق المناقصات؛ لن أخترع إجابة دون مصادر.";
+          ? copy.unavailable + " " + copy.excerpts + "\n\n" + sources.map((s: any) => copy.source + ": " + s.file_name + "\n- " + s.excerpts.join("\n- ")).join("\n\n") + "\n\n" + copy.status + ": " + aiProviderStatus
+          : copy.noDocs + " " + copy.status + ": " + aiProviderStatus;
       }
       if (!answer) answer = "لم أتمكن من إعداد إجابة. حاول مرة أخرى.";
       const { error: userSaveError } = await admin.from("bidlens_assistant_messages")
