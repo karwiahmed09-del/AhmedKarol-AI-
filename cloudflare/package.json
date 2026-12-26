@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "deploy:dev": "wrangler deploy --config wrangler.bidlens.toml",
-    "d1:tables": "wrangler d1 execute bidlens-ai-dev --config wrangler.bidlens.toml --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\""
+    "deploy:dev": "wrangler deploy --config ../wrangler.bidlens.toml",
+    "d1:tables": "wrangler d1 execute bidlens-ai-dev --config ../wrangler.bidlens.toml --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\""
   },
   "dependencies": {
     "better-auth": "^1.4.0"
