@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { findOrganizationMembership } from "./tenant-authorization";
 
 export interface Env {
   DB: D1Database;
@@ -89,15 +90,11 @@ export default {
           return json({ error: "Not found" }, 404);
         }
 
-        const membership = await env.DB.prepare(
-          `SELECT om.role
-           FROM organization_members om
-           INNER JOIN organizations o ON o.id = om.organization_id
-           WHERE om.organization_id = ? AND om.user_id = ?
-           LIMIT 1`,
-        )
-          .bind(organizationId, session.user.id)
-          .first<{ role: string }>();
+        const membership = await findOrganizationMembership(
+          env.DB,
+          organizationId,
+          session.user.id,
+        );
 
         if (!membership) {
           // Use the same response for missing organizations and non-members
