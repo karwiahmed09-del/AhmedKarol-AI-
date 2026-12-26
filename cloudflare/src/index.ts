@@ -66,7 +66,7 @@ export default {
     // the authenticated user's own membership and is useful for validating
     // tenant boundaries before any private business data routes are enabled.
     const membershipMatch = url.pathname.match(
-      /^\\/api\\/organizations\\/([^/]+)\\/access-check$/,
+      /^\/api\/organizations\/([^/]+)\/access-check$/,
     );
     if (membershipMatch) {
       if (request.method !== "GET") {
