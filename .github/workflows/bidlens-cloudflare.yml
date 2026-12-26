@@ -32,3 +32,5 @@ jobs:
       - run: npm run typecheck
       - name: Validate Wrangler configuration
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
+      - name: Verify deployed development Worker
+        run: curl --fail --silent --show-error https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health | grep -q '"status":"ok"'
