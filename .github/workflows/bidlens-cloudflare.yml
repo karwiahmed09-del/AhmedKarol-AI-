@@ -49,11 +49,13 @@ jobs:
           grep -qi '^x-content-type-options: nosniff' /tmp/bidlens-health-headers.txt
           grep -qi '^x-frame-options: DENY' /tmp/bidlens-health-headers.txt
           grep -qi '^referrer-policy: strict-origin-when-cross-origin' /tmp/bidlens-health-headers.txt
-      - name: Verify public opportunity search is bounded and private routes remain closed
+      - name: Verify deployed public opportunity search and private route boundary
         run: |
           grep -q 'url.pathname === "/api/opportunities"' src/index.ts
           grep -q 'LIMIT ? OFFSET ?' src/index.ts
           grep -q 'Private business routes remain closed' src/index.ts
+          curl --fail --silent --show-error 'https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/opportunities?limit=2' | grep -q '"pagination"'
+          curl --fail --silent --show-error 'https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/opportunities?source=TED&limit=2' | grep -q '"data"'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/opportunities)" = "404"
       - name: Verify unsupported methods are rejected
         run: test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health)" = "404"
