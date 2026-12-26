@@ -1,0 +1,19 @@
+{
+  "name": "bidlens-ai-cloudflare",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "deploy:dev": "wrangler deploy --config wrangler.bidlens.toml",
+    "d1:tables": "wrangler d1 execute bidlens-ai-dev --config wrangler.bidlens.toml --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\""
+  },
+  "dependencies": {
+    "better-auth": "^1.4.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20261226.0",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.52.0"
+  }
+}
