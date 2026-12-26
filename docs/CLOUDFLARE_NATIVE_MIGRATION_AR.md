@@ -1,0 +1,75 @@
+# BidLens AI — Cloudflare-native migration plan
+
+**Status:** Phase 0 discovery recorded; no production resources changed.
+**Branch:** `migration/cloudflare-native`
+**Baseline:** `main` at `9f77c00e00f685b63e51e4498cd28209b535793a` (2026-12-26).
+**Target operating model:** GitHub is the sole source of code, reviews, CI and releases. Cloudflare is the intended runtime and data platform. Render and Supabase remain live only as temporary legacy dependencies until a verified cutover.
+
+## 1. Verified current-state inventory
+
+### GitHub
+- Repository: `karwiahmed09-del/AhmedKarol-AI-`; default branch: `main`.
+- CI workflows include Python tests and Docker build; CodeQL and Dependabot configuration are present.
+- Existing Cloudflare worker source is `cloudflare/worker.mjs`; Wrangler config is `wrangler.toml`.
+- PR #17 (Turnstile integration) is still open and unmerged. Its implementation sends CAPTCHA tokens to Supabase Auth; it is not yet a Cloudflare-native server-side Siteverify implementation.
+
+### Runtime
+- Render service `ahmedkarol-ai-mcp` is active on the free plan in Frankfurt, auto-deploying from `main`. Its current health route is `/health`.
+- Cloudflare Worker `bidlens-ai-edge` is deployed on workers.dev. Its verified bindings show Workers AI only; no D1, R2, KV, Durable Objects or Queue binding was observed.
+- The Worker currently forwards ordinary requests to the Render origin. Its AI chat route verifies organization membership by calling the Supabase `customer-portal` Edge Function. Therefore, the Worker is not yet an independent application backend.
+
+### Supabase
+- Project is active and healthy in `eu-central-1`, PostgreSQL 17.
+- The database contains 18 public application tables and 3 private application tables, plus Supabase-managed Auth, Storage and Cron schemas.
+- Verified key row counts include: `public.opportunities` 34,340; `auth.users` 1; `storage.objects` 3; `public.organizations` 1; `public.organization_members` 1; `public.tender_document_analyses` 4; assistant conversations 1 and messages 4.
+- The project has 40 recorded Supabase migrations and 3 active Edge Functions: `bidlens-api` v40, `customer-portal` v27, and `document-intelligence` v36.
+- Seven PostgreSQL Cron jobs are present. At least one scheduled job calls the Supabase Edge API and reads a private runtime secret.
+- Supabase security advisor currently reports **Leaked Password Protection Disabled**. This is not fixed by Cloudflare Turnstile or by merely moving the Worker.
+
+## 2. Target architecture
+
+- **GitHub:** source of truth, protected review flow, tests, CodeQL, dependency updates and release history.
+- **Cloudflare Workers:** public web/API/MCP runtime and all server-side authorization.
+- **D1:** relational application data after explicit PostgreSQL-to-SQLite schema conversion.
+- **R2:** private tender documents and extracted-file artifacts, with organization-scoped authorization and short-lived signed access.
+- **Queues + Cron Triggers:** ingestion, notifications, document processing and scheduled refreshes.
+- **Workers AI:** retain where model quality and workload tests justify it.
+- **KV:** only for cache/session-adjacent ephemeral state, never as the authoritative relational store.
+
+GitHub Pages alone is not a backend and is not a substitute for Workers.
+
+## 3. Migration blockers and design requirements
+
+1. **PostgreSQL to D1 is not a direct dump/restore.** Convert data types, identity/sequence behavior, JSONB, timestamps, indexes, constraints, triggers, functions, RPCs and SQL queries to SQLite/D1 semantics. Audit every migration before generating the D1 schema.
+2. **Tenant security must be reimplemented.** D1 does not provide PostgreSQL RLS. Every private read/write must pass authenticated user identity, organization membership, role checks and object ownership inside trusted Worker code. Never rely on browser-supplied organization IDs.
+3. **Authentication is the critical path.** Replace Supabase Auth only after choosing and implementing a supported identity/session design. Required controls: strong password hashing, email verification, password reset, refresh-token rotation, session revocation, rate limiting, tenant RBAC and audit events. Cloudflare Access is not assumed to be a customer-SaaS login replacement.
+4. **Turnstile must be verified server-side.** The Worker must call Cloudflare Siteverify and bind the token to the relevant action/hostname before allowing signup, login or password reset. A browser-only widget is insufficient.
+5. **Scheduled work must be preserved.** Inventory all seven Cron jobs and move each to a Worker Cron Trigger and/or Queue consumer with retries, idempotency, dead-letter handling and observable run status.
+6. **Private files require a controlled move.** Inventory bucket name, object keys, metadata and access policies; copy to R2 and verify object counts/checksums before changing application reads.
+7. **External-source ingestion and AI calls need parity tests.** Port the three Edge Functions and verify every source adapter, pagination cursor, timeout, retry and secret use.
+
+## 4. Safe execution sequence
+
+- **Phase 0 — discovery (recorded here):** map GitHub, Render, Worker, Supabase schema, migrations, functions, data counts, cron and security findings.
+- **Phase 1 — design:** produce a table-by-table D1 mapping, endpoint/function map, auth threat model, object-storage map and cron/queue map. No live traffic changes.
+- **Phase 2 — isolated foundation:** add D1 schema and migrations, Worker routing and tests on this branch. Create Cloudflare resources only after the schema and expected usage are reviewed; avoid paid subscriptions or paid plans without explicit approval.
+- **Phase 3 — parity implementation:** port API, MCP, auth, document intelligence and ingestion. Add tenant-isolation, auth lifecycle, rate-limit, Turnstile Siteverify and data-integrity tests.
+- **Phase 4 — copy and shadow verification:** take recoverable backups; copy data and objects; compare per-table counts, key relationships, representative records and file checksums. Run read-only shadow comparisons while the legacy system remains authoritative.
+- **Phase 5 — controlled cutover:** switch traffic only after all acceptance tests pass and the user explicitly approves the production cutover. Keep Render/Supabase available for rollback during the agreed observation window.
+- **Phase 6 — retirement:** remove old services only after rollback is no longer required, backups are verified, and explicit approval for irreversible deletion is obtained.
+
+## 5. Acceptance gates (must all pass before cutover)
+
+- All public/private table mappings and constraints accounted for; no silent data loss.
+- All 34,340 currently observed opportunity rows reconciled, with exact final counts captured at migration time.
+- Every customer route enforces tenant membership and role authorization; automated cross-tenant denial tests pass.
+- Signup, login, email confirmation, password reset, session refresh/revocation and Turnstile server verification pass end-to-end.
+- All three Edge Function responsibilities and seven scheduled jobs have tested replacements.
+- Private document upload, download, analysis and deletion pass with R2 access isolation.
+- MCP, health, search, source ingestion and AI chat pass production-like tests.
+- GitHub CI passes on the exact release commit; live Cloudflare release SHA and health/user journeys are verified.
+- A tested backup and rollback procedure exists.
+
+## 6. Explicit non-actions
+
+This discovery commit does **not** create D1/R2 resources, change DNS or Worker routes, deploy new code, migrate production data, merge PR #17, disable Render/Supabase, or delete any resource. Those actions are intentionally deferred until their prerequisites and verification gates are met.
