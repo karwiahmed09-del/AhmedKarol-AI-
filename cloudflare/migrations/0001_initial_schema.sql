@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS "account" (id TEXT PRIMARY KEY, accountId TEXT NOT NU
 CREATE TABLE IF NOT EXISTS "verification" (id TEXT PRIMARY KEY, identifier TEXT NOT NULL, value TEXT NOT NULL, expiresAt INTEGER NOT NULL, createdAt INTEGER, updatedAt INTEGER);
 
 CREATE TABLE IF NOT EXISTS "alert_events" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
   "opportunity_id" INTEGER,
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS "alert_events" (
 );
 
 CREATE TABLE IF NOT EXISTS "bidlens_assistant_conversations" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
   "title" TEXT NOT NULL DEFAULT 'New tender discussion',
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS "bidlens_assistant_conversations" (
 );
 
 CREATE TABLE IF NOT EXISTS "bidlens_assistant_messages" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "conversation_id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS "bidlens_assistant_messages" (
 );
 
 CREATE TABLE IF NOT EXISTS "bidlens_company_capabilities" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "created_by" TEXT NOT NULL,
   "company_name" TEXT NOT NULL,
@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS "opportunities" (
 );
 
 CREATE TABLE IF NOT EXISTS "organization_invitations" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "email" TEXT NOT NULL,
   "role" TEXT NOT NULL,
@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS "organization_invitations" (
 );
 
 CREATE TABLE IF NOT EXISTS "organization_members" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
   "role" TEXT NOT NULL DEFAULT 'member',
@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS "organization_members" (
 );
 
 CREATE TABLE IF NOT EXISTS "organizations" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "name" TEXT NOT NULL,
   "created_by" TEXT NOT NULL,
   "created_at" TEXT NOT NULL DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
@@ -172,7 +172,7 @@ CREATE TABLE IF NOT EXISTS "plan_catalog" (
 );
 
 CREATE TABLE IF NOT EXISTS "saved_searches" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "created_by" TEXT NOT NULL,
   "name" TEXT NOT NULL,
@@ -241,7 +241,7 @@ CREATE TABLE IF NOT EXISTS "sync_control" (
 );
 
 CREATE TABLE IF NOT EXISTS "tender_assessments" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "created_by" TEXT NOT NULL,
   "opportunity_id" INTEGER NOT NULL,
@@ -258,7 +258,7 @@ CREATE TABLE IF NOT EXISTS "tender_assessments" (
 );
 
 CREATE TABLE IF NOT EXISTS "tender_document_analyses" (
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-a' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+  "id" TEXT NOT NULL,
   "organization_id" TEXT NOT NULL,
   "uploaded_by" TEXT NOT NULL,
   "storage_path" TEXT NOT NULL,
