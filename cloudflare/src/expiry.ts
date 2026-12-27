@@ -15,8 +15,10 @@ export interface ExpiryDatabase {
 export async function closeExpiredOpportunities(
   db: ExpiryDatabase,
   now = new Date(),
+  source?: string,
 ): Promise<number> {
   const timestamp = now.toISOString();
+  const sourceClause = source ? " AND source = ?" : "";
   const result = await db.prepare(`
     UPDATE opportunities
     SET status = 'closed'
@@ -36,7 +38,7 @@ export async function closeExpiredOpportunities(
           AND datetime(trim(deadline)) < datetime(?)
         )
       )
-  `).bind(timestamp, timestamp).run();
+  ` + sourceClause).bind(...(source ? [timestamp, timestamp, source] : [timestamp, timestamp])).run();
 
   return Number(result.meta?.changes ?? 0);
 }
