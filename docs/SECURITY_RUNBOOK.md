@@ -42,9 +42,15 @@ References:
 
 ## Current verified development checks
 
-- Cloudflare Worker CI passed on commit `ca27d3889c6e3921c70fb4bbabf27cbea8345736`, including TypeScript, Wrangler dry-run, and the deployed development health check.
-- The public opportunity search endpoint has a live smoke test for bounded pagination and source filtering. Unsupported methods and private routes must remain closed.
-- D1 contains the development schema only; production customer/opportunity data has not been migrated.
+- Cloudflare Worker CI run **#102** passed on the migration branch. It includes TypeScript typecheck, all Worker tests (tenant isolation, deadline expiry, private D1 document storage and password-breach checks), local D1 migration application, Wrangler validation/dry-run, schedule validation, and live development Worker health/search/private-route smoke tests.
+- CodeQL run **#68** completed successfully for JavaScript/TypeScript and Python. A successful scan run is not a substitute for reviewing the repository's code-scanning alerts; do not claim a clean vulnerability inventory until those alerts are accessible and reviewed.
+- The development D1 database contains 34,431 public opportunities across seven sources, matching Supabase by row count and source count. Status distribution is still different: D1 has 20 more open and 20 fewer closed notices.
+- The development D1 database also contains one test workspace. This is not proof of production multi-tenant readiness.
+- The D1 private-document migration and storage helper are committed to the branch and pass local SQLite tests, but the new migration has not been applied to the live D1 database and no upload/download/delete routes are exposed yet.
+- The scheduled deadline-expiry handler and 15-minute cron are configured in the branch but have not been deployed to the development Worker.
+- The deployed development Worker still exposes only health and public opportunity search; authentication and private document routes remain closed.
+- Supabase remains active. Three private binary objects (151,902 bytes total) remain in Supabase Storage. Supabase Auth credentials and sessions have not been migrated.
+- No production Worker deployment, DNS change, Supabase function deployment, Supabase cron change, or Render service change was made during this audit.
 
 ## Incident handling
 
