@@ -178,3 +178,14 @@ python -m compileall -q app tests
 \`\`\`
 
 The suite covers PDF, DOCX, XLSX, CSV and TXT extraction, corrupt/mismatched files, size limits, Arabic text preservation, schema validation, repeatable scoring, same-currency ranking, and mixed-currency safeguards.
+
+
+## Evidence and decision boundaries
+
+The processing pipeline has three distinct responsibilities:
+
+1. **Document extraction:** `app/bid_analysis/extraction.py` extracts source text from bounded PDF, DOCX, XLSX, CSV and TXT inputs. Extracted excerpts are retained as evidence with the source filename and PDF page marker where available. Damaged, encrypted, oversized and unsupported files are rejected.
+2. **AI extraction and structuring:** `app/bid_analysis/ai.py` may propose structured requirements only. Provider output is parsed as JSON, constrained to an allowlisted category and accepted only when its verbatim evidence excerpt occurs in the extracted source. `app/bid_analysis/engine.py` independently requires the excerpt to match the deterministic rule for the proposed category. Invalid or unsupported model output is discarded; deterministic extraction remains available without AI.
+3. **Deterministic scoring and pricing:** scores, mandatory-evidence checks, price comparability and ranking are calculated in `app/bid_analysis/engine.py`. Price ranking is disabled unless every bid has an explicitly labelled total and all totals resolve to one currency. A missing mandatory evidence excerpt triggers `disqualification_review_required`; it never produces an automated legal disqualification or eligibility verdict. Every comparison retains tender-side and bid-side evidence excerpts.
+
+The model cannot write totals, compute scores, set ranks, or decide legal eligibility. A source excerpt marked as evidence found means only that text was located; it is not proof of compliance.
