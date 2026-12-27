@@ -86,6 +86,11 @@ test("invalid and oversized conversations are rejected", async () => {
     databaseFor(), ai, session,
   );
   assert.equal(oversized.status, 400);
+  const tooLarge = await handleAssistantChat(
+    request({ organization_id: "org-alpha", messages: [{ role: "user", content: "x".repeat(33000) }] }),
+    databaseFor(), ai, session,
+  );
+  assert.equal(tooLarge.status, 413);
 });
 
 test("provider failures return a bounded error without leaking stack details", async () => {
