@@ -19,7 +19,7 @@ export async function resolveSupabaseBearerSession(
   fetcher: typeof fetch = fetch,
 ): Promise<VerifiedSession | null> {
   const authorization = headers.get("authorization") || "";
-  const match = authorization.match(/^Bearer\s+([A-Za-z0-9._~-]+)$/i);
+  const match = authorization.match(/^Bearer\\s+([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)$/i);
   if (!match) return null;
 
   if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) return null;
