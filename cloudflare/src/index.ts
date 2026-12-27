@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { resolveOrganizationAccess } from "./tenant-authorization";
 import { closeExpiredOpportunities } from "./expiry";
 import { checkAuthPasswordRequest } from "./password-security";
+import { handlePrivateDocumentRequest } from "./document-routes";
 
 export interface Env {
   DB: D1Database;
@@ -64,6 +65,42 @@ function createAuth(env: Env) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    // All private document operations require a Better Auth session and a
+    // membership lookup on the server. Never accept an uploader ID from input.
+    const documentMatch = url.pathname.match(
+      /^\/api\/organizations\/([^/]+)\/documents(?:\/([^/]+))?$/,
+    );
+    if (documentMatch) {
+      let organizationId: string;
+      let documentId: string | null = null;
+      try {
+        organizationId = decodeURIComponent(documentMatch[1]);
+        documentId = documentMatch[2] ? decodeURIComponent(documentMatch[2]) : null;
+      } catch {
+        return json({ error: "Not found" }, 404);
+      }
+      try {
+        const auth = createAuth(env);
+        return await handlePrivateDocumentRequest(
+          request,
+          env.DB,
+          organizationId,
+          documentId,
+          (headers) => auth.api.getSession({ headers }),
+        );
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "";
+        if (
+          reason === "AUTH_SECRET_NOT_CONFIGURED" ||
+          reason === "APP_URL_NOT_CONFIGURED" ||
+          reason === "APP_URL_MUST_USE_HTTPS"
+        ) {
+          return json({ error: "Authentication is not configured" }, 503);
+        }
+        return json({ error: "Private document service unavailable" }, 503);
+      }
+    }
 
     // Session-aware organization membership probe. This endpoint exposes only
     // the authenticated user's own membership and is useful for validating
