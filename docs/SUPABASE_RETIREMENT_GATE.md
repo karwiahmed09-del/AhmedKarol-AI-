@@ -33,3 +33,16 @@ Supabase must remain online and unchanged until every gate below has a recorded 
 ## Decision
 
 Supabase is retained as the current production identity/database/storage provider during migration. Cloudflare is the candidate runtime and storage platform, not yet a verified replacement. Retirement is evidence-gated, not date-gated.
+
+
+## Additional runtime verification
+
+- Cloudflare's `bidlens-ai-cloudflare-dev` Worker is deployed (version 26; latest deployment observed at 2026-12-27 13:10 UTC). It has the D1 binding, Workers AI binding, and a configured `BETTER_AUTH_SECRET` secret. This proves that a secret exists, not that real-user authentication flows have passed.
+- The bound D1 database lists 29 tables, including Better Auth identity/session tables, organization/membership tables, and chunked document-storage tables. A subsequent data-count query was rejected because the account had reached the D1 free-tier daily row-read limit. Therefore row counts, migration ledger parity and document-object integrity could not be verified in this session.
+- GitHub Actions run `52154488749` passed its Cloudflare local checks: TypeScript typecheck, Worker tests, isolated local D1 migrations, Wrangler deploy dry-run, schedule and security-header checks. Its remote deploy step was skipped because the GitHub Actions secret `CLOUDFLARE_API_TOKEN` was empty; consequently remote smoke-test steps were also skipped. The successful run is not a remote deployment acceptance test.
+- The Cloudflare Worker source currently contains private document storage and assistant/chat routes, but the new Python bid-analysis API remains in the existing Python service. The three-layer analysis pipeline is not yet fully running on the Cloudflare Worker.
+- The active Supabase `document-intelligence` Edge Function is version 36. Its deployed source currently uses OpenAI visual PDF OCR only; it does not contain the Cloudflare Clairic OCR helper present in the repository branch. This is a deployed-source drift and must be reconciled with a tested rollout before claiming Cloudflare OCR is live.
+
+## Consequences
+
+The current evidence supports a staged hybrid runtime, not a completed Cloudflare replacement. The Cloudflare dev Worker and D1 schema exist, but the D1 daily quota currently blocks remote data verification, the GitHub deploy secret is missing, and the active Supabase OCR function differs from the branch source. Keep Supabase and Render unchanged until these issues and the acceptance gates above are resolved.
