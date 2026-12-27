@@ -22,5 +22,16 @@ head_sampling_rate = 1
 
 # BETTER_AUTH_SECRET must be set separately as a Worker secret; never commit it.
 
+# PR previews use the isolated development D1 database only. The preview does
+# not receive BETTER_AUTH_SECRET, so Better Auth endpoints intentionally remain
+# unavailable until a dedicated preview secret and mail flow are configured.
+[previews.vars]
+APP_URL = "https://bidlens-ai-preview.invalid"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "bidlens-ai-dev"
+database_id = "5b23ed99-d4c2-4f96-a949-9d964e66c25f"
+
 [triggers]
 crons = ["*/15 * * * *"]
