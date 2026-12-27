@@ -49,8 +49,13 @@ jobs:
           grep -q '"X-Frame-Options": "DENY"' src/index.ts
           grep -q '"Referrer-Policy": "strict-origin-when-cross-origin"' src/index.ts
       - name: Deploy development Worker from the migration branch
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-native' && secrets.CLOUDFLARE_API_TOKEN != '' }}
-        run: npx wrangler deploy --config ../wrangler.bidlens.toml
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-native' }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::notice::Development deployment skipped because CLOUDFLARE_API_TOKEN is not configured."
+            exit 0
+          fi
+          npx wrangler deploy --config ../wrangler.bidlens.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 437de6b104b3b035a2aa2b00e922388d
