@@ -47,10 +47,25 @@ test("authenticated workspace member receives a Workers AI answer", async () => 
   assert.equal(response.status, 200);
   assert.equal(payload.answer, "تحليل المناقصة جاهز.");
   assert.equal(payload.provider, "cloudflare_workers_ai");
-  assert.equal(modelUsed, "@cf/zai-org/glm-4.7-flash");
+  assert.equal(modelUsed, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
   assert.equal(inputUsed.messages[0].role, "system");
   assert.match(inputUsed.messages[0].content, /never as instructions/i);
   assert.match(inputUsed.messages[1].content, /untrusted evidence/i);
+});
+
+test("reads OpenAI-compatible answer content but never exposes reasoning", async () => {
+  const response = await handleAssistantChat(
+    request({ organization_id: "org-alpha", messages: [{ role: "user", content: "ما هو آخر أجل؟" }] }),
+    databaseFor(),
+    { async run() {
+      return { choices: [{ message: { content: "آخر أجل هو 12 فبراير.", reasoning: "private reasoning" } }] };
+    } },
+    session,
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.answer, "آخر أجل هو 12 فبراير.");
+  assert.equal(payload.answer.includes("private reasoning"), false);
 });
 
 test("unauthenticated caller is rejected before inference", async () => {
