@@ -79,7 +79,7 @@ def enrich_requirements(text: str, file_name: str) -> tuple[list[Requirement], s
         raw = _response_text(payload)
         if not raw:
             return [], "invalid_provider_response"
-        raw = re.sub(r"^\\s*```(?:json)?\\s*|\\s*```\\s*$", "", raw, flags=re.I)
+        raw = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         parsed = json.loads(raw)
         rows = parsed.get("requirements") if isinstance(parsed, dict) else None
         if not isinstance(rows, list) or len(rows) > 60:
