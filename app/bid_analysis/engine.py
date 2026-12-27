@@ -113,6 +113,14 @@ def analyse_document(document: ExtractedDocument) -> DocumentAnalysis:
     for ai_requirement in ai_requirements:
         if ai_requirement.evidence.excerpt.casefold() in deterministic_evidence:
             continue
+        # AI may propose structure, but it cannot invent a category: the cited
+        # source excerpt must independently match the deterministic category rule.
+        category_rule = next(
+            (pattern for category, pattern in CATEGORY_RULES if category == ai_requirement.category),
+            None,
+        )
+        if category_rule is None or not category_rule.search(ai_requirement.evidence.excerpt):
+            continue
         requirements.append(Requirement(
             id=f"REQ-{len(requirements)+1:03d}",
             category=ai_requirement.category,
