@@ -80,7 +80,14 @@ def extract_document(file_name: str, data: bytes) -> ExtractedDocument:
             page_count = len(reader.pages)
             pages = []
             for index, page in enumerate(reader.pages[:MAX_PDF_PAGES], start=1):
-                text = page.extract_text(extraction_mode="layout") or page.extract_text() or ""
+                try:
+                    text = page.extract_text(extraction_mode="layout") or page.extract_text() or ""
+                except KeyError as exc:
+                    # A valid blank PDF page may omit /Contents entirely.
+                    if str(exc).strip("'") != "/Contents":
+                        raise
+                    text = ""
+                    warnings.append(f"PDF page {index} contains no text content")
                 pages.append(f"[PAGE {index}]\n{text.strip()}")
             if page_count > MAX_PDF_PAGES:
                 warnings.append(f"Only the first {MAX_PDF_PAGES} of {page_count} PDF pages were extracted")
