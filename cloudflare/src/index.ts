@@ -21,6 +21,7 @@ const json = (data: unknown, status = 200) =>
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
       "X-Frame-Options": "DENY",
+      "Access-Control-Allow-Origin": "*",
     },
   });
 
@@ -80,6 +81,21 @@ function createAuth(env: Env) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (
+      request.method === "OPTIONS" &&
+      /^\/api\/organizations\/[^/]+\/documents(?:\/[^/]+)?$/.test(url.pathname)
+    ) {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+          "Access-Control-Allow-Headers": "Authorization, Content-Type, X-File-Name",
+          "Access-Control-Max-Age": "600",
+        },
+      });
+    }
 
     // All private document operations require a Better Auth session and a
     // membership lookup on the server. Never accept an uploader ID from input.
