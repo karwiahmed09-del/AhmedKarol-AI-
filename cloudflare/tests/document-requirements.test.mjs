@@ -19,6 +19,7 @@ test("French accreditation cahier des charges exposes application, capacity and 
   const text = [
     "Cahier des charges d'agrément des entreprises",
     "Conditions d'octroi de l'agrément",
+    "Le dossier de demande d'agrément doit contenir les pièces justificatives.",
     "Le demandeur doit fournir un extrait du registre national des entreprises et une attestation de situation fiscale.",
     "Les moyens humains et matériels doivent être justifiés par les pièces du dossier.",
     "L'agrément est valable pour trois ans et son renouvellement doit être demandé avant son expiration.",
