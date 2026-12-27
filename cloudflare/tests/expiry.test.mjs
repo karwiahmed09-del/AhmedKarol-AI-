@@ -68,6 +68,29 @@ test("closes only expired open deadlines and preserves date-only end-of-day sema
   }
 });
 
+test("source-scoped expiry does not close unrefreshed procurement feeds", async () => {
+  const db = realSqliteD1();
+  try {
+    db.sqlite.prepare(
+      "INSERT INTO opportunities (source,source_id,title,url,deadline,status) " +
+      "VALUES ('BOAMP','stale-boamp','Stale BOAMP notice','https://example.test/boamp','2026-12-20','open')",
+    ).run();
+
+    const closed = await closeExpiredOpportunities(
+      db,
+      new Date("2026-12-27T12:00:00Z"),
+      "TED",
+    );
+    assert.equal(closed, 3);
+    const boamp = db.sqlite.prepare(
+      "SELECT status FROM opportunities WHERE source='BOAMP' AND source_id='stale-boamp'",
+    ).get();
+    assert.equal(boamp.status, "open");
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("expiry processing is idempotent", async () => {
   const db = realSqliteD1();
   try {
