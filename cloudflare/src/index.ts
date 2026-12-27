@@ -5,6 +5,7 @@ import { checkAuthPasswordRequest } from "./password-security.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
+import { syncTedOpportunities } from "./ted-ingestion.ts";
 
 export interface Env {
   DB: D1Database;
@@ -279,12 +280,21 @@ export default {
   },
   scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     ctx.waitUntil(
-      closeExpiredOpportunities(env.DB)
-        .then((closed) => {
-          console.log(JSON.stringify({ event: "expired_opportunities_closed", count: closed }));
+      syncTedOpportunities(env.DB)
+        .then(async (sync) => {
+          // Expiry runs only after a complete TED refresh cycle, so stale snapshot
+          // deadlines cannot close notices before their current source record is refreshed.
+          const closed = sync.cycle_completed
+            ? await closeExpiredOpportunities(env.DB)
+            : 0;
+          console.log(JSON.stringify({
+            event: "ted_opportunity_sync",
+            ...sync,
+            expired_opportunities_closed: closed,
+          }));
         })
         .catch((error) => {
-          console.error("Expired-opportunity job failed", error);
+          console.error("TED opportunity sync failed", error);
           throw error;
         }),
     );
