@@ -3,11 +3,14 @@ import { resolveOrganizationAccess } from "./tenant-authorization";
 import { closeExpiredOpportunities } from "./expiry";
 import { checkAuthPasswordRequest } from "./password-security";
 import { handlePrivateDocumentRequest } from "./document-routes";
+import { resolveSupabaseBearerSession } from "./supabase-session";
 
 export interface Env {
   DB: D1Database;
   BETTER_AUTH_SECRET?: string;
   APP_URL?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -26,6 +29,18 @@ function boundedInteger(value: string | null, fallback: number, max: number): nu
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < 0) return fallback;
   return Math.min(parsed, max);
+}
+
+async function getRequestSession(headers: Headers, env: Env) {
+  if (env.BETTER_AUTH_SECRET && env.APP_URL) {
+    try {
+      const session = await createAuth(env).api.getSession({ headers });
+      if (session?.user?.id) return session;
+    } catch {
+      // Preserve the existing Supabase login during the staged migration.
+    }
+  }
+  return resolveSupabaseBearerSession(headers, env);
 }
 
 function createAuth(env: Env) {
@@ -81,13 +96,12 @@ export default {
         return json({ error: "Not found" }, 404);
       }
       try {
-        const auth = createAuth(env);
         return await handlePrivateDocumentRequest(
           request,
           env.DB,
           organizationId,
           documentId,
-          (headers) => auth.api.getSession({ headers }),
+          (headers) => getRequestSession(headers, env),
         );
       } catch (error) {
         const reason = error instanceof Error ? error.message : "";
@@ -113,7 +127,6 @@ export default {
         return json({ error: "Method not allowed" }, 405);
       }
       try {
-        const auth = createAuth(env);
         let organizationId: string;
         try {
           organizationId = decodeURIComponent(membershipMatch[1]);
@@ -124,7 +137,7 @@ export default {
           env.DB,
           request.headers,
           organizationId,
-          (headers) => auth.api.getSession({ headers }),
+          (headers) => getRequestSession(headers, env),
         );
         return json(result.body, result.status);
       } catch {
