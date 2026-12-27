@@ -43,7 +43,7 @@ function normalize(value: string): string {
   return value.normalize("NFKC").replace(/\s+/g, " ").trim();
 }
 
-export function extractSupportedText(fileName: string, bytes: Uint8Array): { text: string; warnings: string[] } {
+export function extractSupportedText(fileName: string, bytes: Uint8Array): { text: string; warnings: string[]; truncated: boolean } {
   const extension = fileName.toLowerCase().split(".").pop() || "";
   if (!["txt", "csv"].includes(extension)) {
     throw new Error("FORMAT_REQUIRES_DOCUMENT_EXTRACTION");
@@ -177,7 +177,7 @@ export async function analyzeExtractedText(
     document_name: fileName,
     language: /[\u0600-\u06ff]/.test(text) ? "ar" : /\b(le|la|les|des|offre|marché|soumission)\b/i.test(text) ? "fr" : "en",
     extracted_characters: text.length,
-    truncated: text.length > MAX_TEXT_CHARS,
+    truncated,
     deadline,
     requirements: requirements.slice(0, 300),
     risks,
@@ -216,7 +216,7 @@ export async function handleBidAnalysisRequest(
   try {
     const stored = await readDocumentBytes(db, organizationId, documentId);
     if (!stored) return json({ error: "Not found" }, 404);
-    let extracted: { text: string; warnings: string[] };
+    let extracted: { text: string; warnings: string[]; truncated: boolean };
     try {
       extracted = extractSupportedText(stored.metadata.file_name, stored.bytes);
     } catch (error) {
@@ -225,7 +225,7 @@ export async function handleBidAnalysisRequest(
       }
       return json({ error: "The stored document contains no readable text." }, 422);
     }
-    const analysis = await analyzeExtractedText(stored.metadata.file_name, extracted.text, ai);
+    const analysis = await analyzeExtractedText(stored.metadata.file_name, extracted.text, ai, extracted.truncated);
     return json({ data: analysis, extraction_warnings: extracted.warnings });
   } catch {
     return json({ error: "Unable to read or verify the private document" }, 503);
