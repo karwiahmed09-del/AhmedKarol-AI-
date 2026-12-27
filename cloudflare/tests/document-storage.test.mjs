@@ -29,24 +29,24 @@ function realSqliteD1() {
 
   const db = {
     prepare(sql) {
-      return {
-        bind(...values) {
-          return {
-            sql,
-            values,
-            async run() {
-              const result = sqlite.prepare(sql).run(...values);
-              return { meta: { changes: result.changes } };
-            },
-            async first() {
-              return sqlite.prepare(sql).get(...values) ?? null;
-            },
-            async all() {
-              return { results: sqlite.prepare(sql).all(...values) };
-            },
-          };
+      const statement = (values = []) => ({
+        sql,
+        values,
+        bind(...nextValues) {
+          return statement(nextValues);
         },
-      };
+        async run() {
+          const result = sqlite.prepare(sql).run(...values);
+          return { meta: { changes: result.changes } };
+        },
+        async first() {
+          return sqlite.prepare(sql).get(...values) ?? null;
+        },
+        async all() {
+          return { results: sqlite.prepare(sql).all(...values) };
+        },
+      });
+      return statement();
     },
     async batch(statements) {
       sqlite.exec("BEGIN");
