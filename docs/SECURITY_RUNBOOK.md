@@ -22,6 +22,17 @@ All security testing must be authorized and limited to BidLens AI-owned reposito
 6. Recovery: tested backup/restore, resumable migration, row-count reconciliation, checksums for critical datasets, and documented rollback.
 7. CI: typecheck, dependency audit, CodeQL, deployment dry run, health smoke test, and negative tests for unauthenticated endpoints.
 
+## Anonymous-access policy review
+
+The Supabase advisor also reports an anonymous-access policy warning. A direct read-only inspection found:
+
+- Row-level security is enabled on all 18 public application tables.
+- No `anon` table grants for SELECT, INSERT, UPDATE or DELETE were found on customer-data tables.
+- `plan_catalog` is intentionally public-read. The other observed public-role policies are scoped to the current database role on `cron.job` / `cron.job_run_details`, or explicitly deny public client access to invitations and sync-control data.
+- `auth.users` currently contains one user and zero anonymous users.
+
+This does not prove that anonymous sign-in is disabled. Confirm the Auth anonymous-sign-in setting before calling the advisor warning resolved. Do not remove tenant RLS policies or cron policies blindly; the current database checks did not show direct anonymous grants to organization, document, assessment or conversation data.
+
 ## Password breach protection
 
 The live Supabase project still reports `auth_leaked_password_protection` as disabled. Supabase's built-in leaked-password protection is a Pro-plan feature; do not upgrade or enable billing for this project just to clear the advisor warning.
