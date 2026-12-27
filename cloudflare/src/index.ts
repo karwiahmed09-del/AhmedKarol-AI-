@@ -6,6 +6,7 @@ import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
+import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 
 export interface Env {
   DB: D1Database;
@@ -84,6 +85,18 @@ function createAuth(env: Env) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/bid-analysis/analyze" && request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+        "Access-Control-Max-Age": "600",
+      } });
+    }
+    if (url.pathname === "/api/bid-analysis/analyze") {
+      return handleBidAnalysisRequest(request, env.DB, (headers) => getRequestSession(headers, env), env.AI);
+    }
 
     if (url.pathname === "/__bidlens-ai/chat" && request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: {
