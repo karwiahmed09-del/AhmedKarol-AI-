@@ -74,5 +74,9 @@ jobs:
           curl --fail --silent --show-error 'https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/opportunities?limit=2' | grep -q '"pagination"'
           curl --fail --silent --show-error 'https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/opportunities?source=TED&limit=2' | grep -q '"data"'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/opportunities)" = "404"
+      - name: Verify private assistant and document routes reject anonymous requests
+        run: |
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST --header 'Content-Type: application/json' --data '{"organization_id":"org-alpha","messages":[{"role":"user","content":"hello"}]}' https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/__bidlens-ai/chat)" = "401"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/organizations/org-alpha/documents)" = "401"
       - name: Verify unsupported methods are rejected
         run: test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health)" = "404"
