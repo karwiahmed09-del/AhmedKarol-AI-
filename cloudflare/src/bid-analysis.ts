@@ -59,6 +59,7 @@ export function extractSupportedText(fileName: string, bytes: Uint8Array): { tex
   return {
     text: text.slice(0, MAX_TEXT_CHARS),
     warnings: text.length > MAX_TEXT_CHARS ? ["Text extraction was capped at 1,200,000 characters."] : [],
+    truncated: text.length > MAX_TEXT_CHARS,
   };
 }
 
@@ -100,6 +101,7 @@ export async function analyzeExtractedText(
   fileName: string,
   text: string,
   ai?: AiBinding,
+  truncated = false,
 ): Promise<Record<string, unknown>> {
   const lines = text.split(/\r?\n/);
   const requirements: Array<Record<string, unknown>> = [];
