@@ -34,12 +34,14 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
-      - name: Test cross-tenant membership isolation
-        run: npm run test:tenant
+      - name: Test tenant isolation and deadline expiry
+        run: npm run test:worker
       - name: Apply all D1 migrations to an isolated local database
         run: npx wrangler d1 migrations apply bidlens-ai-dev --local --config ../wrangler.bidlens.toml
       - name: Validate Wrangler configuration
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
+      - name: Verify Cloudflare deadline-expiry schedule
+        run: grep -Fq 'crons = ["*/15 * * * *"]' ../wrangler.bidlens.toml
       - name: Verify security headers are defined in Worker source
         run: |
           grep -q '"Cache-Control": "no-store"' src/index.ts
