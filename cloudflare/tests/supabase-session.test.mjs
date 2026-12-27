@@ -8,7 +8,7 @@ const env = {
 };
 
 test("validates bearer access tokens with Supabase Auth and returns only the verified user id", async () => {
-  const headers = new Headers({ Authorization: "Bearer eyJhbGciOi.test-token" });
+  const headers = new Headers({ Authorization: "Bearer eyJhbGciOi.test-payload.test-signature" });
   let requestedUrl;
   let requestedHeaders;
   const session = await resolveSupabaseBearerSession(headers, env, async (url, init) => {
@@ -19,7 +19,7 @@ test("validates bearer access tokens with Supabase Auth and returns only the ver
   assert.deepEqual(session, { user: { id: "auth-user-123" } });
   assert.equal(requestedUrl, "https://project.example.supabase.co/auth/v1/user");
   assert.equal(requestedHeaders.get("apikey"), env.SUPABASE_PUBLISHABLE_KEY);
-  assert.equal(requestedHeaders.get("authorization"), "Bearer eyJhbGciOi.test-token");
+  assert.equal(requestedHeaders.get("authorization"), "Bearer eyJhbGciOi.test-payload.test-signature");
 });
 
 test("does not trust malformed, expired or rejected tokens", async () => {
@@ -29,7 +29,7 @@ test("does not trust malformed, expired or rejected tokens", async () => {
   assert.equal(await resolveSupabaseBearerSession(new Headers({ Authorization: "Bearer " }), env, fetcher), null);
   assert.equal(await resolveSupabaseBearerSession(new Headers({ Authorization: "Bearer token" }), env, fetcher), null);
   assert.equal(calls, 0);
-  assert.equal(await resolveSupabaseBearerSession(new Headers({ Authorization: "Bearer token-123" }), env, fetcher), null);
+  assert.equal(await resolveSupabaseBearerSession(new Headers({ Authorization: "Bearer eyJhbGciOi.test-payload.test-signature" }), env, fetcher), null);
   assert.equal(calls, 1);
 });
 
