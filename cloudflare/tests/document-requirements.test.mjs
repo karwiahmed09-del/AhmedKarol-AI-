@@ -33,6 +33,11 @@ test("French accreditation cahier des charges exposes application, capacity and 
   assert.ok(sections["Obligations, renewal and withdrawal"]);
 });
 
+test("recognizes renewal clauses referring to the applicant's own approval", () => {
+  const sections = requirementHits("Le renouvellement de son agrément doit être demandé avant son expiration.");
+  assert.ok(sections["Obligations, renewal and withdrawal"]);
+});
+
 test("Arabic accreditation requirements are classified after diacritic normalization", () => {
   const text = [
     "كراس شروط اعتماد المؤسسات",
