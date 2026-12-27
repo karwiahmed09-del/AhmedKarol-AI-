@@ -138,6 +138,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method === "GET" && new URL(req.url).searchParams.get("action") === "health") {
     const apiKeyPresent = Boolean(Deno.env.get("OPENAI_API_KEY"));
+    const cloudflareOcrConfigured = Boolean(Deno.env.get("CLOUDFLARE_ACCOUNT_ID") && Deno.env.get("CLOUDFLARE_API_TOKEN"));
     // Liveness stays fast and independent of third-party API availability or quota.
     // Key presence is configuration only; inference availability is not probed here.
     return json({
@@ -153,11 +154,11 @@ Deno.serve(async (req: Request) => {
       chat_primary_endpoint: "https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat",
       chat_fallback_provider: "OpenAI API",
       openai_chat_available: null,
-      ocr_enabled: apiKeyPresent,
-      ocr_configured: apiKeyPresent,
+      ocr_enabled: cloudflareOcrConfigured || apiKeyPresent,
+      ocr_configured: cloudflareOcrConfigured || apiKeyPresent,
       ocr_availability_verified: false,
-      ocr_provider: apiKeyPresent ? "OpenAI Responses API visual PDF input" : null,
-      ocr_max_pdf_mb: 15,
+      ocr_provider: cloudflareOcrConfigured ? "Cloudflare Workers AI Clairic Flash" : (apiKeyPresent ? "OpenAI Responses API visual PDF fallback" : null),
+      ocr_max_pdf_mb: cloudflareOcrConfigured ? 4 : 15,
     });
   }
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
