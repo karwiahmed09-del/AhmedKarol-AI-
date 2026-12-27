@@ -118,6 +118,12 @@ async def _parse_form(request: Request) -> tuple[str, Any, list[Any]]:
         raise ValueError("A tender/RFP document is required")
     if len(bids) > MAX_BIDS or any(not hasattr(item, "read") for item in bids):
         raise ValueError("Upload no more than ten bid documents")
+    uploads = [tender, *bids]
+    declared_sizes = [getattr(item, "size", None) for item in uploads]
+    if all(isinstance(size, int) for size in declared_sizes) and sum(declared_sizes) > MAX_REQUEST_BYTES:
+        raise ValueError("Combined upload exceeds the 120 MiB request limit")
+    if any(isinstance(size, int) and size > MAX_FILE_BYTES for size in declared_sizes):
+        raise ValueError("Each document must be 25 MiB or smaller")
     return organization_id, tender, bids
 
 
