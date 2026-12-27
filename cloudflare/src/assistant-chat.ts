@@ -5,7 +5,7 @@ type WorkersAiBinding = {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
 };
 
-const MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL = "@cf/zai-org/glm-4.7-flash";
 const SYSTEM_PROMPT = [
   "You are BidLens AI Copilot, a procurement and public-tender analyst.",
   "Answer in the language used by the latest user message (Arabic, French, English, or another language).",
