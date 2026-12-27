@@ -5,7 +5,7 @@ type WorkersAiBinding = {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
 };
 
-const MODEL = "@cf/zai-org/glm-4.7-flash";
+const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const SYSTEM_PROMPT = [
   "You are BidLens AI Copilot, a procurement and public-tender analyst.",
   "Answer in the language used by the latest user message (Arabic, French, English, or another language).",
@@ -17,6 +17,29 @@ const SYSTEM_PROMPT = [
   "Never guarantee eligibility, award, or legal compliance. Recommend verification against the issuing authority's official notice.",
   "Give concise, structured, actionable answers. If the context is insufficient, say exactly what is missing.",
 ].join(" ");
+
+function extractAssistantAnswer(result: unknown): string {
+  if (!result || typeof result !== "object") return "";
+  const value = result as Record<string, unknown>;
+  const direct = typeof value.response === "string"
+    ? value.response
+    : typeof value.output_text === "string" ? value.output_text : "";
+  if (direct.trim()) return direct.trim();
+
+  // Some Workers AI models expose the OpenAI-compatible chat shape instead.
+  // Never fall back to a model's reasoning field: it is not the user-facing answer.
+  const choices = value.choices;
+  if (Array.isArray(choices)) {
+    for (const choice of choices) {
+      if (!choice || typeof choice !== "object") continue;
+      const message = (choice as Record<string, unknown>).message;
+      if (!message || typeof message !== "object") continue;
+      const content = (message as Record<string, unknown>).content;
+      if (typeof content === "string" && content.trim()) return content.trim();
+    }
+  }
+  return "";
+}
 
 const json = (data: unknown, status = 200) => Response.json(data, {
   status,
@@ -90,9 +113,7 @@ export async function handleAssistantChat(
       max_tokens: 1200,
       temperature: 0.2,
     });
-    const answer = result && typeof result === "object" && "response" in result
-      ? String((result as { response?: unknown }).response ?? "").trim()
-      : "";
+    const answer = extractAssistantAnswer(result);
     if (!answer) return json({ error: "Workers AI returned an empty response." }, 502);
     return json({ answer, provider: "cloudflare_workers_ai", model: MODEL });
   } catch (error) {
