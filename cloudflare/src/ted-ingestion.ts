@@ -315,7 +315,7 @@ export async function syncTedOpportunities(
     await db.prepare(
       "UPDATE ted_sync_state SET windows_json = ?, window_index = ?, page_number = ?, window_total = ?, " +
       "cycle_started_at = ?, pages_processed = ?, notices_processed = ?, expected_notices = ?, " +
-      "last_finished_at = ?, last_cycle_completed_at = ?, last_status = 'success', " +
+      "last_finished_at = ?, last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), last_status = 'success', " +
       "last_error = NULL, lock_until = NULL WHERE id = 1"
     ).bind(
       cycleCompleted ? null : JSON.stringify(windows),
