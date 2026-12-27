@@ -87,3 +87,14 @@ The branch now includes `cloudflare/migrations/0003_private_document_storage.sql
 - The helper functions are not exposed as HTTP routes yet. Routes must call Better Auth session validation and the tenant membership/role resolver before invoking storage operations.
 - CI must pass against real SQLite migrations and tests before the migration is applied to the development D1 database. A live 50 MiB upload/download test and storage-usage monitoring are required before enabling customer uploads.
 - If usage approaches the 350 MiB cap or concurrency/throughput requires it, evaluate R2 only after an explicit cost approval; do not silently activate a paid product.
+
+
+## Cloudflare PR preview pipeline (2026-12-27)
+
+The Workers Builds trigger for PR #18 was corrected to use the `cloudflare/` package directory and `wrangler.bidlens.toml`, rather than the production `wrangler.toml`. It now installs dependencies, runs typecheck and all Worker tests, then invokes `wrangler preview`.
+
+- Build: `989b3c80-5389-44a5-a123-16e1b86ebdbb` — success.
+- Preview: https://migration-cloudflare-native-bidlens-ai-edge.bidlens-ai.workers.dev
+- Unique build URL: https://095978ea-bidlens-ai-edge.bidlens-ai.workers.dev
+- Preview uses the isolated development D1 database and a non-production APP_URL. It does not receive `BETTER_AUTH_SECRET` or production Supabase credentials, so auth routes remain unavailable in this preview.
+- This is a preview build only. The production Worker and the separate development Worker deployment lists were unchanged by this build. The preview has not yet received an external HTTP smoke test from this environment.
