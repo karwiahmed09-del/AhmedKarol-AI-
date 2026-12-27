@@ -21,3 +21,6 @@ enabled = true
 head_sampling_rate = 1
 
 # BETTER_AUTH_SECRET must be set separately as a Worker secret; never commit it.
+
+[triggers]
+crons = ["*/15 * * * *"]
