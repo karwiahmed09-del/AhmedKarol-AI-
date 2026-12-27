@@ -89,30 +89,66 @@ class DocumentAnalysis:
 
 
 def validate_analysis_payload(value: Any) -> dict[str, Any]:
-    """Reject malformed structured data before it can reach scoring or UI code."""
+    """Strictly validate the structured result before serialization or scoring."""
+    import math
+
+    def check_text(item: Any, field_name: str, maximum: int, allow_empty: bool = False) -> None:
+        if not isinstance(item, str) or len(item) > maximum or (not allow_empty and not item.strip()):
+            raise ValueError(f"Invalid {field_name}")
+
+    def check_evidence(item: Any) -> None:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid evidence object")
+        check_text(item.get("document"), "evidence document", 255)
+        check_text(item.get("excerpt"), "evidence excerpt", 700)
+        page = item.get("page")
+        if page is not None and (isinstance(page, bool) or not isinstance(page, int) or page < 1):
+            raise ValueError("Invalid evidence page")
+
     if not isinstance(value, dict):
         raise ValueError("Analysis output must be an object")
     required = {"document_name", "requirements", "line_items", "risks"}
     if not required.issubset(value):
         raise ValueError("Analysis output is missing required fields")
-    if not isinstance(value["document_name"], str) or len(value["document_name"]) > 255:
-        raise ValueError("Invalid document_name")
+    check_text(value["document_name"], "document_name", 255)
     for key in ("requirements", "line_items", "risks"):
         if not isinstance(value[key], list) or len(value[key]) > 500:
             raise ValueError(f"Invalid {key} collection")
+
     for item in value["requirements"]:
-        if not isinstance(item, dict) or not isinstance(item.get("description"), str):
-            raise ValueError("Invalid requirement schema")
-        if not isinstance(item.get("mandatory", False), bool):
+        if not isinstance(item, dict):
+            raise ValueError("Invalid requirement object")
+        check_text(item.get("id"), "requirement id", 40)
+        check_text(item.get("category"), "requirement category", 64)
+        check_text(item.get("description"), "requirement description", 500)
+        if not isinstance(item.get("mandatory"), bool):
             raise ValueError("Invalid requirement mandatory flag")
+        check_evidence(item.get("evidence"))
+
     for item in value["line_items"]:
-        if not isinstance(item, dict) or not isinstance(item.get("description"), str):
-            raise ValueError("Invalid line item schema")
+        if not isinstance(item, dict):
+            raise ValueError("Invalid line item object")
+        check_text(item.get("description"), "line item description", 250)
         for key in ("quantity", "unit_price", "total_price"):
             number = item.get(key)
-            if number is not None and (isinstance(number, bool) or not isinstance(number, (int, float)) or number < 0):
+            if number is not None and (
+                isinstance(number, bool) or not isinstance(number, (int, float))
+                or not math.isfinite(float(number)) or number < 0
+            ):
                 raise ValueError(f"Invalid line item {key}")
+        currency = item.get("currency")
+        if currency is not None:
+            check_text(currency, "line item currency", 3)
+            if len(currency) != 3:
+                raise ValueError("Invalid line item currency")
+        check_evidence(item.get("evidence"))
+
     for item in value["risks"]:
         if not isinstance(item, dict) or item.get("severity") not in {"low", "medium", "high", "critical"}:
             raise ValueError("Invalid risk schema")
+        check_text(item.get("code"), "risk code", 64)
+        check_text(item.get("title"), "risk title", 160)
+        check_text(item.get("detail"), "risk detail", 1000)
+        if item.get("evidence") is not None:
+            check_evidence(item["evidence"])
     return value
