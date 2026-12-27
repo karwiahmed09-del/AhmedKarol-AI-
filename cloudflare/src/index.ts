@@ -4,9 +4,11 @@ import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest } from "./password-security.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { resolveSupabaseBearerSession } from "./supabase-session.ts";
+import { handleAssistantChat } from "./assistant-chat.ts";
 
 export interface Env {
   DB: D1Database;
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   BETTER_AUTH_SECRET?: string;
   APP_URL?: string;
   SUPABASE_URL?: string;
@@ -81,6 +83,18 @@ function createAuth(env: Env) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === "/__bidlens-ai/chat" && request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+        "Access-Control-Max-Age": "600",
+      } });
+    }
+    if (url.pathname === "/__bidlens-ai/chat") {
+      return handleAssistantChat(request, env.DB, env.AI, (headers) => getRequestSession(headers, env));
+    }
 
     if (
       request.method === "OPTIONS" &&
