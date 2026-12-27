@@ -131,10 +131,13 @@ def validate_analysis_payload(value: Any) -> dict[str, Any]:
         check_text(item.get("description"), "line item description", 250)
         for key in ("quantity", "unit_price", "total_price"):
             number = item.get(key)
-            if number is not None and (
-                isinstance(number, bool) or not isinstance(number, (int, float))
-                or not math.isfinite(float(number)) or number < 0
-            ):
+            finite = False
+            if isinstance(number, (int, float)) and not isinstance(number, bool):
+                try:
+                    finite = math.isfinite(float(number))
+                except (OverflowError, ValueError):
+                    finite = False
+            if number is not None and (not finite or number < 0):
                 raise ValueError(f"Invalid line item {key}")
         currency = item.get("currency")
         if currency is not None:
