@@ -207,9 +207,9 @@ def _offer_total(text: str) -> tuple[float | None, str | None]:
             totals.extend(value for value in values if value is not None)
     if totals:
         return max(totals), currency
-    values = [_number(match.group(0)) for match in AMOUNT_RE.finditer(text)]
-    plausible = [value for value in values if value is not None and value >= 100]
-    return (max(plausible), currency) if plausible else (None, currency)
+    # Never treat the largest quantity, unit price, guarantee or lot value as a bid total.
+    # Only a clearly labelled grand total is comparable across offers.
+    return None, currency
 
 
 def _token_overlap(requirement: str, offer_text: str) -> bool:
@@ -248,13 +248,17 @@ def compare_bids(tender: DocumentAnalysis, bids: list[tuple[str, str]]) -> dict[
         technical_categories = {"technical_specifications", "experience", "certifications", "training_support"}
         technical = [item for item in checks if item["category"] in technical_categories]
         technical_rate = (sum(item["status"] == "evidence_found" for item in technical) / len(technical)) if technical else None
-        compliance_score = round((mandatory_rate if mandatory_rate is not None else 0.5) * 40)
-        technical_score = round((technical_rate if technical_rate is not None else 0.5) * 30)
+        compliance_score = round((mandatory_rate if mandatory_rate is not None else 0.0) * 40)
+        technical_score = round((technical_rate if technical_rate is not None else 0.0) * 30)
         commercial_score = round((min_total / total) * 20, 2) if comparable_currency and total and min_total else 0
         delivery_terms_present = bool(re.search(r"delivery|livraison|التسليم|délai|days|jours|أيام", text, re.I))
         delivery_score = 10 if delivery_terms_present else 0
         score = max(0, min(100, round(compliance_score + technical_score + commercial_score + delivery_score)))
         risks: list[dict[str, Any]] = []
+        if not mandatory_checks:
+            risks.append({"severity": "medium", "code": "MANDATORY_CRITERIA_NOT_EXTRACTED", "detail": "No explicit mandatory criteria were extracted from the tender; compliance cannot be scored reliably."})
+        if not technical:
+            risks.append({"severity": "medium", "code": "TECHNICAL_CRITERIA_NOT_EXTRACTED", "detail": "No technical criteria were extracted from the tender; technical fit cannot be scored reliably."})
         if mandatory_checks and any(item["status"] != "evidence_found" for item in mandatory_checks):
             risks.append({"severity": "high", "code": "MANDATORY_REQUIREMENTS_UNVERIFIED", "detail": "One or more mandatory tender requirements were not evidenced in this bid."})
         if total is None:
