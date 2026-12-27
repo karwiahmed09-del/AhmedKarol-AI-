@@ -158,6 +158,21 @@ class TenderAnalysisTests(unittest.TestCase):
         self.assertIn("not legal eligibility", first["disclaimer"])
 
     @patch("app.bid_analysis.engine.enrich_requirements", return_value=([], "not_configured"))
+    def test_missing_mandatory_clause_triggers_review_not_automatic_disqualification(self, _ai):
+        tender = analyse_document(self.tender)
+        bid = (
+            "bid-missing.txt",
+            "Technical solution includes neonatal ventilator. Delivery within 45 days. "
+            "Grand total: 90000 TND.",
+        )
+        result = compare_bids(tender, [bid])
+        screening = result["bids"][0]["eligibility_screening"]
+        self.assertEqual(screening["status"], "disqualification_review_required")
+        self.assertTrue(screening["missing_mandatory_requirement_ids"])
+        self.assertEqual(screening["decision"], "manual_legal_review_required")
+        self.assertNotEqual(result["bids"][0]["readiness"], "disqualified")
+
+    @patch("app.bid_analysis.engine.enrich_requirements", return_value=([], "not_configured"))
     def test_mixed_currencies_disable_price_ranking(self, _ai):
         tender = analyse_document(self.tender)
         bids = [
