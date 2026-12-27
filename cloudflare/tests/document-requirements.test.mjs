@@ -38,6 +38,24 @@ test("recognizes renewal clauses referring to the applicant's own approval", () 
   assert.ok(sections["Obligations, renewal and withdrawal"]);
 });
 
+test("extracts standard French tender deadlines, bid security, opening and validity", () => {
+  const text = [
+    "La date limite de réception des offres est fixée au vendredi 12 février 2027 à 09h30.",
+    "Le cautionnement provisoire est exigé pour chaque lot.",
+    "La séance d'ouverture des plis est prévue à 10h00.",
+    "Les offres restent valables pendant 120 jours.",
+    "Les fiches techniques et les bordereaux des prix doivent être fournis.",
+    "Lot n°1 : 280 ventilateurs de réanimation.",
+  ].join("\n");
+  const sections = requirementHits(text);
+  assert.ok(sections["Submission deadline"]);
+  assert.ok(sections["Bid security / tender guarantee"]);
+  assert.ok(sections["Public opening session"]);
+  assert.ok(sections["Offer validity period"]);
+  assert.ok(sections["Technical requirements"]);
+  assert.ok(sections["Lots and quantities"]);
+});
+
 test("Arabic accreditation requirements are classified after diacritic normalization", () => {
   const text = [
     "كراس شروط اعتماد المؤسسات",
