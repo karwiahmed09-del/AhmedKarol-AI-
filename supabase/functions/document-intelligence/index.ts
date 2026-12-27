@@ -391,7 +391,7 @@ Deno.serve(async (req: Request) => {
       // Cloudflare Workers AI is the configured low-cost primary chat provider.
       // The Worker independently validates the Supabase session and workspace membership.
       try {
-        const workerResponse = await fetch("https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat", {
+        const workerResponse = await fetch(Deno.env.get("BIDLENS_AI_CHAT_URL") || "https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/chat", {
           method: "POST",
           headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
           body: JSON.stringify({ organization_id: orgId, messages }),
