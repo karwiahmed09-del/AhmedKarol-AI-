@@ -125,7 +125,7 @@ def extract_document(file_name: str, data: bytes) -> ExtractedDocument:
             decoded = bytes(data).decode("cp1252", errors="replace")
             warnings.append("CSV encoding was not UTF-8; Windows-1252 fallback was used")
         try:
-            rows = csv.reader(io.StringIO(decoded), delimiter=None, strict=True)
+            rows = csv.reader(io.StringIO(decoded), strict=True)
             extracted = "\n".join(" | ".join(cell.strip() for cell in row) for row in rows)
         except csv.Error:
             extracted = decoded
