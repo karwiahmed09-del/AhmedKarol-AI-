@@ -55,6 +55,7 @@ jobs:
             echo "::notice::Development deployment skipped because CLOUDFLARE_API_TOKEN is not configured."
             exit 0
           fi
+          npx wrangler d1 migrations apply bidlens-ai-dev --remote --config ../wrangler.bidlens.toml
           npx wrangler deploy --config ../wrangler.bidlens.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
