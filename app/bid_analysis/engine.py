@@ -8,6 +8,7 @@ from datetime import date
 from typing import Any
 
 from .extraction import ExtractedDocument
+from .ai import enrich_requirements
 from .schemas import DocumentAnalysis, Evidence, LineItem, Requirement, Risk, validate_analysis_payload
 
 CATEGORY_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -107,6 +108,20 @@ def analyse_document(document: ExtractedDocument) -> DocumentAnalysis:
                 ))
                 break
 
+    ai_requirements, ai_status = enrich_requirements(text, document.file_name)
+    deterministic_evidence = {item.evidence.excerpt.casefold() for item in requirements}
+    for ai_requirement in ai_requirements:
+        if ai_requirement.evidence.excerpt.casefold() in deterministic_evidence:
+            continue
+        requirements.append(Requirement(
+            id=f"REQ-{len(requirements)+1:03d}",
+            category=ai_requirement.category,
+            description=ai_requirement.description,
+            mandatory=ai_requirement.mandatory,
+            evidence=ai_requirement.evidence,
+        ))
+        deterministic_evidence.add(ai_requirement.evidence.excerpt.casefold())
+
     line_items: list[LineItem] = []
     for raw_line in text.splitlines():
         line = _clean(raw_line)
@@ -157,6 +172,7 @@ def analyse_document(document: ExtractedDocument) -> DocumentAnalysis:
         line_items=line_items,
         risks=risks,
         extraction_warnings=list(document.warnings),
+        ai_status=ai_status,
     )
 
 
