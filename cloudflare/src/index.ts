@@ -218,11 +218,16 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       try {
         await env.DB.prepare("SELECT 1").first();
+        const sync = await env.DB.prepare(
+          "SELECT last_status, last_started_at, last_finished_at, last_cycle_completed_at, " +
+          "pages_processed, notices_processed, expected_notices FROM ted_sync_state WHERE id = 1"
+        ).first();
         return json({
           status: "ok",
           service: "bidlens-ai-cloudflare-dev",
           database: "connected",
           runtime: "cloudflare-workers",
+          ted_sync: sync ?? { last_status: "not_initialized" },
         });
       } catch {
         return json({ status: "degraded", database: "unavailable" }, 503);
