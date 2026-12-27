@@ -1,5 +1,8 @@
 import os
 import logging
+from dotenv import load_dotenv
+
+load_dotenv()
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
@@ -11,7 +14,7 @@ mcp = FastMCP(
     "BidLens AI",
     transport_security=TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
-        allowed_hosts=["ahmedkarol-ai-mcp.onrender.com", "ahmedkarol-ai-mcp.onrender.com:*"],
+        allowed_hosts=["ahmedkarol-ai-mcp.onrender.com", "ahmedkarol-ai-mcp.onrender.com:*", "localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*"],
     ),
 )
 
