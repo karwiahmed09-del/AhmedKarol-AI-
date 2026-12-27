@@ -153,6 +153,7 @@ class TenderAnalysisTests(unittest.TestCase):
         self.assertEqual(first["currency"], "TND")
         self.assertEqual(first["bids"][0]["bid_name"], "bid-a.txt")
         self.assertEqual(first["bids"][0]["rank"], 1)
+        self.assertTrue(any(item["bid_evidence"] for item in first["bids"][0]["requirements"]))
         self.assertEqual(sum(v["max"] for v in first["bids"][0]["score_breakdown"].values()), 100)
         self.assertIn("not legal eligibility", first["disclaimer"])
 
