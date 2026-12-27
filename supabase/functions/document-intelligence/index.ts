@@ -287,8 +287,8 @@ Deno.serve(async (req: Request) => {
       const textTruncated = extracted.text.length > 1_200_000;
       let text = extracted.text.replace(/\u0000/g, "").slice(0, 1_200_000);
       let ocrUsed = false;
+      const cloudflareOcrConfigured = Boolean(Deno.env.get("CLOUDFLARE_ACCOUNT_ID") && Deno.env.get("CLOUDFLARE_API_TOKEN"));
       if (text.trim().length < 30 && ext === "pdf") {
-        const cloudflareOcrConfigured = Boolean(Deno.env.get("CLOUDFLARE_ACCOUNT_ID") && Deno.env.get("CLOUDFLARE_API_TOKEN"));
         if (cloudflareOcrConfigured) {
           text = await ocrPdfWithCloudflare(bytes, fileName);
           ocrUsed = true;
@@ -300,7 +300,7 @@ Deno.serve(async (req: Request) => {
           throw new Error("Scanned PDF detected. Configure Cloudflare Workers AI OCR secrets (CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN); no paid OpenAI key is required.");
         }
       }
-      if (text.trim().length < 30) return json({ error: "Very little readable text was found. For scanned PDFs, visual OCR requires an available OpenAI vision model." }, 422);
+      if (text.trim().length < 30) return json({ error: "Very little readable text was found. For scanned PDFs, configure Cloudflare Workers AI OCR or an optional OpenAI vision fallback." }, 422);
       const sections = requirementHits(text);
       const row = {
         organization_id: orgId, uploaded_by: user.id, storage_path: path, file_name: fileName,
