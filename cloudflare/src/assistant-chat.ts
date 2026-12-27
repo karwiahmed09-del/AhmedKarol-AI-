@@ -47,7 +47,7 @@ function safeMessages(value: unknown): Array<{ role: "user" | "assistant"; conte
       return null;
     }
   }
-  if (!result.some((message) => message.role === "user")) return null;
+  if (!value.some((item) => item && typeof item === "object" && (item as Record<string, unknown>).role === "user")) return null;
   return result.slice(-10);
 }
 
