@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { resolveOrganizationAccess } from "./tenant-authorization";
 import { closeExpiredOpportunities } from "./expiry";
+import { checkAuthPasswordRequest } from "./password-security";
 
 export interface Env {
   DB: D1Database;
@@ -103,6 +104,22 @@ export default {
       }
       try {
         const auth = createAuth(env);
+        if (request.method === "POST") {
+          try {
+            const compromised = await checkAuthPasswordRequest(request, url.pathname);
+            if (compromised) {
+              return json(
+                { error: "This password has appeared in known data breaches. Choose a different password." },
+                400,
+              );
+            }
+          } catch {
+            return json(
+              { error: "Password security verification is temporarily unavailable." },
+              503,
+            );
+          }
+        }
         return await auth.handler(request);
       } catch (error) {
         const reason = error instanceof Error ? error.message : "";
