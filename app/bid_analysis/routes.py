@@ -15,9 +15,15 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 
 from .engine import analyse_document, build_analysis_payload, compare_bids
+from .schemas import validate_analysis_payload
 from .extraction import MAX_FILE_BYTES, extract_document
 
 logger = logging.getLogger(__name__)
+
+
+class AuthenticationError(PermissionError):
+    """The bearer session is absent, invalid, or expired."""
+
 JSON_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin"}
 MAX_REQUEST_BYTES = 120 * 1024 * 1024
 MAX_BIDS = 10
@@ -48,7 +54,7 @@ def _supabase_get(path: str, token: str, key: str) -> Any:
         return json.loads(raw.decode("utf-8"))
     except HTTPError as exc:
         if exc.code in {401, 403}:
-            raise PermissionError("Authentication failed or workspace access was denied") from exc
+            raise AuthenticationError("Authentication failed or the session has expired") from exc
         raise RuntimeError("Supabase authentication service returned HTTP " + str(exc.code)) from exc
     except (URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise RuntimeError("Supabase authentication service is unavailable") from exc
@@ -58,7 +64,7 @@ def _authenticate_workspace(request: Request, organization_id: str) -> dict[str,
     auth = request.headers.get("authorization", "")
     match = re.fullmatch(r"Bearer\s+([A-Za-z0-9._~-]{20,8192})", auth)
     if not match:
-        raise PermissionError("A valid Supabase bearer session is required")
+        raise AuthenticationError("A valid Supabase bearer session is required")
     token = match.group(1)
     base, key = _configuration()
     if not base or not key:
@@ -70,7 +76,7 @@ def _authenticate_workspace(request: Request, organization_id: str) -> dict[str,
     user = _supabase_get("/auth/v1/user", token, key)
     user_id = user.get("id") if isinstance(user, dict) else None
     if not isinstance(user_id, str):
-        raise PermissionError("Authentication failed")
+        raise AuthenticationError("Authentication failed")
     query = urlencode({
         "select": "organization_id,user_id,role",
         "organization_id": "eq." + parsed_org,
@@ -113,6 +119,8 @@ async def _parse_form(request: Request) -> tuple[str, Any, list[Any]]:
 
 
 def _error_response(exc: Exception) -> JSONResponse:
+    if isinstance(exc, AuthenticationError):
+        return _json({"error": str(exc)}, 401)
     if isinstance(exc, PermissionError):
         return _json({"error": str(exc)}, 403)
     if isinstance(exc, ValueError):
@@ -160,7 +168,9 @@ async def compare_endpoint(request: Request) -> JSONResponse:
             bid_warnings[extracted.file_name] = list(extracted.warnings)
         comparison = compare_bids(tender_analysis, bids)
         comparison["workspace_id"] = actor["organization_id"]
-        comparison["tender"] = build_analysis_payload(tender_doc)
+        tender_payload = tender_analysis.to_dict()
+        validate_analysis_payload({key: tender_payload[key] for key in ("document_name", "requirements", "line_items", "risks")})
+        comparison["tender"] = tender_payload
         comparison["bid_extraction_warnings"] = bid_warnings
         comparison["generated_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
         return _json({"status": "ok", "comparison": comparison})
