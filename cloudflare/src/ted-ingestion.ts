@@ -1,5 +1,5 @@
 interface TedWindow {
-  query: string;
+  region: string;
   total: number | null;
 }
 
@@ -58,128 +58,90 @@ export function tedDeadlineTimestamp(value: string): number {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
-function bestDeadline(values: unknown[], nowMs: number): string {
-  const strings = values
-    .flatMap((value) => Array.isArray(value) ? value : [value])
-    .map(first)
-    .filter(Boolean);
-  const valid = strings
-    .map((value) => ({ value: normalizeTedDeadline(value), time: tedDeadlineTimestamp(value) }))
-    .filter((item) => Number.isFinite(item.time));
-  const future = valid.filter((item) => item.time >= nowMs).sort((a, b) => a.time - b.time);
-  const chosen = future[0] ?? valid.sort((a, b) => a.time - b.time)[0];
-  return chosen?.value ?? normalizeTedDeadline(strings[0] ?? "");
-}
-
-export function normalizeTedNotice(item: Record<string, unknown>, now = new Date()): TedNotice | null {
-  const id = first(item["publication-number"]);
+function normalizeSupabaseOpportunity(item: Record<string, unknown>): TedNotice | null {
+  const id = first(item.source_id);
   if (!id) return null;
-
-  const deadline = bestDeadline([
-    item["deadline-receipt-tender-date-lot"],
-    item["deadline"],
-    item["deadline-date-lot"],
-    item["deadline-date-part"],
-  ], now.getTime());
-  const deadlineTime = tedDeadlineTimestamp(deadline);
-  const noticeType = first(item["notice-type"] || item["BT-02-notice"] || item["form-type"]);
+  const deadline = normalizeTedDeadline(first(item.deadline));
+  const suppliedStatus = first(item.status);
+  const status = ["open", "closed", "review_required"].includes(suppliedStatus)
+    ? suppliedStatus as TedNotice["status"]
+    : !deadline || !Number.isFinite(tedDeadlineTimestamp(deadline))
+      ? "review_required"
+      : "open";
 
   return {
     source: "TED",
     source_id: id,
-    title: first(item["notice-title"]) || "TED notice " + id,
-    url: "https://ted.europa.eu/en/notice/" + encodeURIComponent(id),
-    buyer: first(item["buyer-name"]),
-    category: first(item["classification-cpv"]),
-    region: first(item["buyer-country"]),
-    published_at: first(item["publication-date"]),
+    title: first(item.title) || "TED notice " + id,
+    buyer: first(item.buyer),
+    category: first(item.category),
+    region: first(item.region),
+    published_at: first(item.published_at),
     deadline,
-    estimated_value: [
-      first(item["estimated-value-proc"]),
-      first(item["estimated-value-cur-proc"]),
-    ].filter(Boolean).join(" "),
-    summary: "TED competition notice (" + (noticeType || "type not supplied") +
-      ") from the official Search API v3. Verify the source notice and all lot deadlines before bidding.",
-    status: !deadline || !Number.isFinite(deadlineTime)
-      ? "review_required"
-      : deadlineTime < now.getTime() ? "closed" : "open",
+    estimated_value: first(item.estimated_value),
+    url: first(item.url) || "https://ted.europa.eu/en/notice/" + encodeURIComponent(id),
+    summary: first(item.summary) || "Public TED notice. Verify the official notice and all lot deadlines before bidding.",
+    status,
   };
 }
 
-function dateStamp(date: Date): string {
-  return date.toISOString().slice(0, 10).replace(/-/g, "");
+async function createWindows(db: D1Database): Promise<TedWindow[]> {
+  const result = await db.prepare(
+    "SELECT DISTINCT region FROM opportunities WHERE source = 'TED' " +
+    "AND region IS NOT NULL AND trim(region) <> '' ORDER BY region"
+  ).all<{ region: string }>();
+  const regions = Array.from(new Set((result.results ?? [])
+    .map((row) => String(row.region || "").trim())
+    .filter(Boolean)));
+  // The unfiltered first page captures newly appearing regions; existing regions
+  // are then paged independently so the public search endpoint's 10k offset cap
+  // does not truncate the complete current mirror.
+  return [{ region: "", total: null }, ...regions.map((region) => ({ region, total: null }))];
 }
 
-function createWindows(now: Date): TedWindow[] {
-  const start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-  const end = new Date(now);
-  const addDays = (date: Date, days: number) => new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
-  const deadlineCutoff = dateStamp(end);
-  const ranges: Array<[Date, Date]> = [
-    [start, addDays(start, 9)],
-    [addDays(start, 10), addDays(start, 19)],
-    [addDays(start, 20), end],
-  ];
-  return ranges.map(([from, to]) => ({
-    query: "publication-date>=" + dateStamp(from) + " AND publication-date<=" + dateStamp(to) +
-      " AND form-type=competition AND (deadline-receipt-tender-date-lot>=" + deadlineCutoff +
-      " OR deadline-date-lot>=" + deadlineCutoff + " OR deadline-date-part>=" + deadlineCutoff +
-      ") SORT BY publication-date DESC",
-    total: null,
-  }));
-}
-
-async function fetchTedPage(
+async function fetchSupabaseTedPage(
   fetcher: typeof fetch,
-  query: string,
+  supabaseUrl: string,
+  publishableKey: string,
+  region: string,
   page: number,
 ): Promise<{ notices: Record<string, unknown>[]; total: number }> {
-  const fields = [
-    "publication-number", "publication-date", "notice-title", "buyer-name", "buyer-country",
-    "classification-cpv", "deadline-receipt-tender-date-lot", "deadline", "deadline-date-lot",
-    "deadline-date-part", "estimated-value-proc", "estimated-value-cur-proc", "notice-type",
-    "form-type", "BT-02-notice",
-  ];
+  const endpoint = new URL("/functions/v1/bidlens-api", supabaseUrl);
+  endpoint.searchParams.set("action", "search");
+  endpoint.searchParams.set("source", "TED");
+  endpoint.searchParams.set("limit", "100");
+  endpoint.searchParams.set("offset", String((page - 1) * 100));
+  if (region) endpoint.searchParams.set("region", region);
+
   let lastError: unknown;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      const response = await fetcher("https://api.ted.europa.eu/v3/notices/search", {
-        method: "POST",
+      const response = await fetcher(endpoint.toString(), {
+        method: "GET",
         headers: {
-          "Content-Type": "application/json",
           "Accept": "application/json",
+          "apikey": publishableKey,
           "User-Agent": "BidLensAI/1.0",
         },
-        body: JSON.stringify({
-          query,
-          fields,
-          page,
-          limit: 250,
-          scope: "ACTIVE",
-          checkQuerySyntax: false,
-          paginationMode: "PAGE_NUMBER",
-          onlyLatestVersions: true,
-        }),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(30_000),
       });
       if (response.ok) {
         const payload = await response.json() as Record<string, unknown>;
-        if (payload.timedOut) throw new Error("TED search timed out; the page was not imported.");
-        const notices = Array.isArray(payload.notices)
-          ? payload.notices.filter((value): value is Record<string, unknown> => Boolean(value) && typeof value === "object")
+        if (payload.status !== "ok") throw new Error("Supabase public TED search returned a non-ok status.");
+        const notices = Array.isArray(payload.opportunities)
+          ? payload.opportunities.filter((value): value is Record<string, unknown> => Boolean(value) && typeof value === "object")
           : [];
-        return { notices, total: Math.max(0, Number(payload.totalNoticeCount || 0)) };
+        return { notices, total: Math.max(0, Number(payload.count || 0)) };
       }
-      const body = (await response.text()).slice(0, 700);
+
+      const body = (await response.text()).slice(0, 500);
       const retryable = [429, 500, 502, 503, 504].includes(response.status);
       const retryAfter = response.headers.get("retry-after") || "";
       if (!retryable || attempt === 3) {
-        lastError = new Error("TED API HTTP " + response.status +
+        lastError = new Error("Supabase TED mirror HTTP " + response.status +
           (retryAfter ? " (retry-after=" + retryAfter + ")" : "") + ": " + body);
         break;
       }
-      lastError = new Error("TED API HTTP " + response.status +
-        (retryAfter ? " (retry-after=" + retryAfter + ")" : ""));
       const retrySeconds = Number(retryAfter);
       const retryDate = Date.parse(retryAfter);
       const retryDelay = Number.isFinite(retrySeconds) && retrySeconds > 0
@@ -188,21 +150,22 @@ async function fetchTedPage(
           ? retryDate - Date.now()
           : response.status === 429 ? 5_000 * (2 ** attempt) : 1_000 * (2 ** attempt);
       await new Promise((resolve) => setTimeout(resolve, Math.min(60_000, retryDelay)));
-      continue;
     } catch (error) {
       lastError = error;
       if (attempt === 3) break;
       await new Promise((resolve) => setTimeout(resolve, Math.min(8_000, 1_000 * (2 ** attempt))));
     }
   }
-  throw new Error("TED API request failed: " + String(lastError).slice(0, 500));
+  throw new Error("Supabase TED mirror request failed: " + String(lastError).slice(0, 700));
 }
 
 export async function syncTedOpportunities(
   db: D1Database,
+  supabaseUrl: string,
+  publishableKey: string,
   now = new Date(),
   fetcher: typeof fetch = fetch,
-  maxPagesPerRun = 2,
+  maxPagesPerRun = 5,
 ): Promise<{
   status: "success" | "locked";
   pages_processed: number;
@@ -233,7 +196,7 @@ export async function syncTedOpportunities(
 
     let windows: TedWindow[];
     if (!state?.windows_json) {
-      windows = createWindows(now);
+      windows = await createWindows(db);
       state = {
         windows_json: JSON.stringify(windows),
         window_index: 1,
@@ -259,20 +222,19 @@ export async function syncTedOpportunities(
       const currentWindow = windows[windowIndex - 1];
       if (!currentWindow) throw new Error("TED sync cursor is invalid.");
 
-      const pageResult = await fetchTedPage(fetcher, currentWindow.query, pageNumber);
+      const pageResult = await fetchSupabaseTedPage(
+        fetcher, supabaseUrl, publishableKey, currentWindow.region, pageNumber,
+      );
       if (currentWindow.total === null) {
-        currentWindow.total = pageResult.total;
-        windowTotal = pageResult.total;
-        expectedNotices += pageResult.total;
+        currentWindow.total = Math.min(pageResult.total, 10_000);
+        windowTotal = currentWindow.total;
+        expectedNotices += currentWindow.total;
       } else {
         windowTotal = currentWindow.total;
       }
-      if (Number(windowTotal || 0) > 15_000) {
-        throw new Error("TED date window exceeds the 15,000-notice pagination limit.");
-      }
 
       const normalized = pageResult.notices
-        .map((item) => normalizeTedNotice(item, now))
+        .map(normalizeSupabaseOpportunity)
         .filter((item): item is TedNotice => item !== null);
       if (normalized.length) {
         const statements = normalized.map((item) => db.prepare(
@@ -300,7 +262,7 @@ export async function syncTedOpportunities(
 
       pagesProcessed += 1;
       cyclePages += 1;
-      const maxPage = Math.max(1, Math.ceil(Number(windowTotal || 0) / 250));
+      const maxPage = Math.max(1, Math.ceil(Number(windowTotal || 0) / 100));
       if (pageNumber < maxPage) {
         pageNumber += 1;
       } else if (windowIndex < windows.length) {
@@ -329,8 +291,8 @@ export async function syncTedOpportunities(
     await db.prepare(
       "UPDATE ted_sync_state SET windows_json = ?, window_index = ?, page_number = ?, window_total = ?, " +
       "cycle_started_at = ?, pages_processed = ?, notices_processed = ?, expected_notices = ?, " +
-      "last_finished_at = ?, last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), last_status = 'success', " +
-      "last_error = NULL, lock_until = NULL WHERE id = 1"
+      "last_finished_at = ?, last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), " +
+      "last_status = 'success', last_error = NULL, lock_until = NULL WHERE id = 1"
     ).bind(
       cycleCompleted ? null : JSON.stringify(windows),
       windowIndex,
