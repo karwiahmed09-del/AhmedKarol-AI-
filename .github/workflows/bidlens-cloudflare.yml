@@ -48,6 +48,12 @@ jobs:
           grep -q '"X-Content-Type-Options": "nosniff"' src/index.ts
           grep -q '"X-Frame-Options": "DENY"' src/index.ts
           grep -q '"Referrer-Policy": "strict-origin-when-cross-origin"' src/index.ts
+      - name: Deploy development Worker from the migration branch
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-native' && secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: npx wrangler deploy --config ../wrangler.bidlens.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 437de6b104b3b035a2aa2b00e922388d
       - name: Verify deployed development Worker health and security headers
         run: |
           curl --fail --silent --show-error -D /tmp/bidlens-health-headers.txt https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health | grep -q '"status":"ok"'
