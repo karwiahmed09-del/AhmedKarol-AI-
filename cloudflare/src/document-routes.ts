@@ -16,6 +16,10 @@ const json = (data: unknown, status = 200) =>
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, X-File-Name",
+      "Access-Control-Max-Age": "600",
     },
   });
 
@@ -160,6 +164,9 @@ export async function handlePrivateDocumentRequest(
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": "default-src 'none'; sandbox",
           "Referrer-Policy": "strict-origin-when-cross-origin",
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+          "Access-Control-Allow-Headers": "Authorization, Content-Type, X-File-Name",
         },
       });
     } catch {
@@ -169,7 +176,7 @@ export async function handlePrivateDocumentRequest(
 
   if (request.method === "DELETE") {
     const deleted = await deleteDocument(db, organizationId, documentId, userId, admin);
-    return deleted ? new Response(null, { status: 204 }) : json({ error: "Not found" }, 404);
+    return deleted ? new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*" } }) : json({ error: "Not found" }, 404);
   }
 
   return json({ error: "Method not allowed" }, 405);
