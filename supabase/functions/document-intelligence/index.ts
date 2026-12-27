@@ -70,11 +70,12 @@ async function ocrPdfWithOpenAI(bytes: Uint8Array, fileName: string): Promise<st
   return outputText.slice(0, 1_200_000);
 }
 
-async function ocrPdfWithCloudflare(bytes: Uint8Array, fileName: string): Promise<string> {
+async function ocrPdfWithCloudflare(bytes: Uint8Array, fileName: string, pageCount: number | null): Promise<string> {
   const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "";
   const apiToken = Deno.env.get("CLOUDFLARE_API_TOKEN") || "";
   if (!accountId || !apiToken) throw new Error("Cloudflare Workers AI OCR is not configured. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN as server-side Supabase function secrets.");
   if (bytes.byteLength > 4 * 1024 * 1024) throw new Error("Cloudflare visual OCR accepts PDFs up to 4 MiB per document. Split this PDF into smaller files.");
+  if (pageCount !== null && pageCount > 32) throw new Error("Cloudflare visual OCR accepts up to 32 PDF pages per request. Split this PDF into smaller files.");
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/cloudflare/clairic-flash`, {
     method: "POST",
     headers: { "Authorization": "Bearer " + apiToken, "Content-Type": "application/json" },
@@ -291,7 +292,7 @@ Deno.serve(async (req: Request) => {
       const cloudflareOcrConfigured = Boolean(Deno.env.get("CLOUDFLARE_ACCOUNT_ID") && Deno.env.get("CLOUDFLARE_API_TOKEN"));
       if (text.trim().length < 30 && ext === "pdf") {
         if (cloudflareOcrConfigured) {
-          text = await ocrPdfWithCloudflare(bytes, fileName);
+          text = await ocrPdfWithCloudflare(bytes, fileName, extracted.pages);
           ocrUsed = true;
         } else if (Deno.env.get("OPENAI_API_KEY")) {
           // Compatibility fallback only. Cloudflare Workers AI is the preferred OCR provider.
