@@ -65,6 +65,7 @@ export async function handleAssistantChat(
     const length = Number(request.headers.get("content-length") || 0);
     if (length > 32_000) return json({ error: "Request is too large." }, 413);
     body = await request.json() as Record<string, unknown>;
+    if (JSON.stringify(body).length > 32_000) return json({ error: "Request is too large." }, 413);
   } catch {
     return json({ error: "Invalid JSON request." }, 400);
   }
