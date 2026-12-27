@@ -69,7 +69,6 @@ def enrich_requirements(text: str, file_name: str) -> tuple[list[Requirement], s
             ],
             "temperature": 0,
             "max_tokens": 5000,
-            "response_format": {"type": "json_object"},
         }).encode("utf-8"),
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
@@ -80,6 +79,7 @@ def enrich_requirements(text: str, file_name: str) -> tuple[list[Requirement], s
         raw = _response_text(payload)
         if not raw:
             return [], "invalid_provider_response"
+        raw = re.sub(r"^\\s*```(?:json)?\\s*|\\s*```\\s*$", "", raw, flags=re.I)
         parsed = json.loads(raw)
         rows = parsed.get("requirements") if isinstance(parsed, dict) else None
         if not isinstance(rows, list) or len(rows) > 60:
