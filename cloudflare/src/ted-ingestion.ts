@@ -141,7 +141,7 @@ async function fetchTedPage(
     "form-type", "BT-02-notice",
   ];
   let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
       const response = await fetcher("https://api.ted.europa.eu/v3/notices/search", {
         method: "POST",
@@ -171,15 +171,28 @@ async function fetchTedPage(
         return { notices, total: Math.max(0, Number(payload.totalNoticeCount || 0)) };
       }
       const body = (await response.text()).slice(0, 700);
-      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) {
-        throw new Error("TED API HTTP " + response.status + ": " + body);
+      const retryable = [429, 500, 502, 503, 504].includes(response.status);
+      const retryAfter = response.headers.get("retry-after") || "";
+      if (!retryable || attempt === 3) {
+        throw new Error("TED API HTTP " + response.status +
+          (retryAfter ? " (retry-after=" + retryAfter + ")" : "") + ": " + body);
       }
-      lastError = new Error("TED API HTTP " + response.status);
+      lastError = new Error("TED API HTTP " + response.status +
+        (retryAfter ? " (retry-after=" + retryAfter + ")" : ""));
+      const retrySeconds = Number(retryAfter);
+      const retryDate = Date.parse(retryAfter);
+      const retryDelay = Number.isFinite(retrySeconds) && retrySeconds > 0
+        ? retrySeconds * 1000
+        : Number.isFinite(retryDate) && retryDate > Date.now()
+          ? retryDate - Date.now()
+          : response.status === 429 ? 5_000 * (2 ** attempt) : 1_000 * (2 ** attempt);
+      await new Promise((resolve) => setTimeout(resolve, Math.min(60_000, retryDelay)));
+      continue;
     } catch (error) {
       lastError = error;
-      if (attempt === 2) break;
+      if (attempt === 3) break;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(8_000, 1_000 * (2 ** attempt))));
     }
-    await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** attempt)));
   }
   throw new Error("TED API request failed: " + String(lastError).slice(0, 500));
 }
