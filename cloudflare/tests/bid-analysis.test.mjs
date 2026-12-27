@@ -28,7 +28,7 @@ test("deterministic requirements include exact source evidence and mandatory mar
 });
 
 test("AI cannot invent evidence or override deterministic category classification", async () => {
-  const source = "The bidder must provide a bid security guarantee.";
+  const source = "The bidder must provide a bid security guarantee. This notice forms part of the official procurement file for the purchasing authority.";
   const ai = {
     async run() {
       return { response: JSON.stringify({ requirements: [
