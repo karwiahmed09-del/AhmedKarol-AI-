@@ -235,7 +235,7 @@ button{background:var(--accent);color:#06251f;border:0;border-radius:9px;padding
 </div><div class="row" style="margin-top:16px"><button id="analyze">Analyze tender</button><button id="compare" class="secondary">Compare bids</button><button id="print" class="secondary" disabled>Print / Save PDF</button><button id="export" class="secondary" disabled>Export JSON</button></div><p id="status" class="status" role="status"></p></div>
 <div id="results" class="hidden">
 <div class="panel"><h2>Analysis summary</h2><div id="stats" class="stats"></div><div id="warnings"></div></div>
-<div class="panel"><h2>Competing bid comparison</h2><div id="recommendation"></div><div class="scroll"><table><thead><tr><th>Rank</th><th>Bid</th><th>Score</th><th>Price</th><th>Readiness</th></tr></thead><tbody id="bid-rows"></tbody></table></div></div>
+<div class="panel"><h2>Competing bid comparison</h2><div id="recommendation"></div><div class="scroll"><table><thead><tr><th>Rank</th><th>Bid</th><th>Score</th><th>Price</th><th>Readiness</th></tr></thead><tbody id="bid-rows"></tbody></table></div><div id="bid-evidence"></div></div>
 <div class="panel"><h2>Requirements & evidence</h2><div id="requirements"></div></div>
 <div class="panel"><h2>Risk register</h2><div id="risks"></div></div>
 <div class="panel"><h2>Machine-readable result</h2><pre id="raw"></pre></div>
@@ -284,6 +284,7 @@ function render(result,compare){
  $("warnings").replaceChildren();for(const warning of [...(tender.extraction_warnings||[]),...(result.bid_extraction_warnings?Object.entries(result.bid_extraction_warnings).flatMap(([name,items])=>items.map(item=>name+": "+item)):[])])$("warnings").append(el("p",warning,"risk"));
  $("recommendation").textContent=result.recommendation||"Tender analysis only — no competing bid comparison requested.";
  $("bid-rows").replaceChildren();for(const bid of result.bids||[]){const tr=document.createElement("tr");for(const value of [bid.rank??"—",bid.bid_name,bid.score+"/100",bid.price.total==null?"Not verified":bid.price.total+" "+(bid.price.currency||""),bid.readiness])tr.append(el("td",String(value)));$("bid-rows").append(tr)}
+ $("bid-evidence").replaceChildren();for(const bid of result.bids||[]){const details=document.createElement("details");details.append(el("summary","Evidence in "+bid.bid_name));for(const check of bid.requirements||[]){const paragraph=el("p",check.category+" · "+check.status+" — "+(check.bid_evidence?.excerpt||"No matching offer excerpt found"),check.status==="evidence_found"?"good":"risk");details.append(paragraph)}$("bid-evidence").append(details)}
  $("requirements").replaceChildren();for(const req of tender.requirements||[]){const box=document.createElement("details");const summary=el("summary",(req.mandatory?"Mandatory · ":"")+req.category+" — "+req.description);box.append(summary,el("p",req.evidence?.excerpt||"No evidence excerpt"));$("requirements").append(box)}
  $("risks").replaceChildren();for(const risk of [...(tender.risks||[]),...(result.bids||[]).flatMap(b=>(b.risks||[]).map(r=>({...r,title:b.bid_name+": "+r.code})))]){const item=el("p",(risk.severity||"risk").toUpperCase()+" · "+(risk.title||risk.code)+" — "+(risk.detail||""),"risk");$("risks").append(item)}
  $("raw").textContent=JSON.stringify(result,null,2);
