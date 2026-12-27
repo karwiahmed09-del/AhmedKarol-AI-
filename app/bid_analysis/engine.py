@@ -222,6 +222,14 @@ def _token_overlap(requirement: str, offer_text: str) -> bool:
     return matched >= max(1, min(2, (len(tokens) + 2) // 4))
 
 
+def _matching_excerpt(requirement: str, offer_text: str) -> str | None:
+    for line in offer_text.splitlines():
+        excerpt = _clean(line)
+        if len(excerpt) >= 8 and _token_overlap(requirement, excerpt):
+            return excerpt[:700]
+    return None
+
+
 def compare_bids(tender: DocumentAnalysis, bids: list[tuple[str, str]]) -> dict[str, Any]:
     """Score offers with explicit evidence and deterministic arithmetic only."""
     if not bids or len(bids) > 10:
@@ -235,13 +243,15 @@ def compare_bids(tender: DocumentAnalysis, bids: list[tuple[str, str]]) -> dict[
         checks = []
         mandatory = [req for req in tender.requirements if req.mandatory]
         for req in tender.requirements:
-            matched = _token_overlap(req.description, text)
+            bid_excerpt = _matching_excerpt(req.description, text)
+            matched = bid_excerpt is not None
             checks.append({
                 "requirement_id": req.id,
                 "category": req.category,
                 "mandatory": req.mandatory,
                 "status": "evidence_found" if matched else "not_verified",
-                "evidence": req.evidence.to_dict(),
+                "tender_evidence": req.evidence.to_dict(),
+                "bid_evidence": {"document": name, "excerpt": bid_excerpt} if bid_excerpt else None,
             })
         mandatory_checks = [item for item in checks if item["mandatory"]]
         mandatory_rate = (sum(item["status"] == "evidence_found" for item in mandatory_checks) / len(mandatory_checks)) if mandatory_checks else None
