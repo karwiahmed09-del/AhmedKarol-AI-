@@ -19,12 +19,12 @@ test("deterministic requirements include exact source evidence and mandatory mar
   const source = "Submission deadline: 2027-02-12\nThe bidder must provide a bid security guarantee.";
   const result = await analyzeExtractedText("notice.txt", source);
   assert.equal(result.deadline, "2027-02-12");
-  const requirements = result.requirements as Array<Record<string, unknown>>;
+  const requirements = result.requirements;
   assert.equal(requirements.length, 2);
   assert.equal(requirements[0].category, "submission_deadline");
   assert.equal(requirements[1].mandatory, true);
-  assert.equal((requirements[1].evidence as Record<string, unknown>).excerpt, "The bidder must provide a bid security guarantee.");
-  assert.equal((result.scoring as Record<string, unknown>).status, "not_scored");
+  assert.equal(requirements[1].evidence.excerpt, "The bidder must provide a bid security guarantee.");
+  assert.equal(result.scoring.status, "not_scored");
 });
 
 test("AI cannot invent evidence or override deterministic category classification", async () => {
@@ -39,7 +39,7 @@ test("AI cannot invent evidence or override deterministic category classificatio
     },
   };
   const result = await analyzeExtractedText("notice.txt", source, ai);
-  const requirements = result.requirements as Array<Record<string, unknown>>;
+  const requirements = result.requirements;
   assert.equal(requirements.length, 1);
   assert.equal(requirements[0].category, "bid_security");
   assert.equal(result.ai_status, "validated_cloudflare_ai");
