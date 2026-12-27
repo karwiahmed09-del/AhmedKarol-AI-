@@ -277,6 +277,30 @@ def compare_bids(tender: DocumentAnalysis, bids: list[tuple[str, str]]) -> dict[
             risks.append({"severity": "medium", "code": "PRICE_NOT_COMPARABLE", "detail": "Prices are not fully comparable because one or more totals are missing or currencies differ."})
         if tender.truncated:
             risks.append({"severity": "high", "code": "TENDER_EXTRACTION_INCOMPLETE", "detail": "The tender source was truncated; this comparison is incomplete."})
+        missing_mandatory_ids = [
+            item["requirement_id"] for item in mandatory_checks
+            if item["status"] != "evidence_found"
+        ]
+        # Missing evidence for a mandatory clause is a disqualification-review
+        # trigger, never an automated legal disqualification or eligibility verdict.
+        if not mandatory_checks:
+            eligibility_screening = {
+                "status": "not_assessed",
+                "missing_mandatory_requirement_ids": [],
+                "decision": "manual_legal_review_required",
+            }
+        elif missing_mandatory_ids:
+            eligibility_screening = {
+                "status": "disqualification_review_required",
+                "missing_mandatory_requirement_ids": missing_mandatory_ids,
+                "decision": "manual_legal_review_required",
+            }
+        else:
+            eligibility_screening = {
+                "status": "no_missing_mandatory_evidence_detected",
+                "missing_mandatory_requirement_ids": [],
+                "decision": "manual_legal_review_required",
+            }
         readiness = "insufficient_data" if total is None or not tender.requirements else "review_required"
         if readiness != "insufficient_data" and score >= 80 and not any(r["severity"] == "high" for r in risks):
             readiness = "strong_fit"
@@ -284,6 +308,7 @@ def compare_bids(tender: DocumentAnalysis, bids: list[tuple[str, str]]) -> dict[
             readiness = "weak_fit"
         results.append({
             "bid_name": name, "score": score, "readiness": readiness,
+            "eligibility_screening": eligibility_screening,
             "price": {"total": total, "currency": currency, "comparable": comparable_currency},
             "score_breakdown": {
                 "mandatory_compliance": {"score": compliance_score, "max": 40},
