@@ -101,7 +101,7 @@ async def _read_upload(upload: Any) -> tuple[str, bytes]:
     return name, data
 
 
-async def _parse_form(request: Request) -> tuple[str, Any, list[Any]]:
+async def _parse_form(request: Request) -> tuple[str, Any, list[Any], Any]:
     declared = request.headers.get("content-length")
     if declared:
         try:
@@ -125,7 +125,7 @@ async def _parse_form(request: Request) -> tuple[str, Any, list[Any]]:
         raise ValueError("Combined upload exceeds the 120 MiB request limit")
     if any(isinstance(size, int) and size > MAX_FILE_BYTES for size in declared_sizes):
         raise ValueError("Each document must be 25 MiB or smaller")
-    return organization_id, tender, bids
+    return organization_id, tender, bids, form
 
 
 def _error_response(exc: Exception) -> JSONResponse:
@@ -147,8 +147,9 @@ def _error_response(exc: Exception) -> JSONResponse:
 async def analyze_endpoint(request: Request) -> JSONResponse:
     if request.method != "POST":
         return _json({"error": "POST required"}, 405)
+    form = None
     try:
-        organization_id, tender_upload, _ = await _parse_form(request)
+        organization_id, tender_upload, _, form = await _parse_form(request)
         actor = _authenticate_workspace(request, organization_id)
         name, data = await _read_upload(tender_upload)
         extracted = extract_document(name, data)
@@ -159,13 +160,17 @@ async def analyze_endpoint(request: Request) -> JSONResponse:
         return _json({"status": "ok", "analysis": result})
     except Exception as exc:
         return _error_response(exc)
+    finally:
+        if form is not None:
+            await form.close()
 
 
 async def compare_endpoint(request: Request) -> JSONResponse:
     if request.method != "POST":
         return _json({"error": "POST required"}, 405)
+    form = None
     try:
-        organization_id, tender_upload, bid_uploads = await _parse_form(request)
+        organization_id, tender_upload, bid_uploads, form = await _parse_form(request)
         actor = _authenticate_workspace(request, organization_id)
         if not bid_uploads:
             raise ValueError("Upload at least one competing bid document")
@@ -189,6 +194,9 @@ async def compare_endpoint(request: Request) -> JSONResponse:
         return _json({"status": "ok", "comparison": comparison})
     except Exception as exc:
         return _error_response(exc)
+    finally:
+        if form is not None:
+            await form.close()
 
 
 async def config_endpoint(request: Request) -> JSONResponse:
