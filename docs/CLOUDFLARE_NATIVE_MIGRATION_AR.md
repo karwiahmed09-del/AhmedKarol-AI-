@@ -21,7 +21,7 @@
 ### Supabase
 - Project is active and healthy in `eu-central-1`, PostgreSQL 17.
 - The database contains 18 public application tables and 3 private application tables, plus Supabase-managed Auth, Storage and Cron schemas.
-- Verified key row counts include: `public.opportunities` 34,340; `auth.users` 1; `storage.objects` 3; `public.organizations` 1; `public.organization_members` 1; `public.tender_document_analyses` 4; assistant conversations 1 and messages 4.
+- Verified key row counts include: `public.opportunities` 34,431; `auth.users` 1; `storage.objects` 3; `public.organizations` 1; `public.organization_members` 1; `public.tender_document_analyses` 4; assistant conversations 1 and messages 4.
 - The project has 40 recorded Supabase migrations and 3 active Edge Functions: `bidlens-api` v40, `customer-portal` v27, and `document-intelligence` v36.
 - Seven PostgreSQL Cron jobs are present. At least one scheduled job calls the Supabase Edge API and reads a private runtime secret.
 - Supabase security advisor currently reports **Leaked Password Protection Disabled**. This is not fixed by Cloudflare Turnstile or by merely moving the Worker.
@@ -31,7 +31,7 @@
 - **GitHub:** source of truth, protected review flow, tests, CodeQL, dependency updates and release history.
 - **Cloudflare Workers:** public web/API/MCP runtime and all server-side authorization.
 - **D1:** relational application data after explicit PostgreSQL-to-SQLite schema conversion.
-- **R2:** private tender documents and extracted-file artifacts, with organization-scoped authorization and short-lived signed access.
+- **D1 chunked BLOB storage:** private tender documents for the initial free-tier MVP, with organization-scoped authorization, 1 MiB chunks, checksums and a 350 MiB global quota. R2 remains a future scale-out option only if explicitly approved.
 - **Queues + Cron Triggers:** ingestion, notifications, document processing and scheduled refreshes.
 - **Workers AI:** retain where model quality and workload tests justify it.
 - **KV:** only for cache/session-adjacent ephemeral state, never as the authoritative relational store.
@@ -45,7 +45,7 @@ GitHub Pages alone is not a backend and is not a substitute for Workers.
 3. **Authentication is the critical path.** Replace Supabase Auth only after choosing and implementing a supported identity/session design. Required controls: strong password hashing, email verification, password reset, refresh-token rotation, session revocation, rate limiting, tenant RBAC and audit events. Cloudflare Access is not assumed to be a customer-SaaS login replacement.
 4. **Turnstile must be verified server-side.** The Worker must call Cloudflare Siteverify and bind the token to the relevant action/hostname before allowing signup, login or password reset. A browser-only widget is insufficient.
 5. **Scheduled work must be preserved.** Inventory all seven Cron jobs and move each to a Worker Cron Trigger and/or Queue consumer with retries, idempotency, dead-letter handling and observable run status.
-6. **Private files require a controlled move.** Inventory bucket name, object keys, metadata and access policies; copy to R2 and verify object counts/checksums before changing application reads.
+6. **Private files require a controlled move.** Three private objects (151,902 bytes total) remain in Supabase Storage. A free-tier D1 chunked-BLOB implementation has been added to the migration branch: 1 MiB chunks, 50 MiB per file, SHA-256 verification, organization-scoped reads, uploader/admin deletion, and a 350 MiB global quota. It is code-only until CI passes and the migration is deliberately applied to the development D1 database. D1 Free is limited to 500 MB per database and 2 MB per BLOB/row, so this is an MVP storage path, not a high-volume object-store replacement.
 7. **External-source ingestion and AI calls need parity tests.** Port the three Edge Functions and verify every source adapter, pagination cursor, timeout, retry and secret use.
 
 ## 4. Safe execution sequence
@@ -61,15 +61,28 @@ GitHub Pages alone is not a backend and is not a substitute for Workers.
 ## 5. Acceptance gates (must all pass before cutover)
 
 - All public/private table mappings and constraints accounted for; no silent data loss.
-- All 34,340 currently observed opportunity rows reconciled, with exact final counts captured at migration time.
+- All 34,431 currently observed opportunity rows reconciled, with exact final counts captured at migration time.
 - Every customer route enforces tenant membership and role authorization; automated cross-tenant denial tests pass.
 - Signup, login, email confirmation, password reset, session refresh/revocation and Turnstile server verification pass end-to-end.
 - All three Edge Function responsibilities and seven scheduled jobs have tested replacements.
-- Private document upload, download, analysis and deletion pass with R2 access isolation.
+- Private document upload, download, analysis and deletion pass with D1 chunk storage, checksum verification, tenant isolation and quota enforcement.
 - MCP, health, search, source ingestion and AI chat pass production-like tests.
 - GitHub CI passes on the exact release commit; live Cloudflare release SHA and health/user journeys are verified.
 - A tested backup and rollback procedure exists.
 
 ## 6. Explicit non-actions
 
-This discovery commit does **not** create D1/R2 resources, change DNS or Worker routes, deploy new code, migrate production data, merge PR #17, disable Render/Supabase, or delete any resource. Those actions are intentionally deferred until their prerequisites and verification gates are met.
+The migration branch does **not** change DNS or production Worker routes, deploy the new storage/auth code, migrate production data or private file bytes, merge this PR, disable Render/Supabase, or delete any resource. The existing development Worker and D1 database remain isolated; new D1 storage migrations have not been applied to the live development database.
+
+
+## Free-tier document storage design (2026-12-27)
+
+The branch now includes `cloudflare/migrations/0003_private_document_storage.sql` and `cloudflare/src/document-storage.ts`.
+
+- D1 Free limits used for this design: 500 MB per database, 5 GB total account storage, and a 2,000,000-byte maximum BLOB/row. The Worker Free request-body limit is 100 MB. See https://developers.cloudflare.com/d1/platform/limits/ and https://developers.cloudflare.com/workers/platform/limits/.
+- Each document is split into 1 MiB BLOB rows; the application limit remains 50 MiB per file.
+- The database enforces a 350 MiB aggregate file quota, leaving headroom below D1's 500 MB database ceiling.
+- Uploads are transactional; downloads verify chunk count, total byte size and SHA-256; reads are scoped by organization; deletion is restricted to the uploader or an authorized organization admin.
+- The helper functions are not exposed as HTTP routes yet. Routes must call Better Auth session validation and the tenant membership/role resolver before invoking storage operations.
+- CI must pass against real SQLite migrations and tests before the migration is applied to the development D1 database. A live 50 MiB upload/download test and storage-usage monitoring are required before enabling customer uploads.
+- If usage approaches the 350 MiB cap or concurrency/throughput requires it, evaluate R2 only after an explicit cost approval; do not silently activate a paid product.
