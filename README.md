@@ -168,7 +168,7 @@ python -m app.server
 
 ## RFP and competing bid analysis
 
-The `migration/cloudflare-native` development branch now includes an authenticated RFP/bid analysis workspace at `/bid-analysis`. It adds bounded PDF/DOCX/XLSX/CSV/TXT extraction, evidence-linked requirement detection, an optional Cloudflare Workers AI enrichment layer, deterministic scoring, risk flags, same-currency price comparison, English/French/Arabic UI, JSON export and print-to-PDF reporting.
+The `migration/cloudflare-native` development branch now includes an authenticated RFP/bid analysis workspace at `/bid-analysis`. It adds bounded PDF/DOCX/XLSX/CSV/TXT extraction, evidence-linked requirement detection, an optional Cloudflare Workers AI enrichment layer, deterministic scoring, risk flags, same-currency price comparison, English/French/Arabic/Spanish/German UI, JSON export and print-to-PDF reporting.
 
 - Architecture, assumptions, API examples, scoring and security limits: [`docs/BID_ANALYSIS.md`](docs/BID_ANALYSIS.md)
 - Runtime dependencies: `requirements.txt`
