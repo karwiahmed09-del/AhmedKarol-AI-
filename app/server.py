@@ -5,6 +5,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from app.remote import remote_health, remote_search
+from app.bid_analysis.routes import register_bid_analysis_routes
 
 mcp = FastMCP(
     "BidLens AI",
@@ -13,6 +14,8 @@ mcp = FastMCP(
         allowed_hosts=["ahmedkarol-ai-mcp.onrender.com", "ahmedkarol-ai-mcp.onrender.com:*"],
     ),
 )
+
+register_bid_analysis_routes(mcp)
 
 @mcp.tool()
 def project_status() -> dict:
