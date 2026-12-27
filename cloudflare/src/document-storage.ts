@@ -221,3 +221,28 @@ export async function getDocumentStorageUsage(
 
   return Number(row?.used_bytes ?? 0);
 }
+
+export async function listDocuments(
+  db: D1Database,
+  organizationId: string,
+  limit = 50,
+  offset = 0,
+): Promise<{ documents: StoredDocument[]; total: number }> {
+  if (!safeIdentifier(organizationId)) throw new Error("INVALID_DOCUMENT_OWNER");
+  const boundedLimit = Math.max(1, Math.min(50, Math.trunc(limit) || 50));
+  const boundedOffset = Math.max(0, Math.min(10000, Math.trunc(offset) || 0));
+  const [count, rows] = await Promise.all([
+    db.prepare(
+      "SELECT COUNT(*) AS total FROM document_objects WHERE organization_id = ?",
+    ).bind(organizationId).first<{ total: number }>(),
+    db.prepare(`
+      SELECT id, organization_id, uploaded_by, storage_path, file_name, mime_type,
+             byte_size, sha256, chunk_count, created_at
+      FROM document_objects
+      WHERE organization_id = ?
+      ORDER BY created_at DESC, id DESC
+      LIMIT ? OFFSET ?
+    `).bind(organizationId, boundedLimit, boundedOffset).all<StoredDocument>(),
+  ]);
+  return { documents: rows.results, total: Number(count?.total ?? 0) };
+}
