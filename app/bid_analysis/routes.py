@@ -11,6 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request as UrlRequest, urlopen
 
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 
@@ -128,6 +129,9 @@ async def _parse_form(request: Request) -> tuple[str, Any, list[Any]]:
 
 
 def _error_response(exc: Exception) -> JSONResponse:
+    if isinstance(exc, HTTPException):
+        status = exc.status_code if 400 <= exc.status_code < 500 else 400
+        return _json({"error": "Invalid multipart upload or request body."}, status)
     if isinstance(exc, AuthenticationError):
         return _json({"error": str(exc)}, 401)
     if isinstance(exc, PermissionError):
