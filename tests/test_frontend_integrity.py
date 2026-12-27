@@ -15,6 +15,7 @@ class FrontendIntegrityTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.source = SERVER.read_text(encoding="utf-8")
         cls.function_source = (ROOT / "supabase" / "functions" / "document-intelligence" / "index.ts").read_text(encoding="utf-8")
+        cls.parser_source = (ROOT / "supabase" / "functions" / "document-intelligence" / "requirement-parser.ts").read_text(encoding="utf-8")
         cls.portal_source = (ROOT / "supabase" / "functions" / "customer-portal" / "index.ts").read_text(encoding="utf-8")
 
     def test_inline_javascript_parses(self) -> None:
@@ -111,8 +112,9 @@ class FrontendIntegrityTests(unittest.TestCase):
             "كراس",
         )
         for term in arabic_terms:
-            self.assertIn(term, self.function_source)
+            self.assertIn(term, self.parser_source)
         self.assertIn('[PAGE " + n + "]', self.function_source)
+        self.assertIn("pdfTextLines(content.items as any[])", self.function_source)
 
     def test_document_parser_uses_stored_extension_not_client_display_name(self) -> None:
         self.assertIn("const storedFileName = pathParts[2]", self.function_source)
