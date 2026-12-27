@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { resolveOrganizationAccess } from "./tenant-authorization";
+import { closeExpiredOpportunities } from "./expiry";
 
 export interface Env {
   DB: D1Database;
@@ -178,5 +179,17 @@ export default {
     // Private business routes remain closed until session validation and
     // organization-membership authorization tests pass for multiple tenants.
     return json({ error: "Not found" }, 404);
+  },
+  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    ctx.waitUntil(
+      closeExpiredOpportunities(env.DB)
+        .then((closed) => {
+          console.log(JSON.stringify({ event: "expired_opportunities_closed", count: closed }));
+        })
+        .catch((error) => {
+          console.error("Expired-opportunity job failed", error);
+          throw error;
+        }),
+    );
   },
 };
