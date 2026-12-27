@@ -11,7 +11,7 @@ from pypdf import PdfWriter
 
 from app.bid_analysis.engine import analyse_document, build_analysis_payload, compare_bids
 from app.bid_analysis.extraction import MAX_FILE_BYTES, ExtractedDocument, extract_document
-from app.bid_analysis.schemas import validate_analysis_payload
+from app.bid_analysis.schemas import Evidence, Requirement, validate_analysis_payload
 from app.bid_analysis.routes import AuthenticationError, _authenticate_workspace
 from starlette.requests import Request
 
@@ -138,6 +138,30 @@ class TenderAnalysisTests(unittest.TestCase):
             "line_items": payload["line_items"],
             "risks": payload["risks"],
         })
+
+    @patch(
+        "app.bid_analysis.engine.enrich_requirements",
+        return_value=(
+            [Requirement(
+                id="AI-REQ-001",
+                category="certifications",
+                description="A requirement invented by a mismatched AI category",
+                mandatory=True,
+                evidence=Evidence(
+                    document="tender.txt",
+                    page=None,
+                    excerpt="The contracting authority is the Ministry of Health.",
+                ),
+            )],
+            "validated_cloudflare_ai",
+        ),
+    )
+    def test_ai_cannot_assign_a_category_not_supported_by_its_evidence(self, _ai):
+        result = analyse_document(self.tender)
+        self.assertFalse(any(
+            item.description == "A requirement invented by a mismatched AI category"
+            for item in result.requirements
+        ))
 
     @patch("app.bid_analysis.engine.enrich_requirements", return_value=([], "not_configured"))
     def test_comparison_is_deterministic_and_explains_scores(self, _ai):
