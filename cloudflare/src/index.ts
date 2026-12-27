@@ -285,7 +285,7 @@ export default {
           // Expiry runs only after a complete TED refresh cycle, so stale snapshot
           // deadlines cannot close notices before their current source record is refreshed.
           const closed = sync.cycle_completed
-            ? await closeExpiredOpportunities(env.DB)
+            ? await closeExpiredOpportunities(env.DB, new Date(), "TED")
             : 0;
           console.log(JSON.stringify({
             event: "ted_opportunity_sync",
