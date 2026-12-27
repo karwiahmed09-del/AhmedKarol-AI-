@@ -22,20 +22,23 @@ All security testing must be authorized and limited to BidLens AI-owned reposito
 6. Recovery: tested backup/restore, resumable migration, row-count reconciliation, checksums for critical datasets, and documented rollback.
 7. CI: typecheck, dependency audit, CodeQL, deployment dry run, health smoke test, and negative tests for unauthenticated endpoints.
 
-## Supabase leaked-password protection
+## Password breach protection
 
-The Supabase security advisor currently reports `auth_leaked_password_protection` as disabled.
+The live Supabase project still reports `auth_leaked_password_protection` as disabled. Supabase's built-in leaked-password protection is a Pro-plan feature; do not upgrade or enable billing for this project just to clear the advisor warning.
 
-Remediation:
-1. Open the Supabase Dashboard for the BidLens AI project.
-2. Navigate to Authentication → Settings / Password Security.
-3. Enable leaked-password protection (HaveIBeenPwned-backed check).
-4. Save the setting.
-5. Re-run the project's security issues/advisors check and confirm the warning is absent.
+A free application-level replacement has been added to the Cloudflare/Better Auth migration branch:
 
-The connected Supabase tools available to this automation can inspect project issues and database resources, but do not expose an Auth configuration update action. Do not claim this control is enabled until the dashboard or authenticated Management API update succeeds and the advisor is rechecked.
+- New password creation, reset and change requests are checked against Have I Been Pwned's free Pwned Passwords range API.
+- The Worker hashes the password locally with SHA-1 because that is the API's required lookup format, sends only the first five hexadecimal hash characters, and compares the returned suffix locally. The password and full hash are never sent.
+- `Add-Padding: true` is used to reduce response-size leakage; padded entries with a count of zero are ignored.
+- The check fails closed if the provider is unavailable. Sign-in is not blocked by this check.
+- Tests cover prefix-only disclosure, positive/negative matches, provider failure, request-body preservation and the sign-in bypass.
 
-Reference: https://supabase.com/docs/guides/auth/password-security
+Important distinction: this is application-level protection for the new Better Auth routes in the migration branch. It does **not** change the Supabase Auth setting or clear the Supabase advisor warning while the live application still uses Supabase Auth. Do not mark the Supabase warning as resolved until the authentication cutover is complete or the built-in control is enabled on a paid plan.
+
+References:
+- Supabase password security: https://supabase.com/docs/guides/auth/password-security
+- HIBP Pwned Passwords range API: https://haveibeenpwned.com/API/v3
 
 ## Current verified development checks
 
