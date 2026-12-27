@@ -56,6 +56,11 @@ test("extracts standard French tender deadlines, bid security, opening and valid
   assert.ok(sections["Lots and quantities"]);
 });
 
+test("recognizes standalone possessive renewal wording", () => {
+  const sections = requirementHits("L'agrément est valable trois ans et son renouvellement doit être demandé avant son expiration.");
+  assert.ok(sections["Obligations, renewal and withdrawal"]);
+});
+
 test("Arabic accreditation requirements are classified after diacritic normalization", () => {
   const text = [
     "كراس شروط اعتماد المؤسسات",
