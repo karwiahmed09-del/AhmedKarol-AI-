@@ -4,8 +4,8 @@ import {
   listDocuments,
   readDocumentBytes,
   storeDocument,
-} from "./document-storage";
-import { findOrganizationMembership } from "./tenant-authorization";
+} from "./document-storage.ts";
+import { findOrganizationMembership } from "./tenant-authorization.ts";
 
 type SessionLookup = (headers: Headers) => Promise<{ user?: { id?: string } } | null>;
 
