@@ -62,7 +62,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: 437de6b104b3b035a2aa2b00e922388d
       - name: Verify deployed development Worker health and security headers
         run: |
-          curl --fail --silent --show-error -D /tmp/bidlens-health-headers.txt https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health | grep -q '"status":"ok"'
+          curl --fail --silent --show-error -D /tmp/bidlens-health-headers.txt https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health | tee /tmp/bidlens-health.json | grep -q '"status":"ok"'
+          grep -q '"ted_sync":' /tmp/bidlens-health.json
           grep -qi '^cache-control: no-store' /tmp/bidlens-health-headers.txt
           grep -qi '^x-content-type-options: nosniff' /tmp/bidlens-health-headers.txt
           grep -qi '^x-frame-options: DENY' /tmp/bidlens-health-headers.txt
