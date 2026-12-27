@@ -47,7 +47,7 @@ test("AI cannot invent evidence or override deterministic category classificatio
 
 test("analysis route rejects anonymous callers before touching private storage", async () => {
   let dbTouched = false;
-  const db = { prepare() { dbTouched = true; throw new Error("must not query"); } } as unknown as D1Database;
+  const db = { prepare() { dbTouched = true; throw new Error("must not query"); } };
   const request = new Request("https://dev.example/api/bid-analysis/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
