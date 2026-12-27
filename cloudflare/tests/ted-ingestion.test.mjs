@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
   normalizeTedDeadline,
-  normalizeTedNotice,
   syncTedOpportunities,
   tedDeadlineTimestamp,
 } from "../src/ted-ingestion.ts";
@@ -59,21 +58,30 @@ function realSqliteD1() {
   return { db, sqlite };
 }
 
-function tedPayload(id, deadline, totalNoticeCount = 1) {
+function supabasePayload(items, count = items.length, offset = 0) {
+  return { status: "ok", count, limit: 100, offset, opportunities: items };
+}
+
+function notice(id, overrides = {}) {
   return {
-    totalNoticeCount,
-    notices: [{
-      "publication-number": id,
-      "publication-date": "2026-12-20",
-      "notice-title": "TED test notice " + id,
-      "buyer-name": "Public buyer",
-      "buyer-country": "FR",
-      "classification-cpv": "33000000",
-      "deadline-receipt-tender-date-lot": deadline,
-      "notice-type": "Contract notice",
-    }],
+    source: "TED",
+    source_id: id,
+    title: "TED test notice " + id,
+    buyer: "Public buyer",
+    category: "33000000",
+    region: "ROU",
+    published_at: "2026-12-20+01:00",
+    deadline: "2027-01-08+02:00",
+    estimated_value: "1000 EUR",
+    url: "https://ted.europa.eu/en/notice/" + id,
+    summary: "Current TED source record",
+    status: "open",
+    ...overrides,
   };
 }
+
+const baseUrl = "https://kqnlpbqmlxwcjvaqujic.supabase.co";
+const publishableKey = "sb_publishable_test_key";
 
 test("date-only TED deadlines with offsets are normalized to inclusive calendar dates", () => {
   assert.equal(normalizeTedDeadline("2027-01-08+02:00"), "2027-01-08");
@@ -81,37 +89,29 @@ test("date-only TED deadlines with offsets are normalized to inclusive calendar 
   assert.ok(tedDeadlineTimestamp("2027-01-08+02:00") > Date.parse("2026-12-27T12:00:00Z"));
 });
 
-test("normalizes the earliest future lot deadline and marks the notice open", () => {
-  const now = new Date("2026-12-27T12:00:00Z");
-  const notice = normalizeTedNotice({
-    "publication-number": "828640-2026",
-    "deadline-receipt-tender-date-lot": ["2027-01-15+01:00", "2027-01-08+02:00"],
-  }, now);
-  assert.ok(notice);
-  assert.equal(notice.deadline, "2027-01-08");
-  assert.equal(notice.status, "open");
-});
-
-test("TED sync refreshes stale deadlines before the expiry job can close them", async () => {
+test("TED mirror refreshes stale deadlines from the current Supabase source record", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
     sqlite.prepare(
-      "INSERT INTO opportunities (source,source_id,title,url,deadline,status) " +
+      "INSERT INTO opportunities (source,source_id,title,url,region,deadline,status) " +
       "VALUES ('TED','828640-2026','Old title','https://ted.europa.eu/en/notice/828640-2026'," +
-      "'2026-12-26T14:00:00+02:00','closed')"
+      "'ROU','2026-12-26','closed')"
     ).run();
 
-    let requestBody;
-    const fetcher = async (_url, init) => {
-      requestBody = JSON.parse(init.body);
-      return Response.json(tedPayload(
-        "828640-2026",
-        ["2027-01-15+01:00", "2027-01-08+02:00"],
-      ));
+    let requestedUrl;
+    let requestedHeaders;
+    const fetcher = async (url, init) => {
+      requestedUrl = new URL(url);
+      requestedHeaders = init.headers;
+      return Response.json(supabasePayload([
+        notice("828640-2026", { deadline: "2027-01-08+02:00", title: "Current TED title" }),
+      ]));
     };
 
     const result = await syncTedOpportunities(
       db,
+      baseUrl,
+      publishableKey,
       new Date("2026-12-27T12:00:00Z"),
       fetcher,
       1,
@@ -123,44 +123,105 @@ test("TED sync refreshes stale deadlines before the expiry job can close them", 
     assert.equal(result.status, "success");
     assert.equal(result.pages_processed, 1);
     assert.equal(result.cycle_completed, false);
-    assert.match(requestBody.query, /form-type=competition/);
-    assert.equal(requestBody.limit, 250);
+    assert.equal(requestedUrl.searchParams.get("action"), "search");
+    assert.equal(requestedUrl.searchParams.get("source"), "TED");
+    assert.equal(requestedUrl.searchParams.get("limit"), "100");
+    assert.equal(requestedUrl.searchParams.get("offset"), "0");
+    assert.equal(requestedHeaders.apikey, publishableKey);
     assert.equal(row.deadline, "2027-01-08");
     assert.equal(row.status, "open");
-    assert.equal(row.title, "TED test notice 828640-2026");
+    assert.equal(row.title, "Current TED title");
   } finally {
     sqlite.close();
   }
 });
 
-test("TED pagination resumes from the saved page instead of repeating page one", async () => {
+test("TED pagination resumes from the saved offset and then advances to region partitions", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
-    const pages = [];
-    const fetcher = async (_url, init) => {
-      const request = JSON.parse(init.body);
-      pages.push(request.page);
-      return Response.json({
-        totalNoticeCount: 251,
-        notices: [{
-          "publication-number": "page-" + request.page,
-          "publication-date": "2026-12-20",
-          "notice-title": "Page " + request.page,
-          "deadline": "2027-01-08",
-        }],
+    sqlite.prepare(
+      "INSERT INTO opportunities (source,source_id,title,url,region,deadline,status) " +
+      "VALUES ('TED','existing','Existing','https://ted.europa.eu/en/notice/existing','ROU','2027-01-08','open')"
+    ).run();
+
+    const requests = [];
+    const fetcher = async (url) => {
+      const parsed = new URL(url);
+      requests.push({
+        offset: parsed.searchParams.get("offset"),
+        region: parsed.searchParams.get("region"),
       });
+      return Response.json(supabasePayload([notice("page-" + requests.length)], 251,
+        Number(parsed.searchParams.get("offset") || 0)));
     };
 
     const now = new Date("2026-12-27T12:00:00Z");
-    await syncTedOpportunities(db, now, fetcher, 1);
-    await syncTedOpportunities(db, now, fetcher, 1);
+    await syncTedOpportunities(db, baseUrl, publishableKey, now, fetcher, 1);
+    await syncTedOpportunities(db, baseUrl, publishableKey, now, fetcher, 1);
+    await syncTedOpportunities(db, baseUrl, publishableKey, now, fetcher, 1);
 
-    assert.deepEqual(pages, [1, 2]);
+    assert.deepEqual(requests, [
+      { offset: "0", region: null },
+      { offset: "100", region: null },
+      { offset: "200", region: null },
+    ]);
     const cursor = sqlite.prepare(
       "SELECT window_index,page_number FROM ted_sync_state WHERE id=1",
     ).get();
     assert.equal(cursor.window_index, 2);
     assert.equal(cursor.page_number, 1);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("TED mirror caps global pagination at the public endpoint's 10,000-row offset limit", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const result = await syncTedOpportunities(
+      db,
+      baseUrl,
+      publishableKey,
+      new Date("2026-12-27T12:00:00Z"),
+      async () => Response.json(supabasePayload([], 29_893)),
+      1,
+    );
+    const cursor = sqlite.prepare(
+      "SELECT window_total,page_number,expected_notices FROM ted_sync_state WHERE id=1",
+    ).get();
+    assert.equal(result.expected_notices, 10_000);
+    assert.equal(cursor.window_total, 10_000);
+    assert.equal(cursor.page_number, 2);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("TED mirror completes its cycle only after the global and all known region partitions", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    sqlite.prepare(
+      "INSERT INTO opportunities (source,source_id,title,url,region,deadline,status) " +
+      "VALUES ('TED','existing','Existing','https://ted.europa.eu/en/notice/existing','ROU','2027-01-08','open')"
+    ).run();
+
+    let calls = 0;
+    const result = await syncTedOpportunities(
+      db,
+      baseUrl,
+      publishableKey,
+      new Date("2026-12-27T12:00:00Z"),
+      async () => { calls += 1; return Response.json(supabasePayload([], 0)); },
+      2,
+    );
+    const state = sqlite.prepare(
+      "SELECT windows_json,last_cycle_completed_at,last_status FROM ted_sync_state WHERE id=1",
+    ).get();
+    assert.equal(calls, 2);
+    assert.equal(result.cycle_completed, true);
+    assert.equal(state.windows_json, null);
+    assert.equal(state.last_status, "success");
+    assert.ok(state.last_cycle_completed_at);
   } finally {
     sqlite.close();
   }
@@ -173,8 +234,10 @@ test("TED sync lease prevents overlapping scheduled executions", async () => {
     let fetchCalls = 0;
     const result = await syncTedOpportunities(
       db,
+      baseUrl,
+      publishableKey,
       new Date("2026-12-27T12:00:00Z"),
-      async () => { fetchCalls += 1; return Response.json(tedPayload("unused", "2027-01-08")); },
+      async () => { fetchCalls += 1; return Response.json(supabasePayload([])); },
       1,
     );
     assert.equal(result.status, "locked");
