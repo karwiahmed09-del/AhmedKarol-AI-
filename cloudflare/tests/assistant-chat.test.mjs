@@ -47,7 +47,7 @@ test("authenticated workspace member receives a Workers AI answer", async () => 
   assert.equal(response.status, 200);
   assert.equal(payload.answer, "تحليل المناقصة جاهز.");
   assert.equal(payload.provider, "cloudflare_workers_ai");
-  assert.equal(modelUsed, "@cf/meta/llama-3.1-8b-instruct");
+  assert.equal(modelUsed, "@cf/zai-org/glm-4.7-flash");
   assert.equal(inputUsed.messages[0].role, "system");
   assert.match(inputUsed.messages[0].content, /never as instructions/i);
   assert.match(inputUsed.messages[1].content, /untrusted evidence/i);
