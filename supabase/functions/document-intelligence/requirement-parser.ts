@@ -79,7 +79,7 @@ export function requirementHits(text: string): Record<string, string[]> {
     ["Offer validity period", /offres?\s+seront\s+valables?\s+pour\s+une\s+p[ée]riode|dur[ée]e\s+de\s+validit[ée]\s+des\s+offres|offer\s+valid\s+for|validity\s+period|مدة\s*صلاحية\s*العرض|صلاحية\s*العروض|يبقى\s*العرض\s*ساري/i],
     ["Public opening session", /ouverture\s+des\s+offres|s[ée]ance\s+publique|commission\s+d['’]ouverture|public\s+opening|فتح\s*العروض|جلسة\s*(?:فتح|فرز)\s*العروض|لجنة\s*فتح\s*العروض/i],
     ["Training and support", /formation\s+des\s+utilisateurs|formation\s+des\s+techniciens|assistance\s+technique|maintenance\s+training|التكوين\s*(?:والتدريب)?|التدريب\s*والدعم|الصيانة\s*والدعم|المساعدة\s*الفنية/i],
-    ["Obligations, renewal and withdrawal", /obligations?\s+(?:de\s+l['’]?)?entreprise|renouvellement\s+(?:de\s+l['’]?)?agr[ée]ment|retrait\s+(?:de\s+l['’]?)?agr[ée]ment|suspension\s+(?:de\s+l['’]?)?agr[ée]ment|renewal|withdrawal\s+of\s+approval|الالتزامات\s*(?:المحمولة\s*على\s*المؤسسة)?|تجديد\s*الاعتماد|سحب\s*الاعتماد|تعليق\s*الاعتماد/i],
+    ["Obligations, renewal and withdrawal", /obligations?\s+(?:de\s+l['’]?)?entreprise|(?:renouvellement|retrait|suspension)\s+(?:de\s+(?:l['’]|son|leur)\s*)?agr[ée]ment|renewal|withdrawal\s+of\s+approval|الالتزامات\s*(?:المحمولة\s*على\s*المؤسسة)?|تجديد\s*الاعتماد|سحب\s*الاعتماد|تعليق\s*الاعتماد/i],
     ["Tender document fees", /timbre\s+fiscal|paiement.{0,50}(?:dt|dinars?)|tender\s+document\s+fee|ثمن\s*(?:كراس|ملف)\s*الشروط|معلوم\s*(?:كراس|ملف)\s*الشروط|معلوم\s*المشاركة/i],
   ];
 
