@@ -173,6 +173,20 @@ class TenderAnalysisTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_analysis_payload({"document_name": "x", "requirements": "not-list", "line_items": [], "risks": []})
 
+    def test_non_finite_numeric_output_is_rejected(self):
+        payload = {
+            "document_name": "bid.xlsx",
+            "requirements": [],
+            "line_items": [{
+                "description": "Ventilator", "quantity": float("nan"),
+                "unit_price": 100.0, "total_price": 100.0, "currency": "TND",
+                "evidence": {"document": "bid.xlsx", "page": 1, "excerpt": "Ventilator 1 100 TND"},
+            }],
+            "risks": [],
+        }
+        with self.assertRaises(ValueError):
+            validate_analysis_payload(payload)
+
 
 if __name__ == "__main__":
     unittest.main()
