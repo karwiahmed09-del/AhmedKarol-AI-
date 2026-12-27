@@ -34,8 +34,11 @@ def _json(data: Any, status: int = 200) -> JSONResponse:
 
 
 def _configuration() -> tuple[str, str]:
-    base = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
-    key = (os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY") or "").strip()
+    # These are the same browser-safe project settings already used by the existing workspace.
+    # Environment overrides are supported for staging and self-hosted deployments.
+    base = os.getenv("SUPABASE_URL", "https://kqnlpbqmlxwcjvaqujic.supabase.co").strip().rstrip("/")
+    key = (os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY") or
+           "sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA").strip()
     return base, key
 
 
