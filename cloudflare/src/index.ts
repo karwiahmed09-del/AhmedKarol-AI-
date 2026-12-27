@@ -1,9 +1,9 @@
 import { betterAuth } from "better-auth";
-import { resolveOrganizationAccess } from "./tenant-authorization";
-import { closeExpiredOpportunities } from "./expiry";
-import { checkAuthPasswordRequest } from "./password-security";
-import { handlePrivateDocumentRequest } from "./document-routes";
-import { resolveSupabaseBearerSession } from "./supabase-session";
+import { resolveOrganizationAccess } from "./tenant-authorization.ts";
+import { closeExpiredOpportunities } from "./expiry.ts";
+import { checkAuthPasswordRequest } from "./password-security.ts";
+import { handlePrivateDocumentRequest } from "./document-routes.ts";
+import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 
 export interface Env {
   DB: D1Database;
