@@ -220,17 +220,28 @@ async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown
     const [analysisA, analysisB] = await Promise.all([analysisAResponse.json() as Promise<any>, analysisBResponse.json() as Promise<any>]);
     diagnostics.analysis = { company_a_status: analysisAResponse.status, company_b_status: analysisBResponse.status, company_a_body: analysisA, company_b_body: analysisB, cross_status: analysisCrossResponse.status };
     checks.company_a_analysis_detects_deadline_and_bid_security =
-      analysisAResponse.status === 200 && analysisA.deadline === "2027-02-12" && analysisA.requirements?.some((item: any) => item.category === "bid_security" && item.mandatory);
+      analysisAResponse.status === 200 && analysisA.data?.deadline === "2027-02-12" && analysisA.data?.requirements?.some((item: any) => item.category === "bid_security" && item.mandatory);
     checks.company_b_analysis_detects_deadline_and_performance_security =
-      analysisBResponse.status === 200 && analysisB.deadline === "2027-03-01" && analysisB.requirements?.some((item: any) => item.category === "performance_security" && item.mandatory);
+      analysisBResponse.status === 200 && analysisB.data?.deadline === "2027-03-01" && analysisB.data?.requirements?.some((item: any) => item.category === "performance_security" && item.mandatory);
     checks.cross_company_analysis_is_denied = analysisCrossResponse.status === 404;
 
-    const [deleteA, deleteB] = await Promise.all([
-      handlePrivateDocumentRequest(privateRequest(orgA, cookieA, "DELETE", docA), env.DB, orgA, docA, sessionLookup),
-      handlePrivateDocumentRequest(privateRequest(orgB, cookieB, "DELETE", docB), env.DB, orgB, docB, sessionLookup),
+    const [memberA, memberB, metadataA, metadataB] = await Promise.all([
+      env.DB.prepare("SELECT role FROM organization_members WHERE organization_id = ? AND user_id = ?").bind(orgA, userA).first<any>(),
+      env.DB.prepare("SELECT role FROM organization_members WHERE organization_id = ? AND user_id = ?").bind(orgB, userB).first<any>(),
+      env.DB.prepare("SELECT uploaded_by FROM document_objects WHERE id = ?").bind(docA).first<any>(),
+      env.DB.prepare("SELECT uploaded_by FROM document_objects WHERE id = ?").bind(docB).first<any>(),
     ]);
+    diagnostics.delete_preconditions = {
+      company_a_role: memberA?.role ?? null,
+      company_b_role: memberB?.role ?? null,
+      company_a_uploader_matches: metadataA?.uploaded_by === userA,
+      company_b_uploader_matches: metadataB?.uploaded_by === userB,
+    };
+    const deleteA = await handlePrivateDocumentRequest(privateRequest(orgA, cookieA, "DELETE", docA), env.DB, orgA, docA, sessionLookup);
+    const deleteB = await handlePrivateDocumentRequest(privateRequest(orgB, cookieB, "DELETE", docB), env.DB, orgB, docB, sessionLookup);
+    const remaining = await env.DB.prepare("SELECT COUNT(*) AS total FROM document_objects WHERE id IN (?, ?)").bind(docA, docB).first<any>();
     checks.owners_can_delete_their_own_documents = deleteA.status === 204 && deleteB.status === 204;
-    diagnostics.deletes = { company_a_status: deleteA.status, company_b_status: deleteB.status };
+    diagnostics.deletes = { company_a_status: deleteA.status, company_b_status: deleteB.status, remaining_after_delete: Number(remaining?.total ?? -1) };
   } catch (cause) {
     error = cause instanceof Error ? cause.message : "tenant_acceptance_failed";
   }
