@@ -49,6 +49,14 @@ function toBytes(value: unknown): Uint8Array {
   if (ArrayBuffer.isView(value)) {
     return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   }
+  // Cloudflare D1 may materialize a BLOB from first() as a numeric byte array.
+  if (Array.isArray(value)) {
+    if (value.length < 1 || value.length > DOCUMENT_CHUNK_BYTES ||
+        !value.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) {
+      throw new Error("DOCUMENT_CHUNK_INVALID");
+    }
+    return Uint8Array.from(value);
+  }
   throw new Error("DOCUMENT_CHUNK_INVALID");
 }
 
