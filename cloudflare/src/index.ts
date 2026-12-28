@@ -437,6 +437,30 @@ export default {
       return json(result, result.success ? 200 : 500);
     }
 
+    if (url.pathname === "/internal/verify-migrated-documents") {
+      if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
+      const token = url.searchParams.get("token") ?? "";
+      if (!(await isValidTestAuthToken(token))) return json({ error: "Not found" }, 404);
+      const expected = [
+        { id: "8d1fcf64-b5ae-479a-a2e4-62b201a52e25", organizationId: "175ea1e1-beb8-4bcf-b7fa-f1bcc0d609a0", fileName: "af147faf-fb05-4832-bddf-86adadc0be99_Avis_d_appel_d_offres.docx", byteSize: 16755, sha256: "cab5a73c96acd304cb7f17b9c55b199ce6f6c204faf9bea11558ef1ae336e0e8" },
+        { id: "1e0abef1-7796-4d68-8184-f9e9d53e9d0c", organizationId: "175ea1e1-beb8-4bcf-b7fa-f1bcc0d609a0", fileName: "b32bbb86-437e-4733-b167-1e3d7be31899_CCbc180808svCahierChargesAgrementEntreprise_1_.pdf", byteSize: 118392, sha256: "fad6f68994e86d47e4e2534bf762078839ebbcd1445038ef701477f7a100703" },
+        { id: "53e9b44a-3b26-4f1a-b85b-0240e398f8cb", organizationId: "175ea1e1-beb8-4bcf-b7fa-f1bcc0d609a0", fileName: "fdfc402c-7047-4cf1-8121-945f19a012fb_Avis_d_appel_d_offres.docx", byteSize: 16755, sha256: "cab5a73c96acd304cb7f17b9c55b199ce6f6c204faf9bea11558ef1ae336e0e8" },
+      ];
+      const documents = await Promise.all(expected.map(async (item) => {
+        try {
+          const stored = await readDocumentBytes(env.DB, item.organizationId, item.id);
+          return {
+            file_name: stored?.metadata.file_name ?? null,
+            bytes: stored?.bytes.byteLength ?? 0,
+            integrity_verified: Boolean(stored) && stored.bytes.byteLength === item.byteSize && stored.metadata.sha256 === item.sha256 && stored.metadata.file_name === item.fileName,
+          };
+        } catch (cause) {
+          return { file_name: item.fileName, bytes: 0, integrity_verified: false, error: cause instanceof Error ? cause.message : "read_failed" };
+        }
+      }));
+      return json({ success: documents.every((item) => item.integrity_verified), documents });
+    }
+
     if (url.pathname === "/api/bid-analysis/analyze" && request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: {
         "Access-Control-Allow-Origin": "*",
