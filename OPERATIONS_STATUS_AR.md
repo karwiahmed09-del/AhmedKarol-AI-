@@ -227,10 +227,18 @@
 - أضيفت حزم OCR مثبتة الإصدارات إلى `requirements.txt`، وتثبيت Tesseract وبيانات ara/fra/eng في Docker وGitHub CI، واختبار انحدار يولّد PDF مصوراً ويستخرج منه موعداً تجريبياً.
 - اختبار OCR معزول في بيئة التنفيذ نجح على PDF مصور: استخرج النص `SUBMISSION DEADLINE 2027-02-12` وأظهر التحذير `OCR-processed (ara+fra+eng)`. هذا اختبار للمحرك على ملف تجريبي، وليس بعد اختباراً للملف PDF القديم من Supabase.
 - **حد تكامل مهم:** هذا التنفيذ موجود في مستخرج Python ضمن وحدة تحليل العطاءات؛ مسار تحليل الوثائق الخاص في Cloudflare Worker ما زال يقبل TXT/CSV فقط ويرفض PDF/DOCX/XLSX بمسار `FORMAT_REQUIRES_DOCUMENT_EXTRACTION`. يلزم توحيد/ربط مستخرج OCR مع مسار الوثائق المخزنة في D1 قبل ادعاء أن OCR أصبح متاحاً لكل ملفات مساحة العمل.
-- GitHub connector لم يبدأ تشغيل Actions جديدة على commits OCR الأخيرة حتى وقت التوثيق؛ لذلك لا أعتبر اختبارات CI أو بناء Docker على هذه التغييرات ناجحة قبل ظهور run جديد ناجح.
+- بعد إضافة OCR، شُغّلت GitHub Actions على commit `6335cfe78ce5db94f4b409270079e75736a96c65`: اختبارات Python **43 passed** (وتشمل اختبار PDF مصور يحوي نصاً عربياً وإنجليزياً)، وCloudflare Worker CI **59 tests passed** مع typecheck وD1 migrations وWrangler dry-run، وفحص CodeQL نجح للـPython وJavaScript/TypeScript، وبناء Docker الإنتاجي نجح.
 
 ## قبول النسخة المنشورة — فحص حي 28 ديسمبر 2026
 - فحص مباشر عبر جلب حي لبيئة التطوير: `/health` أعاد HTTP 200 و`status=ok` وD1 متصل؛ `/` أعاد HTTP 200 وعرض واجهة البحث العربية؛ وواجهة `/api/opportunities?source=HAICOP&region=TUN&limit=3` أعادت HTTP 200 وثلاث نتائج فعلية.
 - جلسة Better Auth المجهولة أعادت `null`، وطلب قائمة وثائق مؤسسة دون جلسة أعاد HTTP 401؛ هذا يثبت حدود الوصول المجهول فقط ولا يثبت دخول الحساب أو عزل مؤسستين حقيقيتين.
 - صفحة `/account-migration` أعادت HTTP 200، لكن Turnstile ما زال جزءاً من مسار النقل، ولا يوجد credential row في D1. لا يوجد اعتماد للإطلاق التجاري.
 - بعد خفض Cron إلى مرة يومياً عند 04:00 UTC، لم تسجل D1 Insights أي استخدام في نافذة 18:56–19:05 UTC. هذه نافذة قصيرة وليست دليلاً على استقرار الاستهلاك اليومي؛ يجب قياس ما بعد reset في 29 ديسمبر.
+
+
+## نتائج التحقق على أحدث commit — 28 ديسمبر 2026
+- أحدث فرع: `migration/cloudflare-native`، commit `6335cfe78ce5db94f4b409270079e75736a96c65`.
+- GitHub CI #52363612129: **43 اختبار Python ناجحاً**، Type-check وظائف Supabase ناجح، وبناء Docker الإنتاجي ناجح بعد تثبيت Tesseract.
+- Cloudflare Worker CI #52363612173: **59 اختباراً ناجحاً**، TypeScript typecheck، tenant isolation، D1 migrations محلية وWrangler dry-run كلها ناجحة.
+- CodeQL #52363612209: تحليل Python وJavaScript/TypeScript ناجح.
+- هذه النتائج تتحقق من الكود والاختبارات في CI، لكنها لا تعني أن OCR تم ربطه بعد بمسار وثائق D1 أو أن نقل الحسابات/الملفات أو اختبار شركتين فعليتين قد اكتمل.
