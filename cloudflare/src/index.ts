@@ -452,7 +452,7 @@ export default {
           return {
             file_name: stored?.metadata.file_name ?? null,
             bytes: stored?.bytes.byteLength ?? 0,
-            integrity_verified: Boolean(stored) && stored.bytes.byteLength === item.byteSize && stored.metadata.sha256 === item.sha256 && stored.metadata.file_name === item.fileName,
+            integrity_verified: stored !== null && stored.bytes.byteLength === item.byteSize && stored.metadata.sha256 === item.sha256 && stored.metadata.file_name === item.fileName,
           };
         } catch (cause) {
           return { file_name: item.fileName, bytes: 0, integrity_verified: false, error: cause instanceof Error ? cause.message : "read_failed" };
