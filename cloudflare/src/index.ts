@@ -6,6 +6,7 @@ import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
+import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 
 export interface Env {
@@ -235,12 +236,17 @@ export default {
           "SELECT last_status, last_started_at, last_finished_at, last_cycle_completed_at, " +
           "pages_processed, notices_processed, expected_notices FROM ted_sync_state WHERE id = 1"
         ).first();
+        const haicopSync = await env.DB.prepare(
+          "SELECT last_status, last_started_at, last_finished_at, last_sync_at, " +
+          "pages_processed, notices_processed, total_available FROM haicop_sync_state WHERE id = 1"
+        ).first();
         return json({
           status: "ok",
           service: "bidlens-ai-cloudflare-dev",
           database: "connected",
           runtime: "cloudflare-workers",
           ted_sync: sync ?? { last_status: "not_initialized" },
+          haicop_sync: haicopSync ?? { last_status: "not_initialized" },
         });
       } catch {
         return json({ status: "degraded", database: "unavailable" }, 503);
@@ -317,6 +323,21 @@ export default {
         })
         .catch((error) => {
           console.error("TED opportunity sync failed", error);
+          throw error;
+        }),
+    );
+    ctx.waitUntil(
+      syncHaicopOpportunities(env.DB)
+        .then(async (sync) => {
+          const closed = await closeExpiredOpportunities(env.DB, new Date(), "HAICOP");
+          console.log(JSON.stringify({
+            event: "haicop_opportunity_sync",
+            ...sync,
+            expired_opportunities_closed: closed,
+          }));
+        })
+        .catch((error) => {
+          console.error("HAICOP opportunity sync failed", error);
           throw error;
         }),
     );
