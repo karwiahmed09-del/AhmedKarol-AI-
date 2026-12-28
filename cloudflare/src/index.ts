@@ -59,6 +59,7 @@ async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown
   const appUrl = env.APP_URL || "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev";
   const docs: string[] = [];
   const checks: Record<string, boolean> = {};
+  const diagnostics: Record<string, unknown> = {};
   let error: string | null = null;
   let cleanup = false;
   const sessionLookup = (headers: Headers) => getRequestSession(headers, env);
@@ -150,6 +151,7 @@ async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown
     const docB = String(uploadBData?.data?.id || "");
     if (!docA || !docB) throw new Error("document_id_missing");
     docs.push(docA, docB);
+    diagnostics.uploads = { company_a_status: uploadA.status, company_b_status: uploadB.status, ids_created: 2 };
 
     const [listA, listB, listCrossAB, listCrossBA] = await Promise.all([
       handlePrivateDocumentRequest(privateRequest(orgA, cookieA, "GET"), env.DB, orgA, null, sessionLookup),
@@ -170,7 +172,9 @@ async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown
     ]);
     const [downloadAText, downloadBText] = await Promise.all([downloadA.text(), downloadB.text()]);
     checks.own_document_downloads_match = downloadA.status === 200 && downloadB.status === 200 && downloadAText === textA && downloadBText === textB;
+    diagnostics.downloads = { company_a_status: downloadA.status, company_b_status: downloadB.status, company_a_text: downloadAText, company_b_text: downloadBText, expected_a_length: textA.length, expected_b_length: textB.length };
     checks.cross_company_download_and_delete_are_denied = crossDownload.status === 404 && crossDelete.status === 404;
+    diagnostics.cross_access = { download_status: crossDownload.status, delete_status: crossDelete.status };
 
     const analysisRequestA = new Request(new URL("/api/bid-analysis/analyze", appUrl), {
       method: "POST", headers: { Cookie: cookieA, "Content-Type": "application/json" },
@@ -190,6 +194,7 @@ async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown
       handleBidAnalysisRequest(analysisCross, env.DB, sessionLookup, undefined),
     ]);
     const [analysisA, analysisB] = await Promise.all([analysisAResponse.json() as Promise<any>, analysisBResponse.json() as Promise<any>]);
+    diagnostics.analysis = { company_a_status: analysisAResponse.status, company_b_status: analysisBResponse.status, company_a_body: analysisA, company_b_body: analysisB, cross_status: analysisCrossResponse.status };
     checks.company_a_analysis_detects_deadline_and_bid_security =
       analysisAResponse.status === 200 && analysisA.deadline === "2027-02-12" && analysisA.requirements?.some((item: any) => item.category === "bid_security" && item.mandatory);
     checks.company_b_analysis_detects_deadline_and_performance_security =
@@ -201,6 +206,7 @@ async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown
       handlePrivateDocumentRequest(privateRequest(orgB, cookieB, "DELETE", docB), env.DB, orgB, docB, sessionLookup),
     ]);
     checks.owners_can_delete_their_own_documents = deleteA.status === 204 && deleteB.status === 204;
+    diagnostics.deletes = { company_a_status: deleteA.status, company_b_status: deleteB.status };
   } catch (cause) {
     error = cause instanceof Error ? cause.message : "tenant_acceptance_failed";
   }
@@ -217,6 +223,7 @@ async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown
     accounts_tested: 2,
     organizations_tested: 2,
     checks,
+    diagnostics,
     cleanup: cleanup ? "complete" : "failed",
     ...(error ? { error } : {}),
   };
