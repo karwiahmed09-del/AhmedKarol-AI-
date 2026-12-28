@@ -40,6 +40,7 @@ binding = "DB"
 database_name = "bidlens-ai-dev"
 database_id = "5b23ed99-d4c2-4f96-a949-9d964e66c25f"
 
-# This isolated development Worker is deployed by GitHub Actions only when its Cloudflare token is configured.
+# This isolated development Worker uses one daily sync cycle to stay within
+# the D1 free daily row-write quota while migration and acceptance tests run.
 [triggers]
-crons = ["0 * * * *"]
+crons = ["0 4 * * *"]
