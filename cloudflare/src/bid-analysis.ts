@@ -16,9 +16,9 @@ const MAX_TEXT_CHARS = 1_200_000;
 const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["submission_deadline", /deadline|closing date|submission date|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم/i],
   ["contractor_authorization", /contractor accreditation|contractor authorization|agrément (?:de l'entreprise|des entreprises)|ممارسة نشاط مقاول|كرّاس الشروط المتعلق بممارسة نشاط مقاول|كراس الشروط المتعلق بممارسة نشاط مقاول|المصادقة على المقاولات|الترخيص بممارسة النشاط/i],
+  ["required_documents", /required documents|supporting documents|documents? à fournir|الوثائق التالية|نسخة من القانون الأساسي|نسخة من مضمون السجل التجاري|نسخة من إشهار الشركة|نسخة من الميزانية المالية/i],
   ["company_registration", /company registration|commercial register|registre de commerce|registre commercial|المعرف الجبائي|السجل التجاري|مضمون السجل التجاري|القانون الأساسي|إشهار الشركة|تأسيس شركة|المقر الاجتماعي/i],
   ["social_security_compliance", /social security registration|social security clearance|CNSS|الصندوق الوطني للضمان الاجتماعي|الانخراط بالصندوق|شهادة الانخراط/i],
-  ["required_documents", /required documents|supporting documents|documents? à fournir|الوثائق التالية|نسخة من القانون الأساسي|نسخة من مضمون السجل التجاري|نسخة من إشهار الشركة|نسخة من الميزانية المالية/i],
   ["human_resources", /human resources|qualified personnel|staff qualifications|الإمكانيات البشرية|الإمكانات البشرية|الأعوان|الشهادات.{0,40}الاختصاص|سنة التخرج|الموارد البشرية/i],
   ["equipment_and_assets", /equipment and assets|available equipment|proof of ownership|الإمكانيات المادية|الإمكانات المادية|المعدات|وثيقة ثبوت الملكية|عقود الإيجار المالي/i],
   ["professional_insurance", /professional liability insurance|civil liability insurance|assurance responsabilité civile|عقد تأمين|المسؤولية المدنية|تأمين المسؤولية|التأمين العشري/i],
