@@ -31,19 +31,31 @@ button:disabled{opacity:.6;cursor:wait}#status{min-height:28px;margin-top:14px;w
 <p id="status" role="status" aria-live="polite"></p>
 <p class="small">هذه الخطوة لا تحذف حسابك القديم. سنبقيه متاحاً حتى يتم التأكد من نجاح الدخول الجديد.</p>
 </main>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<div id="turnstile" style="margin-top:16px" aria-label="التحقق الأمني"></div>
 <script nonce="${nonce}">
 const form=document.getElementById("migration-form");
 const button=document.getElementById("submit");
 const status=document.getElementById("status");
+let captchaToken="";
+let captchaWidget=null;
+function onCaptchaSuccess(token){captchaToken=token;captchaToken="";if(window.turnstile&&captchaWidget!==null)window.turnstile.reset(captchaWidget);button.disabled=true;}
+function onCaptchaExpired(){captchaToken="";button.disabled=true;status.textContent="انتهت صلاحية التحقق الأمني. أعد التحقق للمتابعة.";}
+function onCaptchaError(){captchaToken="";button.disabled=true;status.textContent="تعذّر تحميل التحقق الأمني. أعد تحميل الصفحة.";}
+window.onCaptchaSuccess=onCaptchaSuccess;
+window.onCaptchaExpired=onCaptchaExpired;
+window.onCaptchaError=onCaptchaError;
+button.disabled=true;
+const captchaTimer=setInterval(()=>{if(window.turnstile&&captchaWidget===null){captchaWidget=window.turnstile.render("#turnstile",{sitekey:"0x4AAAAAAHCZ_9tAMkEk-xsi",callback:onCaptchaSuccess,"expired-callback":onCaptchaExpired,"error-callback":onCaptchaError,theme:"light"});clearInterval(captchaTimer);}},250);
 form.addEventListener("submit",async(event)=>{
   event.preventDefault();button.disabled=true;status.textContent="جارٍ التحقق والنقل…";
   const email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
   try{
-    const response=await fetch("/api/auth/migrate-legacy-password",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+    const response=await fetch("/api/auth/migrate-legacy-password",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,captchaToken})});
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||"تعذّر نقل الحساب.");
-    document.getElementById("password").value="";
+    document.getElementById("password").value="";captchaToken="";
     status.textContent="تم نقل كلمة المرور وإنشاء جلسة Cloudflare بنجاح. يمكنك الآن استخدام تسجيل الدخول الجديد.";
     form.hidden=true;
   }catch(error){status.textContent=error instanceof Error?error.message:"حدث خطأ غير متوقع.";button.disabled=false;}
@@ -56,7 +68,7 @@ form.addEventListener("submit",async(event)=>{
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "X-Frame-Options": "DENY",
