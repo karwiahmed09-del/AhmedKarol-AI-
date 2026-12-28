@@ -180,3 +180,52 @@ test("rejects unsupported extensions and empty documents", async () => {
     sqlite.close();
   }
 });
+
+
+test("rejects a document whose stored chunk bytes were modified after upload", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    await storeDocument(db, {
+      id: "doc-tampered",
+      organizationId: "org-alpha",
+      uploaderId: "user-alice",
+      fileName: "integrity.pdf",
+      mimeType: "application/pdf",
+      bytes: new Uint8Array([10, 20, 30, 40, 50]),
+    });
+    sqlite.prepare(
+      "UPDATE document_object_chunks SET chunk_bytes = ? WHERE object_id = ? AND chunk_index = 0",
+    ).run(new Uint8Array([10, 20, 30, 41, 50]), "doc-tampered");
+
+    await assert.rejects(
+      readDocumentBytes(db, "org-alpha", "doc-tampered"),
+      /DOCUMENT_CHECKSUM_MISMATCH/,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("rejects missing chunks rather than returning truncated document bytes", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    await storeDocument(db, {
+      id: "doc-missing-chunk",
+      organizationId: "org-alpha",
+      uploaderId: "user-alice",
+      fileName: "multi-part.pdf",
+      mimeType: "application/pdf",
+      bytes: new Uint8Array(DOCUMENT_CHUNK_BYTES + 12).fill(7),
+    });
+    sqlite.prepare(
+      "DELETE FROM document_object_chunks WHERE object_id = ? AND chunk_index = 1",
+    ).run("doc-missing-chunk");
+
+    await assert.rejects(
+      readDocumentBytes(db, "org-alpha", "doc-missing-chunk"),
+      /DOCUMENT_CHUNK_MISSING/,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
