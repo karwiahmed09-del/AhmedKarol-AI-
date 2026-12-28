@@ -72,7 +72,7 @@ async function handleLegacyCredentialTransfer(request: Request, env: Env): Promi
   const passwordHash = typeof body.passwordHash === "string" ? body.passwordHash : "";
   // One-time, single-account migration. Never accept a caller-selected user ID.
   if (userId !== "a50f2489-318a-463e-bc5a-155d34a331eb" ||
-      !/^\\$2[aby]\\$10\\$[./A-Za-z0-9]{53}$/.test(passwordHash)) {
+      !/^\$2[aby]\$10\$[./A-Za-z0-9]{53}$/.test(passwordHash)) {
     return json({ error: "Invalid migration payload" }, 400);
   }
 
