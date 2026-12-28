@@ -24,14 +24,15 @@ All security testing must be authorized and limited to BidLens AI-owned reposito
 
 ## Anonymous-access policy review
 
-The Supabase advisor also reports an anonymous-access policy warning. A direct read-only inspection found:
+The Supabase security advisor reports 16 anonymous-access findings. A read-only inspection of the listed resources on 2026-12-28 found:
 
-- Row-level security is enabled on all 18 public application tables.
-- No `anon` table grants for SELECT, INSERT, UPDATE or DELETE were found on customer-data tables.
-- `plan_catalog` is intentionally public-read. The other observed public-role policies are scoped to the current database role on `cron.job` / `cron.job_run_details`, or explicitly deny public client access to invitations and sync-control data.
-- `auth.users` currently contains one user and zero anonymous users.
+- RLS is enabled on each of the 13 listed public application tables checked.
+- The anon role has no SELECT, INSERT, UPDATE or DELETE table grants on those 13 customer-data tables.
+- storage.objects has grants for the anon role, but RLS is enabled and the inspected storage policies are scoped to authenticated; no anonymous storage policy was present in the inspected policy list.
+- cron.job and cron.job_run_details have RLS enabled, public-role policies constrained by username = CURRENT_USER, and anon SELECT grants (plus DELETE on job_run_details). These require a deliberate cron-role review; do not drop them blindly.
+- The advisor finding is therefore not evidence that the listed organization, profile, document, assessment or assistant tables are directly readable by anon. It is also not yet resolved: the cron and storage grants/policies still need a role-aware review, and the Auth anonymous-sign-in setting was not changed.
 
-This does not prove that anonymous sign-in is disabled. Confirm the Auth anonymous-sign-in setting before calling the advisor warning resolved. Do not remove tenant RLS policies or cron policies blindly; the current database checks did not show direct anonymous grants to organization, document, assessment or conversation data.
+Do not mark this advisor warning resolved until the remaining cron/storage findings are reviewed and the advisor is re-run.
 
 ## Password breach protection
 
@@ -53,20 +54,19 @@ References:
 
 ## Current verified development checks
 
-Latest verified GitHub Actions runs for PR head commit `e7eceef85a5187f15cb10197f3d18e97ab37a817` (2026-12-27):
+Verified on 2026-12-28 against PR #18 head c3cc089ae552f2391f501efbf4048d134d9192df:
 
-- Cloudflare Worker CI run **#275** passed typecheck, all Worker unit tests (including tenant-isolation, deadline-expiry, private-document storage and password-breach checks), isolated local D1 migrations, Wrangler dry-run/config validation, schedule validation, and source-level security-header checks.
-- Important: the same run **skipped** the development Worker deployment and every live Worker smoke-test step because `CLOUDFLARE_API_TOKEN` was not configured in GitHub Actions. Therefore run #275 is not evidence of a fresh dev deployment or live endpoint acceptance.
-- GitHub CI run **#601** passed the Python/unit-test checks, Supabase Edge Function type-check, and production Docker image build.
-- CodeQL run **#183** completed successfully for JavaScript/TypeScript and Python. A successful scan run is not a substitute for reviewing the repository's code-scanning alerts; do not claim a clean vulnerability inventory until those alerts are accessible and reviewed.
-- Cloudflare's Git integration separately reported a successful PR preview deployment for commit `e7eceef` to `bidlens-ai-edge` at `https://34ef2c62-bidlens-ai-edge.bidlens-ai.workers.dev`. This is a PR preview, not proof that the development Worker or production customer routes have passed acceptance tests.
-- The development D1 database contains 34,431 public opportunities across seven sources, matching Supabase by row count and source count. Status distribution is still different: D1 has 20 more open and 20 fewer closed notices.
-- The development D1 database also contains one test workspace. This is not proof of production multi-tenant readiness.
-- The D1 private-document migration and storage helper are committed to the branch and pass local SQLite tests, but the new migration has not been applied to the live D1 database and no upload/download/delete routes are exposed yet.
-- The scheduled deadline-expiry handler and 15-minute cron are configured in the branch but have not been deployed to the development Worker.
-- The deployed development Worker still exposes only health and public opportunity search; authentication and private document routes remain closed.
-- Supabase remains active. Three private binary objects (151,902 bytes total) remain in Supabase Storage. Supabase Auth credentials and sessions have not been migrated.
-- No production Worker deployment, DNS change, Supabase function deployment, Supabase cron change, or Render service change was made during this audit.
+- GitHub Actions: Cloudflare Worker CI #276 passed; general CI #602 passed (Python/unit tests, Supabase Edge Function type-check and Docker build); CodeQL #184 passed for JavaScript/TypeScript and Python.
+- Cloudflare Workers Builds manual build 55630b1d-9d5a-4a92-b782-9f9660417704 completed successfully and deployed development Worker version ebc2c337-9c47-471f-9b20-60a5f30e295c. The remote D1 migration step reported 'No migrations to apply'.
+- The Cloudflare build ran 48 Worker tests: 48 passed, 0 failed, 0 skipped. This is automated test evidence, not a substitute for real customer-account acceptance.
+- Live read-only smoke checks against https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev: GET /health returned HTTP 200 with database connected; GET /api/opportunities?limit=2 returned HTTP 200; GET /api/organizations/smoke-test-org/documents returned HTTP 401 with 'Authentication required'.
+- The TED filter returned HTTP 200 and records. The tested source=TUNEPS and region=TUN filters each returned zero records. This development index therefore does not currently demonstrate Tunisian tender coverage through those filters.
+- The health response reported TED sync status success, 22,653 notices processed against 23,148 expected, and last_cycle_completed_at null. Do not describe the TED synchronization cycle as complete.
+- The GitHub Actions Cloudflare deploy/live-smoke steps remain skipped because CLOUDFLARE_API_TOKEN is not configured in GitHub Actions. The successful deployment above used the separate Cloudflare Workers Builds integration; it does not retroactively make those GitHub steps pass.
+- Supabase project remains ACTIVE_HEALTHY; its organization is on the Free plan. Supabase documentation states built-in leaked-password protection is available on Pro and above. The advisor warning remains unresolved; do not enable billing or claim the setting is fixed.
+- Supabase Edge Functions remain active: bidlens-api v40, customer-portal v27, and document-intelligence v36.
+- PR #18 remains draft and unmerged. No production Worker, DNS, Supabase schema/function, customer file, or Render service was changed by this development deployment.
+- Still unverified: real signup/login and session lifecycle; upload/download/delete with a real user; isolation between two real organizations/accounts; scanned-PDF OCR; customer email; billing; and production acceptance. The dev Worker smoke tests above do not satisfy these release gates.
 
 ## Incident handling
 
