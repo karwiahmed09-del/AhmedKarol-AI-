@@ -52,63 +52,6 @@ async function getRequestSession(headers: Headers, env: Env) {
   return resolveSupabaseBearerSession(headers, env);
 }
 
-async function handleLegacyCredentialTransfer(request: Request, env: Env): Promise<Response> {
-  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) return json({ error: "Transfer validation unavailable" }, 503);
-  const suppliedSecret = request.headers.get("x-bidlens-transfer-secret") || "";
-  if (suppliedSecret.length < 64 || suppliedSecret.length > 256) return json({ error: "Unauthorized" }, 401);
-
-  const declaredLength = Number(request.headers.get("Content-Length") || "0");
-  if (declaredLength > 4096) return json({ error: "Request too large" }, 413);
-  let payload: unknown;
-  try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 4096) return json({ error: "Request too large" }, 413);
-    payload = JSON.parse(raw);
-  } catch { return json({ error: "Invalid request" }, 400); }
-  if (!payload || typeof payload !== "object") return json({ error: "Invalid request" }, 400);
-  const body = payload as Record<string, unknown>;
-  const userId = typeof body.userId === "string" ? body.userId : "";
-  const passwordHash = typeof body.passwordHash === "string" ? body.passwordHash : "";
-  // One-time, single-account migration. Never accept a caller-selected user ID.
-  if (userId !== "a50f2489-318a-463e-bc5a-155d34a331eb" ||
-      !/^\$2[aby]\$10\$[./A-Za-z0-9]{53}$/.test(passwordHash)) {
-    return json({ error: "Invalid migration payload" }, 400);
-  }
-
-  let supabaseUrl: URL;
-  try { supabaseUrl = new URL(env.SUPABASE_URL); } catch { return json({ error: "Transfer validation unavailable" }, 503); }
-  if (supabaseUrl.protocol !== "https:" || !supabaseUrl.hostname.endsWith(".supabase.co")) {
-    return json({ error: "Transfer validation unavailable" }, 503);
-  }
-  let validation: Response;
-  try {
-    validation = await fetch(new URL("/functions/v1/bidlens-api?action=verify-credential-transfer", supabaseUrl), {
-      method: "POST",
-      headers: {
-        apikey: env.SUPABASE_PUBLISHABLE_KEY,
-        "Content-Type": "application/json",
-        "x-bidlens-transfer-secret": suppliedSecret,
-      },
-      body: "{}",
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch { return json({ error: "Transfer authorization unavailable" }, 503); }
-  if (!validation.ok) return json({ error: "Unauthorized" }, 401);
-
-  const user = await env.DB.prepare('SELECT id FROM "user" WHERE id = ? AND emailVerified = 1')
-    .bind(userId).first<{ id: string }>();
-  if (!user) return json({ error: "Target account not found or not verified" }, 404);
-  const credential = await env.DB.prepare("SELECT id FROM account WHERE userId = ? AND providerId = 'credential' LIMIT 1")
-    .bind(userId).first();
-  if (credential) return json({ error: "Credential already migrated" }, 409);
-
-  const now = Date.now();
-  await env.DB.prepare("INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, 'credential', ?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), userId, userId, passwordHash, now, now).run();
-  return json({ status: "migrated", userId });
-}
-
 function createAuth(env: Env) {
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
     throw new Error("AUTH_SECRET_NOT_CONFIGURED");
@@ -347,11 +290,6 @@ export default {
       } catch {
         return json({ error: "Authorization service unavailable" }, 503);
       }
-    }
-
-    if (url.pathname === "/internal/migrate-legacy-credential") {
-      try { return await handleLegacyCredentialTransfer(request, env); }
-      catch { return json({ error: "Credential transfer failed safely" }, 503); }
     }
 
     if (url.pathname === "/api/auth/migrate-legacy-password") {
