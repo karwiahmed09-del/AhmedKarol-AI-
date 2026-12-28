@@ -11,7 +11,10 @@
   },
   "dependencies": {
     "better-auth": "1.7.6",
-    "bcryptjs": "3.0.2"
+    "bcryptjs": "3.0.2",
+    "@stackline/xlsx": "1.0.11",
+    "mammoth": "1.13.1",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
