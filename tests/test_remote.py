@@ -50,7 +50,7 @@ class RemoteApiTests(unittest.TestCase):
         request = mocked.call_args.args[0]
         self.assertIn("/api/opportunities?", request.full_url)
         self.assertIn("source=HAICOP", request.full_url)
-        self.assertIn("region=TUN", request.full_url)
+        self.assertNotIn("region=TUN", request.full_url)
         self.assertIn("offset=40", request.full_url)
 
     @patch.dict("os.environ", {"BIDLENS_CLOUDFLARE_API_URL": "http://insecure.example.workers.dev"})
