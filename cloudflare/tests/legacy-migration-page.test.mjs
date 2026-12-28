@@ -13,7 +13,12 @@ test("legacy account migration page is same-origin, no-store, and nonce protecte
   assert.ok(nonce);
   assert.ok(html.includes(`<script nonce="${nonce}">`));
   assert.ok(html.includes("/api/auth/migrate-legacy-password"));
+  assert.ok(html.includes("challenges.cloudflare.com/turnstile/v0/api.js"));
+  assert.ok(html.includes("0x4AAAAAAHCZ_9tAMkEk-xsi"));
+  assert.ok(html.includes("gotrue_meta_security") === false);
+  assert.ok(html.includes("captchaToken"));
   assert.ok(html.includes('autocomplete="current-password"'));
+  assert.ok(csp.includes("https://challenges.cloudflare.com"));
   assert.ok(!html.includes("unsafe-inline"));
   assert.equal(response.headers.get("x-frame-options"), "DENY");
 });
