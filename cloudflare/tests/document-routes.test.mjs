@@ -187,3 +187,48 @@ test("rejects unsupported uploads and declared bodies over the 50 MiB limit", as
     assert.equal(tooLarge.status, 413);
   } finally { sqlite.close(); }
 });
+
+test("rejects streamed uploads over 50 MiB even when Content-Length is absent", async () => {
+  const { db, sqlite } = setup();
+  try {
+    let chunksSent = 0;
+    const body = new ReadableStream({
+      pull(controller) {
+        if (chunksSent >= 51) {
+          controller.close();
+          return;
+        }
+        chunksSent += 1;
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+    const request = new Request("https://worker.test/api/organizations/org-alpha/documents", {
+      method: "POST",
+      headers: {
+        cookie: "session=alice",
+        "content-type": "application/pdf",
+        "x-file-name": "oversized.pdf",
+      },
+      body,
+      duplex: "half",
+    });
+    assert.equal(request.headers.has("content-length"), false);
+
+    const response = await handlePrivateDocumentRequest(
+      request,
+      db,
+      "org-alpha",
+      null,
+      async () => ({ user: { id: "user-alice" } }),
+    );
+    assert.equal(response.status, 413);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS total FROM document_objects").get().total,
+      0,
+    );
+    assert.equal(
+      sqlite.prepare("SELECT used_bytes FROM document_storage_quota WHERE id=1").get().used_bytes,
+      0,
+    );
+  } finally { sqlite.close(); }
+});
