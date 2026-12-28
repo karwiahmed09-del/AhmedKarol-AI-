@@ -57,3 +57,33 @@ test("analysis route rejects anonymous callers before touching private storage",
   assert.equal(response.status, 401);
   assert.equal(dbTouched, false);
 });
+
+test("classifies Arabic contractor accreditation clauses without inventing a tender deadline", async () => {
+  const source = [
+    "كرّاس الشروط المتعلق بممارسة نشاط مقاول في ميدان البناء والأشغال العمومية",
+    "يجب على المقاول أن تتوفر فيه الشروط التالية:",
+    "له المعرف الجبائي وسجل تجاري.",
+    "انخراط المسؤول الأول عن المقاولة وكل الأعوان بالصندوق الوطني للضمان الاجتماعي.",
+    "له رأس مال اجتماعي يساوي أو يفوق القيمة الدنيا المحددة.",
+    "يتعين على المقاول توفير الإمكانيات البشرية والمادية والمالية.",
+    "يلتزم المقاول بإبرام عقد تأمين لضمان مسؤولياته المدنية.",
+    "تودع نسخة من القانون الأساسي ونسخة من مضمون السجل التجاري.",
+    "يمكن سحب كراس الشروط في حالات الإخلال."
+  ].join("\n");
+  const result = await analyzeExtractedText("cahier-agrement.txt", source);
+  assert.equal(result.document_type, "contractor_accreditation");
+  const categories = new Set(result.requirements.map((item) => item.category));
+  for (const expected of [
+    "contractor_authorization",
+    "company_registration",
+    "social_security_compliance",
+    "financial_capacity",
+    "human_resources",
+    "professional_insurance",
+    "required_documents",
+    "sanctions"
+  ]) assert.ok(categories.has(expected), `missing ${expected}`);
+  assert.equal(result.deadline, null);
+  assert.ok(!result.risks.some((risk) => risk.code === "DEADLINE_NOT_FOUND"));
+  assert.ok(result.requirements.some((item) => item.category === "professional_insurance" && item.mandatory));
+});
