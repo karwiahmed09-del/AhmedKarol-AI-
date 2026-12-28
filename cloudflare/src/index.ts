@@ -33,6 +33,15 @@ const json = (data: unknown, status = 200) =>
     },
   });
 
+function isValidEmailAddress(email: string): boolean {
+  if (!email || email.length > 320) return false;
+  const at = email.indexOf("@");
+  if (at <= 0 || at !== email.lastIndexOf("@")) return false;
+  const domain = email.slice(at + 1);
+  if (!domain.includes(".") || domain.startsWith(".") || domain.endsWith(".")) return false;
+  return !Array.from(email).some((character) => character.trim() === "");
+}
+
 function boundedInteger(value: string | null, fallback: number, max: number): number {
   if (value === null || value.trim() === "") return fallback;
   const parsed = Number(value);
