@@ -36,5 +36,28 @@ class RemoteApiTests(unittest.TestCase):
         self.assertIn("offset=60", request.full_url)
 
 
+    @patch.dict("os.environ", {"BIDLENS_CLOUDFLARE_API_URL": "https://bidlens-preview.example.workers.dev"})
+    @patch("app.remote.urlopen")
+    def test_haicop_search_uses_cloudflare_worker_and_adapts_response(self, mocked):
+        mocked.return_value = Response({
+            "data": [{"source": "HAICOP", "source_id": "Tender-105378", "title": "اقتناء معدات"}],
+            "pagination": {"total": 100, "limit": 20, "offset": 40, "has_more": True},
+        })
+        result = remote.remote_search("معدات", "TUN", 20, "HAICOP", 40)
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["count"], 100)
+        self.assertEqual(result["opportunities"][0]["source_id"], "Tender-105378")
+        request = mocked.call_args.args[0]
+        self.assertIn("/api/opportunities?", request.full_url)
+        self.assertIn("source=HAICOP", request.full_url)
+        self.assertIn("region=TUN", request.full_url)
+        self.assertIn("offset=40", request.full_url)
+
+    @patch.dict("os.environ", {"BIDLENS_CLOUDFLARE_API_URL": "http://insecure.example.workers.dev"})
+    def test_haicop_search_rejects_non_https_worker_origin(self):
+        with self.assertRaisesRegex(RuntimeError, "HTTPS Worker origin"):
+            remote.remote_search("معدات", "TUN", 20, "HAICOP", 0)
+
+
 if __name__ == "__main__":
     unittest.main()
