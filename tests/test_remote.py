@@ -36,6 +36,19 @@ class RemoteApiTests(unittest.TestCase):
         self.assertIn("offset=60", request.full_url)
 
 
+    @patch.dict("os.environ", {}, clear=True)
+    @patch("app.remote.urlopen")
+    def test_haicop_search_uses_deployed_worker_when_no_override_is_set(self, mocked):
+        mocked.return_value = Response({
+            "data": [{"source": "HAICOP", "source_id": "Tender-105378", "title": "اقتناء معدات"}],
+            "pagination": {"total": 1, "limit": 20, "offset": 0, "has_more": False},
+        })
+        result = remote.remote_search("معدات", "TUN", 20, "HAICOP", 0)
+        self.assertEqual(result["count"], 1)
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.full_url.split("/api/opportunities?", 1)[0],
+                         "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev")
+
     @patch.dict("os.environ", {"BIDLENS_CLOUDFLARE_API_URL": "https://bidlens-preview.example.workers.dev"})
     @patch("app.remote.urlopen")
     def test_haicop_search_uses_cloudflare_worker_and_adapts_response(self, mocked):
