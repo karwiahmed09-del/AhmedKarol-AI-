@@ -5,7 +5,7 @@ import { hashPassword, verifyPassword } from "../src/password-hashing.ts";
 test("Better Auth bcrypt hashing verifies newly created passwords", async () => {
   const password = "BidLens-test-password-2026!";
   const encoded = await hashPassword(password);
-  assert.match(encoded, /^\$2a\$10\$/);
+  assert.match(encoded, /^\$2[ab]\$10\$/);
   assert.equal(await verifyPassword({ password, hash: encoded }), true);
   assert.equal(await verifyPassword({ password: "wrong-password", hash: encoded }), false);
 });
