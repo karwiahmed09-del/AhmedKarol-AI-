@@ -13,7 +13,11 @@ test("legacy account migration page is same-origin, no-store, and nonce protecte
   assert.ok(nonce);
   assert.ok(html.includes(`<script nonce="${nonce}">`));
   assert.ok(html.includes("/api/auth/migrate-legacy-password"));
-  assert.ok(html.includes("challenges.cloudflare.com/turnstile/v0/api.js"));
+  const externalScriptTag = html.split("<script").find((tag) => tag.startsWith(' src="'));
+  const externalScriptUrl = externalScriptTag?.split('src="')[1]?.split('"')[0];
+  const parsedExternalScriptUrl = externalScriptUrl ? new URL(externalScriptUrl) : null;
+  assert.equal(parsedExternalScriptUrl?.origin, "https://challenges.cloudflare.com");
+  assert.equal(parsedExternalScriptUrl?.pathname, "/turnstile/v0/api.js");
   assert.ok(html.includes("0x4AAAAAAHCZ_9tAMkEk-xsi"));
   assert.ok(html.includes("gotrue_meta_security") === false);
   assert.ok(html.includes("captchaToken"));
@@ -21,7 +25,7 @@ test("legacy account migration page is same-origin, no-store, and nonce protecte
   assert.ok(!html.includes('function onCaptchaSuccess(token){captchaToken=token;captchaToken="";'));
   assert.ok(html.includes('autocomplete="current-password"'));
   const scriptSrc = csp.split(";").map((directive) => directive.trim()).find((directive) => directive.startsWith("script-src "));
-  assert.ok(scriptSrc?.split(/\s+/).includes("https://challenges.cloudflare.com"));
+  assert.ok(scriptSrc?.split(/\s+/).some((source) => source === "https://challenges.cloudflare.com"));
   assert.ok(!html.includes("unsafe-inline"));
   assert.equal(response.headers.get("x-frame-options"), "DENY");
 });
