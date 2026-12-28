@@ -15,7 +15,7 @@ const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_TEXT_CHARS = 1_200_000;
 const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["submission_deadline", /deadline|closing date|submission date|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم/i],
-  ["contractor_authorization", /contractor accreditation|contractor authorization|agrément (?:de l'entreprise|des entreprises)|ممارسة نشاط مقاول|كرّاس الشروط المتعلق بممارسة نشاط مقاول|كراس الشروط المتعلق بممارسة نشاط مقاول|المصادقة على المقاولات|الترخيص بممارسة النشاط|سحب كراس الشروط/i],
+  ["contractor_authorization", /contractor accreditation|contractor authorization|agrément (?:de l'entreprise|des entreprises)|ممارسة نشاط مقاول|كرّاس الشروط المتعلق بممارسة نشاط مقاول|كراس الشروط المتعلق بممارسة نشاط مقاول|المصادقة على المقاولات|الترخيص بممارسة النشاط/i],
   ["company_registration", /company registration|commercial register|registre de commerce|registre commercial|المعرف الجبائي|السجل التجاري|مضمون السجل التجاري|القانون الأساسي|إشهار الشركة|تأسيس شركة|المقر الاجتماعي/i],
   ["social_security_compliance", /social security registration|social security clearance|CNSS|الصندوق الوطني للضمان الاجتماعي|الانخراط بالصندوق|شهادة الانخراط/i],
   ["required_documents", /required documents|supporting documents|documents? à fournir|الوثائق التالية|نسخة من القانون الأساسي|نسخة من مضمون السجل التجاري|نسخة من إشهار الشركة|نسخة من الميزانية المالية/i],
