@@ -1,4 +1,4 @@
-"""Safe, bounded text extraction for procurement documents."""
+"""Safe, bounded text extraction and OCR for procurement documents."""
 from __future__ import annotations
 
 import csv
@@ -7,7 +7,6 @@ import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import BinaryIO
 
 from docx import Document
 from openpyxl import load_workbook
@@ -16,8 +15,11 @@ from pypdf import PdfReader
 MAX_FILE_BYTES = 25 * 1024 * 1024
 MAX_TEXT_CHARS = 1_200_000
 MAX_PDF_PAGES = 300
+MAX_OCR_PAGES = 20
+MIN_PAGE_TEXT_CHARS = 30
 MAX_ARCHIVE_EXPANDED_BYTES = 100 * 1024 * 1024
 ALLOWED_EXTENSIONS = {"pdf", "docx", "xlsx", "csv", "txt"}
+OCR_LANGUAGES = ("ara", "fra", "eng")
 
 
 @dataclass(frozen=True)
@@ -60,25 +62,47 @@ def _validate_archive(data: bytes) -> None:
         raise ValueError("The DOCX/XLSX file is damaged or is not a valid Office archive") from exc
 
 
+def _ocr_pdf_page(pdfium_document, page_index: int, pytesseract_module, language: str) -> str:
+    page = pdfium_document[page_index]
+    bitmap = page.render(scale=2.0)
+    try:
+        image = bitmap.to_pil()
+        return pytesseract_module.image_to_string(
+            image,
+            lang=language,
+            config="--psm 6",
+        ).strip()
+    finally:
+        bitmap.close()
+        page.close()
+
+
 def extract_document(file_name: str, data: bytes) -> ExtractedDocument:
     safe_name = sanitize_file_name(file_name)
     if not isinstance(data, (bytes, bytearray)) or not data:
         raise ValueError("The uploaded document is empty")
     if len(data) > MAX_FILE_BYTES:
         raise ValueError("Document exceeds the 25 MiB upload limit")
+    raw_bytes = bytes(data)
     ext = PurePath(safe_name).suffix.lower().lstrip(".")
     warnings: list[str] = []
     page_count: int | None = None
 
     if ext == "pdf":
-        if not bytes(data).startswith(b"%PDF-"):
+        if not raw_bytes.startswith(b"%PDF-"):
             raise ValueError("The file extension is PDF but its content is not a PDF")
         try:
-            reader = PdfReader(io.BytesIO(data), strict=False)
+            reader = PdfReader(io.BytesIO(raw_bytes), strict=False)
             if reader.is_encrypted:
                 raise ValueError("Password-protected PDFs are not supported; upload an unlocked copy")
             page_count = len(reader.pages)
             pages = []
+            pdfium_document = None
+            pytesseract_module = None
+            ocr_language = ""
+            ocr_unavailable = False
+            ocr_pages_processed = 0
+
             for index, page in enumerate(reader.pages[:MAX_PDF_PAGES], start=1):
                 try:
                     text = page.extract_text(extraction_mode="layout") or page.extract_text() or ""
@@ -88,19 +112,56 @@ def extract_document(file_name: str, data: bytes) -> ExtractedDocument:
                         raise
                     text = ""
                     warnings.append(f"PDF page {index} contains no text content")
+
+                if len(text.strip()) < MIN_PAGE_TEXT_CHARS:
+                    if index <= MAX_OCR_PAGES and not ocr_unavailable:
+                        try:
+                            if pdfium_document is None:
+                                import pypdfium2 as pdfium
+                                import pytesseract
+
+                                pdfium_document = pdfium.PdfDocument(raw_bytes)
+                                pytesseract_module = pytesseract
+                                available = set(pytesseract.get_languages(config=""))
+                                selected = [language for language in OCR_LANGUAGES if language in available]
+                                ocr_language = "+".join(selected) if selected else "eng"
+
+                            ocr_text = _ocr_pdf_page(
+                                pdfium_document,
+                                index - 1,
+                                pytesseract_module,
+                                ocr_language,
+                            )
+                            if ocr_text:
+                                text = ocr_text
+                                ocr_pages_processed += 1
+                                warnings.append(f"PDF page {index} was OCR-processed ({ocr_language})")
+                            else:
+                                warnings.append(f"PDF page {index} appears scanned; OCR found no readable text")
+                        except Exception:
+                            ocr_unavailable = True
+                            warnings.append(
+                                "OCR could not run; install Tesseract with Arabic, French and English language data."
+                            )
+                    elif index > MAX_OCR_PAGES:
+                        warnings.append(f"OCR is limited to the first {MAX_OCR_PAGES} scanned pages")
+
                 pages.append(f"[PAGE {index}]\n{text.strip()}")
+
+            if pdfium_document is not None:
+                pdfium_document.close()
             if page_count > MAX_PDF_PAGES:
                 warnings.append(f"Only the first {MAX_PDF_PAGES} of {page_count} PDF pages were extracted")
+            extracted = "\n\n".join(pages)
         except ValueError:
             raise
         except Exception as exc:
             raise ValueError("The PDF is damaged or could not be parsed") from exc
-        extracted = "\n\n".join(pages)
     elif ext in {"docx", "xlsx"}:
-        _validate_archive(bytes(data))
+        _validate_archive(raw_bytes)
         if ext == "docx":
             try:
-                document = Document(io.BytesIO(data))
+                document = Document(io.BytesIO(raw_bytes))
                 chunks = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
                 for table_index, table in enumerate(document.tables, start=1):
                     chunks.append(f"[TABLE {table_index}]")
@@ -110,7 +171,7 @@ def extract_document(file_name: str, data: bytes) -> ExtractedDocument:
                 raise ValueError("The DOCX file is damaged or could not be parsed") from exc
         else:
             try:
-                workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+                workbook = load_workbook(io.BytesIO(raw_bytes), read_only=True, data_only=True)
                 chunks = []
                 for sheet in workbook.worksheets[:100]:
                     chunks.append(f"[SHEET: {sheet.title}]")
@@ -127,9 +188,9 @@ def extract_document(file_name: str, data: bytes) -> ExtractedDocument:
                 raise ValueError("The XLSX file is damaged or could not be parsed") from exc
     elif ext == "csv":
         try:
-            decoded = bytes(data).decode("utf-8-sig")
+            decoded = raw_bytes.decode("utf-8-sig")
         except UnicodeDecodeError:
-            decoded = bytes(data).decode("cp1252", errors="replace")
+            decoded = raw_bytes.decode("cp1252", errors="replace")
             warnings.append("CSV encoding was not UTF-8; Windows-1252 fallback was used")
         try:
             rows = csv.reader(io.StringIO(decoded), strict=True)
@@ -139,9 +200,9 @@ def extract_document(file_name: str, data: bytes) -> ExtractedDocument:
             warnings.append("CSV structure could not be normalized; raw text was retained")
     else:
         try:
-            extracted = bytes(data).decode("utf-8-sig")
+            extracted = raw_bytes.decode("utf-8-sig")
         except UnicodeDecodeError:
-            extracted = bytes(data).decode("utf-8", errors="replace")
+            extracted = raw_bytes.decode("utf-8", errors="replace")
             warnings.append("Some invalid UTF-8 bytes were replaced during text extraction")
 
     extracted = extracted.replace("\x00", "").strip()
