@@ -270,3 +270,43 @@ test("reads Cloudflare D1 BLOB values returned as numeric arrays by first()", as
     sqlite.close();
   }
 });
+
+test("confirms a committed D1 delete when meta.changes reports zero", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    await storeDocument(db, {
+      id: "doc-delete-meta",
+      organizationId: "org-alpha",
+      uploaderId: "user-alice",
+      fileName: "delete-meta.txt",
+      mimeType: "text/plain",
+      bytes: new TextEncoder().encode("delete me"),
+    });
+
+    const d1WithoutChangeCount = {
+      prepare(sql) {
+        const statement = db.prepare(sql);
+        return {
+          bind(...values) {
+            const bound = statement.bind(...values);
+            return {
+              async run() {
+                await bound.run();
+                return { meta: { changes: 0 } };
+              },
+              first: () => bound.first(),
+            };
+          },
+        };
+      },
+    };
+
+    assert.equal(await deleteDocument(d1WithoutChangeCount, "org-alpha", "doc-delete-meta", "user-alice"), true);
+    assert.equal(
+      await db.prepare("SELECT id FROM document_objects WHERE id = ?").bind("doc-delete-meta").first(),
+      null,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
