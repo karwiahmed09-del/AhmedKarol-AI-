@@ -42,4 +42,4 @@ database_id = "5b23ed99-d4c2-4f96-a949-9d964e66c25f"
 
 # This isolated development Worker is deployed by GitHub Actions only when its Cloudflare token is configured.
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["0 * * * *"]
