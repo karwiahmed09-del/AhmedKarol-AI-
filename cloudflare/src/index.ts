@@ -33,6 +33,15 @@ const json = (data: unknown, status = 200) =>
     },
   });
 
+const TEST_AUTH_TOKEN_SHA256 = "1fa2f9b32c412049e4060d48e62e3330435f4b4c7c620ffdbf0fa93e1c23272c";
+
+async function isValidTestAuthToken(token: string): Promise<boolean> {
+  if (token.length !== 64) return false;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  const actual = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return actual === TEST_AUTH_TOKEN_SHA256;
+}
+
 function isValidEmailAddress(email: string): boolean {
   if (!email || email.length > 320) return false;
   const at = email.indexOf("@");
@@ -197,6 +206,19 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === "/internal/test-auth-hashes") {
+      if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
+      const token = request.headers.get("x-bidlens-test-token") ?? "";
+      if (!(await isValidTestAuthToken(token))) return json({ error: "Not found" }, 404);
+      const passwordA = request.headers.get("x-test-password-a") ?? "";
+      const passwordB = request.headers.get("x-test-password-b") ?? "";
+      if (passwordA.length < 16 || passwordA.length > 128 || passwordB.length < 16 || passwordB.length > 128) {
+        return json({ error: "Test password input is invalid" }, 400);
+      }
+      const [companyA, companyB] = await Promise.all([hashPassword(passwordA), hashPassword(passwordB)]);
+      return json({ company_a_hash: companyA, company_b_hash: companyB });
+    }
 
     if (url.pathname === "/api/bid-analysis/analyze" && request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: {
