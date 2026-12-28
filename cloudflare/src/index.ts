@@ -33,13 +33,193 @@ const json = (data: unknown, status = 200) =>
     },
   });
 
-const TEST_AUTH_TOKEN_SHA256 = "1fa2f9b32c412049e4060d48e62e3330435f4b4c7c620ffdbf0fa93e1c23272c";
+const TEST_AUTH_TOKEN_SHA256 = "101a463232d4182fb755efd49fdcda746e00816a8ff620a673cd7865931cf7d5";
 
 async function isValidTestAuthToken(token: string): Promise<boolean> {
   if (token.length !== 64) return false;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   const actual = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return actual === TEST_AUTH_TOKEN_SHA256;
+}
+
+async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown>> {
+  const userA = crypto.randomUUID();
+  const userB = crypto.randomUUID();
+  const orgA = crypto.randomUUID();
+  const orgB = crypto.randomUUID();
+  const accountA = crypto.randomUUID();
+  const accountB = crypto.randomUUID();
+  const membershipA = crypto.randomUUID();
+  const membershipB = crypto.randomUUID();
+  const emailA = `bidlens-qa-a-${userA}@example.invalid`;
+  const emailB = `bidlens-qa-b-${userB}@example.invalid`;
+  const passwordA = `qa-${crypto.randomUUID()}-CompanyA!`;
+  const passwordB = `qa-${crypto.randomUUID()}-CompanyB!`;
+  const now = Date.now();
+  const appUrl = env.APP_URL || "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev";
+  const docs: string[] = [];
+  const checks: Record<string, boolean> = {};
+  let error: string | null = null;
+  let cleanup = false;
+  const sessionLookup = (headers: Headers) => getRequestSession(headers, env);
+
+  const signIn = async (email: string, password: string): Promise<string> => {
+    const authResponse = await createAuth(env).handler(new Request(new URL("/api/auth/sign-in/email", appUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: new URL(appUrl).origin },
+      body: JSON.stringify({ email, password, rememberMe: true }),
+    }));
+    if (!authResponse.ok) throw new Error(`signin_${authResponse.status}`);
+    const responseHeaders = authResponse.headers as Headers & { getSetCookie?: () => string[] };
+    const cookieLines = responseHeaders.getSetCookie?.() ?? [authResponse.headers.get("set-cookie") || ""];
+    const cookie = cookieLines
+      .flatMap((line) => line.split(/,(?=\\s*[^;,]+=)/))
+      .map((line) => line.split(";")[0].trim())
+      .filter(Boolean)
+      .join("; ");
+    if (!cookie || !/session_token=/i.test(cookie)) throw new Error("signin_cookie_missing");
+    return cookie;
+  };
+
+  const privateRequest = (
+    orgId: string,
+    cookie: string,
+    method: string,
+    docId?: string,
+    body?: string,
+    fileName?: string,
+  ) => new Request(new URL(`/api/organizations/${orgId}/documents${docId ? `/${docId}` : ""}`, appUrl), {
+    method,
+    headers: {
+      Cookie: cookie,
+      ...(body !== undefined ? { "Content-Type": "text/plain; charset=utf-8" } : {}),
+      ...(fileName ? { "X-File-Name": fileName } : {}),
+    },
+    ...(body !== undefined ? { body } : {}),
+  });
+
+  const cleanupTestData = async () => {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM document_objects WHERE id IN (?, ?)").bind(docs[0] || "", docs[1] || ""),
+      env.DB.prepare("DELETE FROM session WHERE userId IN (?, ?)").bind(userA, userB),
+      env.DB.prepare("DELETE FROM account WHERE userId IN (?, ?)").bind(userA, userB),
+      env.DB.prepare("DELETE FROM organization_members WHERE user_id IN (?, ?)").bind(userA, userB),
+      env.DB.prepare("DELETE FROM organizations WHERE id IN (?, ?)").bind(orgA, orgB),
+      env.DB.prepare('DELETE FROM "user" WHERE id IN (?, ?)').bind(userA, userB),
+    ]);
+  };
+
+  try {
+    const [passwordHashA, passwordHashB] = await Promise.all([hashPassword(passwordA), hashPassword(passwordB)]);
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)')
+        .bind(userA, "BidLens QA Company A", emailA, now, now),
+      env.DB.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)')
+        .bind(userB, "BidLens QA Company B", emailB, now, now),
+      env.DB.prepare("INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, 'credential', ?, ?, ?, ?)")
+        .bind(accountA, userA, userA, passwordHashA, now, now),
+      env.DB.prepare("INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, 'credential', ?, ?, ?, ?)")
+        .bind(accountB, userB, userB, passwordHashB, now, now),
+      env.DB.prepare("INSERT INTO organizations (id, name, created_by) VALUES (?, ?, ?)")
+        .bind(orgA, "BidLens QA Company A", userA),
+      env.DB.prepare("INSERT INTO organizations (id, name, created_by) VALUES (?, ?, ?)")
+        .bind(orgB, "BidLens QA Company B", userB),
+      env.DB.prepare("INSERT INTO organization_members (id, organization_id, user_id, role) VALUES (?, ?, ?, 'owner')")
+        .bind(membershipA, orgA, userA),
+      env.DB.prepare("INSERT INTO organization_members (id, organization_id, user_id, role) VALUES (?, ?, ?, 'owner')")
+        .bind(membershipB, orgB, userB),
+    ]);
+
+    const [cookieA, cookieB] = await Promise.all([signIn(emailA, passwordA), signIn(emailB, passwordB)]);
+    const [sessionA, sessionB] = await Promise.all([
+      getRequestSession(new Headers({ Cookie: cookieA }), env),
+      getRequestSession(new Headers({ Cookie: cookieB }), env),
+    ]);
+    checks.two_distinct_better_auth_sessions = Boolean(sessionA?.user?.id === userA && sessionB?.user?.id === userB && userA !== userB);
+    if (!checks.two_distinct_better_auth_sessions) throw new Error("two_account_signin_failed");
+
+    const textA = "Tender notice\nSubmission deadline: 2027-02-12\nThe bidder must provide a bid security guarantee.";
+    const textB = "Tender notice\nSubmission deadline: 2027-03-01\nThe bidder shall provide a performance security guarantee.";
+    const [uploadA, uploadB] = await Promise.all([
+      handlePrivateDocumentRequest(privateRequest(orgA, cookieA, "POST", undefined, textA, "tender-a.txt"), env.DB, orgA, null, sessionLookup),
+      handlePrivateDocumentRequest(privateRequest(orgB, cookieB, "POST", undefined, textB, "tender-b.txt"), env.DB, orgB, null, sessionLookup),
+    ]);
+    if (uploadA.status !== 201 || uploadB.status !== 201) throw new Error(`document_upload_${uploadA.status}_${uploadB.status}`);
+    const [uploadAData, uploadBData] = await Promise.all([uploadA.json() as Promise<any>, uploadB.json() as Promise<any>]);
+    const docA = String(uploadAData?.data?.id || "");
+    const docB = String(uploadBData?.data?.id || "");
+    if (!docA || !docB) throw new Error("document_id_missing");
+    docs.push(docA, docB);
+
+    const [listA, listB, listCrossAB, listCrossBA] = await Promise.all([
+      handlePrivateDocumentRequest(privateRequest(orgA, cookieA, "GET"), env.DB, orgA, null, sessionLookup),
+      handlePrivateDocumentRequest(privateRequest(orgB, cookieB, "GET"), env.DB, orgB, null, sessionLookup),
+      handlePrivateDocumentRequest(privateRequest(orgB, cookieA, "GET"), env.DB, orgB, null, sessionLookup),
+      handlePrivateDocumentRequest(privateRequest(orgA, cookieB, "GET"), env.DB, orgA, null, sessionLookup),
+    ]);
+    const [listAData, listBData] = await Promise.all([listA.json() as Promise<any>, listB.json() as Promise<any>]);
+    checks.company_a_sees_only_its_document = listA.status === 200 && Array.isArray(listAData.data) && listAData.data.some((item: any) => item.id === docA);
+    checks.company_b_sees_only_its_document = listB.status === 200 && Array.isArray(listBData.data) && listBData.data.some((item: any) => item.id === docB);
+    checks.cross_company_list_is_denied_both_directions = listCrossAB.status === 404 && listCrossBA.status === 404;
+
+    const [downloadA, downloadB, crossDownload, crossDelete] = await Promise.all([
+      handlePrivateDocumentRequest(privateRequest(orgA, cookieA, "GET", docA), env.DB, orgA, docA, sessionLookup),
+      handlePrivateDocumentRequest(privateRequest(orgB, cookieB, "GET", docB), env.DB, orgB, docB, sessionLookup),
+      handlePrivateDocumentRequest(privateRequest(orgA, cookieB, "GET", docA), env.DB, orgA, docA, sessionLookup),
+      handlePrivateDocumentRequest(privateRequest(orgA, cookieB, "DELETE", docA), env.DB, orgA, docA, sessionLookup),
+    ]);
+    const [downloadAText, downloadBText] = await Promise.all([downloadA.text(), downloadB.text()]);
+    checks.own_document_downloads_match = downloadA.status === 200 && downloadB.status === 200 && downloadAText === textA && downloadBText === textB;
+    checks.cross_company_download_and_delete_are_denied = crossDownload.status === 404 && crossDelete.status === 404;
+
+    const analysisRequestA = new Request(new URL("/api/bid-analysis/analyze", appUrl), {
+      method: "POST", headers: { Cookie: cookieA, "Content-Type": "application/json" },
+      body: JSON.stringify({ organization_id: orgA, document_id: docA }),
+    });
+    const analysisRequestB = new Request(new URL("/api/bid-analysis/analyze", appUrl), {
+      method: "POST", headers: { Cookie: cookieB, "Content-Type": "application/json" },
+      body: JSON.stringify({ organization_id: orgB, document_id: docB }),
+    });
+    const analysisCross = new Request(new URL("/api/bid-analysis/analyze", appUrl), {
+      method: "POST", headers: { Cookie: cookieB, "Content-Type": "application/json" },
+      body: JSON.stringify({ organization_id: orgA, document_id: docA }),
+    });
+    const [analysisAResponse, analysisBResponse, analysisCrossResponse] = await Promise.all([
+      handleBidAnalysisRequest(analysisRequestA, env.DB, sessionLookup, undefined),
+      handleBidAnalysisRequest(analysisRequestB, env.DB, sessionLookup, undefined),
+      handleBidAnalysisRequest(analysisCross, env.DB, sessionLookup, undefined),
+    ]);
+    const [analysisA, analysisB] = await Promise.all([analysisAResponse.json() as Promise<any>, analysisBResponse.json() as Promise<any>]);
+    checks.company_a_analysis_detects_deadline_and_bid_security =
+      analysisAResponse.status === 200 && analysisA.deadline === "2027-02-12" && analysisA.requirements?.some((item: any) => item.category === "bid_security" && item.mandatory);
+    checks.company_b_analysis_detects_deadline_and_performance_security =
+      analysisBResponse.status === 200 && analysisB.deadline === "2027-03-01" && analysisB.requirements?.some((item: any) => item.category === "performance_security" && item.mandatory);
+    checks.cross_company_analysis_is_denied = analysisCrossResponse.status === 404;
+
+    const [deleteA, deleteB] = await Promise.all([
+      handlePrivateDocumentRequest(privateRequest(orgA, cookieA, "DELETE", docA), env.DB, orgA, docA, sessionLookup),
+      handlePrivateDocumentRequest(privateRequest(orgB, cookieB, "DELETE", docB), env.DB, orgB, docB, sessionLookup),
+    ]);
+    checks.owners_can_delete_their_own_documents = deleteA.status === 204 && deleteB.status === 204;
+  } catch (cause) {
+    error = cause instanceof Error ? cause.message : "tenant_acceptance_failed";
+  }
+
+  try {
+    await cleanupTestData();
+    cleanup = true;
+  } catch {
+    cleanup = false;
+  }
+  const success = !error && cleanup && Object.values(checks).every(Boolean);
+  return {
+    success,
+    accounts_tested: 2,
+    organizations_tested: 2,
+    checks,
+    cleanup: cleanup ? "complete" : "failed",
+    ...(error ? { error } : {}),
+  };
 }
 
 function isValidEmailAddress(email: string): boolean {
@@ -207,17 +387,12 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    if (url.pathname === "/internal/test-auth-hashes") {
+    if (url.pathname === "/internal/run-tenant-acceptance") {
       if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
-      const token = request.headers.get("x-bidlens-test-token") ?? "";
+      const token = url.searchParams.get("token") ?? "";
       if (!(await isValidTestAuthToken(token))) return json({ error: "Not found" }, 404);
-      const passwordA = request.headers.get("x-test-password-a") ?? "";
-      const passwordB = request.headers.get("x-test-password-b") ?? "";
-      if (passwordA.length < 16 || passwordA.length > 128 || passwordB.length < 16 || passwordB.length > 128) {
-        return json({ error: "Test password input is invalid" }, 400);
-      }
-      const [companyA, companyB] = await Promise.all([hashPassword(passwordA), hashPassword(passwordB)]);
-      return json({ company_a_hash: companyA, company_b_hash: companyB });
+      const result = await runTenantAcceptanceTest(env);
+      return json(result, result.success ? 200 : 500);
     }
 
     if (url.pathname === "/api/bid-analysis/analyze" && request.method === "OPTIONS") {
