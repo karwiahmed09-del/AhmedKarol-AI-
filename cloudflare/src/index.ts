@@ -10,6 +10,7 @@ import { syncTedOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
+import { legacyMigrationPage } from "./legacy-migration-page.ts";
 
 export interface Env {
   DB: D1Database;
@@ -332,6 +333,10 @@ export default {
         }
         return json({ error: "Authentication service unavailable" }, 503);
       }
+    }
+
+    if (request.method === "GET" && url.pathname === "/account-migration") {
+      return legacyMigrationPage();
     }
 
     if (request.method === "GET" && url.pathname === "/") {
