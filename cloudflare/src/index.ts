@@ -108,7 +108,8 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
   const body = payload as Record<string, unknown>;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256) {
+  const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256 || captchaToken.length < 20 || captchaToken.length > 4096) {
     return json({ error: "Invalid email or password" }, 400);
   }
 
@@ -147,7 +148,7 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
     legacyResponse = await fetch(new URL("/auth/v1/token?grant_type=password", supabaseUrl), {
       method: "POST",
       headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, gotrue_meta_security: { captcha_token: captchaToken } }),
       signal: AbortSignal.timeout(8000),
     });
   } catch { return json({ error: "Legacy account verification is temporarily unavailable." }, 503); }
