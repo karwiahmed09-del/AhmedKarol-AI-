@@ -39,7 +39,7 @@ const button=document.getElementById("submit");
 const status=document.getElementById("status");
 let captchaToken="";
 let captchaWidget=null;
-function onCaptchaSuccess(token){captchaToken=token;captchaToken="";if(window.turnstile&&captchaWidget!==null)window.turnstile.reset(captchaWidget);button.disabled=true;}
+function onCaptchaSuccess(token){captchaToken=token;button.disabled=false;status.textContent="تم التحقق الأمني. يمكنك الآن نقل الحساب.";}
 function onCaptchaExpired(){captchaToken="";button.disabled=true;status.textContent="انتهت صلاحية التحقق الأمني. أعد التحقق للمتابعة.";}
 function onCaptchaError(){captchaToken="";button.disabled=true;status.textContent="تعذّر تحميل التحقق الأمني. أعد تحميل الصفحة.";}
 window.onCaptchaSuccess=onCaptchaSuccess;
@@ -58,7 +58,7 @@ form.addEventListener("submit",async(event)=>{
     document.getElementById("password").value="";captchaToken="";
     status.textContent="تم نقل كلمة المرور وإنشاء جلسة Cloudflare بنجاح. يمكنك الآن استخدام تسجيل الدخول الجديد.";
     form.hidden=true;
-  }catch(error){status.textContent=error instanceof Error?error.message:"حدث خطأ غير متوقع.";button.disabled=false;}
+  }catch(error){status.textContent=error instanceof Error?error.message:"حدث خطأ غير متوقع.";captchaToken="";if(window.turnstile&&captchaWidget!==null)window.turnstile.reset(captchaWidget);button.disabled=true;}
 });
 </script>
 </body>
