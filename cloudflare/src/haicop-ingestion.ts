@@ -212,10 +212,11 @@ export async function syncHaicopOpportunities(
       if (result.items.length < PAGE_SIZE || (page + 1) * PAGE_SIZE >= totalAvailable) break;
     }
 
+    const finishedAt = new Date().toISOString();
     await db.prepare(
       "UPDATE haicop_sync_state SET last_finished_at = ?, last_sync_at = ?, last_status = 'success', " +
       "last_error = NULL, lock_until = NULL, pages_processed = ?, notices_processed = ?, total_available = ? WHERE id = 1",
-    ).bind(startedAt, startedAt, pagesProcessed, noticesProcessed, totalAvailable).run();
+    ).bind(finishedAt, finishedAt, pagesProcessed, noticesProcessed, totalAvailable).run();
 
     return {
       status: "success",
@@ -225,9 +226,10 @@ export async function syncHaicopOpportunities(
       latest_window_complete: totalAvailable <= pagesProcessed * PAGE_SIZE,
     };
   } catch (error) {
+    const finishedAt = new Date().toISOString();
     await db.prepare(
       "UPDATE haicop_sync_state SET last_finished_at = ?, last_status = 'error', last_error = ?, lock_until = NULL WHERE id = 1",
-    ).bind(startedAt, String(error).slice(0, 1000)).run();
+    ).bind(finishedAt, String(error).slice(0, 1000)).run();
     throw error;
   }
 }
