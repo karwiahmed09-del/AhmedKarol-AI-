@@ -73,15 +73,17 @@ class DocumentExtractionTests(unittest.TestCase):
         except Exception:
             self.skipTest("Tesseract is not installed in this environment")
 
-        image = Image.new("RGB", (1800, 650), "white")
+        image = Image.new("RGB", (2400, 900), "white")
         draw = ImageDraw.Draw(image)
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 92)
-        draw.text((80, 220), "SUBMISSION DEADLINE 2027-02-12", fill="black", font=font)
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 78)
+        draw.text((70, 180), "SUBMISSION DEADLINE 2027-02-12", fill="black", font=font)
+        draw.text((70, 420), "آخر أجل لتقديم العروض", fill="black", font=font, direction="rtl")
         output = io.BytesIO()
         image.save(output, format="PDF", resolution=200.0)
 
         result = extract_document("scanned-notice.pdf", output.getvalue())
         self.assertIn("2027", result.text)
+        self.assertIn("آخر أجل", result.text)
         self.assertTrue(any("OCR-processed" in warning for warning in result.warnings))
 
     def test_rejects_unsupported_and_mismatched_formats(self):
