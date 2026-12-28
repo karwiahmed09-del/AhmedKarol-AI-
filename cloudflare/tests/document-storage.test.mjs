@@ -229,3 +229,44 @@ test("rejects missing chunks rather than returning truncated document bytes", as
     sqlite.close();
   }
 });
+
+test("reads Cloudflare D1 BLOB values returned as numeric arrays by first()", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const bytes = new Uint8Array([0, 1, 2, 17, 128, 254, 255]);
+    await storeDocument(db, {
+      id: "doc-array-blob",
+      organizationId: "org-alpha",
+      uploaderId: "user-alice",
+      fileName: "array-blob.txt",
+      mimeType: "text/plain",
+      bytes,
+    });
+
+    const arrayBlobDb = {
+      prepare(sql) {
+        const statement = db.prepare(sql);
+        return {
+          bind(...values) {
+            const bound = statement.bind(...values);
+            return {
+              async first() {
+                const row = await bound.first();
+                if (row && row.chunk_bytes instanceof Uint8Array) {
+                  return { ...row, chunk_bytes: Array.from(row.chunk_bytes) };
+                }
+                return row;
+              },
+            };
+          },
+        };
+      },
+    };
+
+    const read = await readDocumentBytes(arrayBlobDb, "org-alpha", "doc-array-blob");
+    assert.ok(read);
+    assert.deepEqual(read.bytes, bytes);
+  } finally {
+    sqlite.close();
+  }
+});
