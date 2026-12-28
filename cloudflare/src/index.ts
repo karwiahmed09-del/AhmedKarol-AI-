@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { hashPassword, verifyPassword } from "./password-hashing.ts";
 import { resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest } from "./password-security.ts";
@@ -74,6 +75,10 @@ function createAuth(env: Env) {
       enabled: true,
       disableSignUp: true,
       requireEmailVerification: true,
+      password: {
+        hash: hashPassword,
+        verify: verifyPassword,
+      },
     },
     advanced: {
       ipAddress: {
