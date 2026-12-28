@@ -39,6 +39,40 @@ function parseBoundedQuery(value: string | null, fallback: number, max: number):
   return Math.min(parsed, max);
 }
 
+/**
+ * Read an upload incrementally so a missing or dishonest Content-Length header
+ * cannot make the Worker buffer an unbounded request body before enforcing the
+ * documented 50 MiB limit.
+ */
+async function readBoundedRequestBody(request: Request, maxBytes: number): Promise<Uint8Array> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch { /* the size limit remains authoritative */ }
+        throw new Error("DOCUMENT_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 function isOrganizationAdmin(role: string): boolean {
   return ["owner", "admin", "organization_admin"].includes(role.toLowerCase());
 }
@@ -98,8 +132,11 @@ export async function handlePrivateDocumentRequest(
 
       let bytes: Uint8Array;
       try {
-        bytes = new Uint8Array(await request.arrayBuffer());
-      } catch {
+        bytes = await readBoundedRequestBody(request, DOCUMENT_MAX_BYTES);
+      } catch (error) {
+        if (error instanceof Error && error.message === "DOCUMENT_TOO_LARGE") {
+          return json({ error: "Document exceeds the 50 MiB limit" }, 413);
+        }
         return json({ error: "Unable to read document body" }, 400);
       }
       if (bytes.byteLength < 1) return json({ error: "Empty document" }, 400);
