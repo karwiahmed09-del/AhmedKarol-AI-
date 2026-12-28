@@ -62,9 +62,9 @@ def list_supported_sources() -> list:
 
 
 @mcp.tool()
-def search_opportunities(query: str = "", region: str = "", limit: int = 50) -> dict:
-    """Search the persistent Supabase-backed global procurement index."""
-    return remote_search(query, region, limit)
+def search_opportunities(query: str = "", region: str = "", limit: int = 50, source: str = "") -> dict:
+    """Search the persistent procurement index, optionally filtering by source such as HAICOP."""
+    return remote_search(query, region, limit, source)
 
 
 
