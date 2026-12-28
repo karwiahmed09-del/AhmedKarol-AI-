@@ -27,7 +27,7 @@ def _request(action: str, params: dict | None = None, method: str = "GET") -> di
 
 
 def _haicop_search(query: str, region: str, limit: int, offset: int) -> dict:
-    base = os.getenv("BIDLENS_CLOUDFLARE_API_URL", "").strip().rstrip("/")
+    base = os.getenv("BIDLENS_CLOUDFLARE_API_URL", "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev").strip().rstrip("/")
     parsed = urlsplit(base)
     if parsed.scheme != "https" or not parsed.netloc or parsed.query or parsed.fragment:
         raise RuntimeError("BIDLENS_CLOUDFLARE_API_URL must be an HTTPS Worker origin without a query or fragment")
@@ -78,7 +78,7 @@ def remote_search(query: str = "", region: str = "", limit: int = 50, source: st
     safe_limit = max(1, min(int(limit), 100))
     safe_offset = max(0, min(int(offset), 10000))
     if source.strip().upper() == "HAICOP":
-        worker_origin = os.getenv("BIDLENS_CLOUDFLARE_API_URL", "").strip()
+        worker_origin = os.getenv("BIDLENS_CLOUDFLARE_API_URL", "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev").strip()
         if worker_origin:
             return _haicop_search(query, region, safe_limit, safe_offset)
     return _request("search", {
