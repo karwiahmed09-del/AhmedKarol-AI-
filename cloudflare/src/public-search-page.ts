@@ -1,0 +1,64 @@
+const html = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="BidLens AI — البحث في فرص الشراء العمومي وتحليل المناقصات.">
+<title>BidLens AI | المناقصات العمومية</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#14243a;background:#f4f7fb;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0}header{background:#10243b;color:#fff;padding:24px max(20px,calc((100vw - 1100px)/2));display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.brand{font-size:24px;font-weight:800;letter-spacing:.2px}.brand span{color:#63d8b5}.sub{color:#c4d1df;font-size:13px;margin-top:4px}
+.lang button{border:1px solid #496078;background:transparent;color:#fff;padding:7px 10px;border-radius:8px;cursor:pointer}
+main{max-width:1100px;margin:32px auto;padding:0 18px}.intro h1{font-size:clamp(25px,4vw,38px);margin:0 0 8px}.intro p{color:#5b6b7e;margin:0 0 24px}
+.panel{background:#fff;border:1px solid #dfe7ef;border-radius:16px;padding:20px;box-shadow:0 8px 28px #19324d0b}
+form{display:grid;grid-template-columns:minmax(180px,2fr) minmax(130px,1fr) minmax(150px,1fr) auto;gap:10px}
+input,select{min-width:0;width:100%;border:1px solid #cbd6e2;border-radius:9px;padding:12px;font:inherit;background:#fff;color:#14243a}
+button.primary{background:#087d68;border:0;color:#fff;border-radius:9px;padding:12px 22px;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+#status{color:#5b6b7e;font-size:14px;margin:18px 2px 10px}.results{display:grid;gap:12px;margin-top:12px}
+.item{background:#fff;border:1px solid #dfe7ef;border-radius:13px;padding:16px}.item h2{font-size:17px;line-height:1.6;margin:0 0 8px}.buyer{color:#087d68;font-weight:650;margin-bottom:9px}
+.meta{display:flex;gap:8px 18px;flex-wrap:wrap;color:#5b6b7e;font-size:13px}.source{font-size:11px;font-weight:700;background:#e6f5f0;color:#087d68;border-radius:20px;padding:4px 9px}
+a{color:#087d68;text-decoration:none;font-weight:650}.bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 35px}.bottom button{border:1px solid #cbd6e2;background:white;border-radius:8px;padding:9px 15px;cursor:pointer}
+footer{text-align:center;color:#718096;font-size:12px;padding:20px}
+@media(max-width:760px){form{grid-template-columns:1fr 1fr}form input{grid-column:1/-1}form button{grid-column:1/-1}.item h2{font-size:16px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">BidLens <span>AI</span></div><div class="sub" id="tagline">منصة البحث الذكي في المناقصات العمومية</div></div>
+<div class="lang" aria-label="Language"><button type="button" data-lang="ar">العربية</button> <button type="button" data-lang="fr">FR</button> <button type="button" data-lang="en">EN</button></div></header>
+<main><section class="intro"><h1 id="heading">اكتشف فرص المناقصات المناسبة لنشاطك</h1><p id="description">ابحث في الإعلانات العمومية المنشورة. راجع دائمًا الإعلان الأصلي وكراس الشروط قبل اتخاذ قرار المشاركة.</p></section>
+<section class="panel"><form id="search"><input id="q" maxlength="120" placeholder="كلمات مفتاحية: تجهيزات طبية، أشغال، خدمات" aria-label="Search keywords">
+<select id="region" aria-label="Country"><option value="">كل البلدان / المناطق</option><option value="TUN">تونس</option></select>
+<select id="source" aria-label="Source"><option value="">كل المصادر</option><option value="HAICOP">HAICOP · تونس</option><option value="TED">TED · الاتحاد الأوروبي</option><option value="BOAMP">BOAMP · فرنسا</option></select>
+<button class="primary" id="submit" type="submit">بحث</button></form>
+<div id="status" role="status" aria-live="polite">جارٍ تحميل أحدث المناقصات…</div><div id="results" class="results"></div>
+<div class="bottom"><button id="prev" type="button" disabled>السابق</button><span id="page">الصفحة 1</span><button id="next" type="button" disabled>التالي</button></div>
+</section></main><footer id="footer">BidLens AI — بيانات المصدر العام. لا تمثل هذه النتائج قرار أهلية أو توصية قانونية.</footer>
+<script nonce="__NONCE__">
+(()=> {
+const copy={
+ar:{tagline:"منصة البحث الذكي في المناقصات العمومية",heading:"اكتشف فرص المناقصات المناسبة لنشاطك",description:"ابحث في الإعلانات العمومية المنشورة. راجع دائمًا الإعلان الأصلي وكراس الشروط قبل اتخاذ قرار المشاركة.",keywords:"كلمات مفتاحية: تجهيزات طبية، أشغال، خدمات",country:"كل البلدان / المناطق",tunisia:"تونس",sources:"كل المصادر",search:"بحث",loading:"جارٍ تحميل المناقصات…",empty:"لا توجد نتائج مطابقة.",error:"تعذر تحميل النتائج الآن. حاول مجددًا.",previous:"السابق",next:"التالي",page:"الصفحة",buyer:"المشتري",deadline:"آخر أجل",published:"تاريخ النشر",open:"مفتوحة",review:"تتطلب المراجعة",closed:"مغلقة",details:"الإعلان الأصلي",footer:"BidLens AI — بيانات المصدر العام. لا تمثل هذه النتائج قرار أهلية أو توصية قانونية."},
+fr:{tagline:"Recherche intelligente des marchés publics",heading:"Trouvez les appels d’offres adaptés à votre activité",description:"Recherchez les avis publiés. Vérifiez toujours l’avis original et le cahier des charges avant de soumissionner.",keywords:"Mots-clés : matériel médical, travaux, services",country:"Tous les pays / régions",tunisia:"Tunisie",sources:"Toutes les sources",search:"Rechercher",loading:"Chargement des avis…",empty:"Aucun résultat.",error:"Chargement impossible. Réessayez.",previous:"Précédent",next:"Suivant",page:"Page",buyer:"Acheteur",deadline:"Date limite",published:"Publication",open:"Ouvert",review:"À vérifier",closed:"Clôturé",details:"Avis original",footer:"BidLens AI — Données publiques. Ces résultats ne constituent pas une décision d’éligibilité ou un avis juridique."},
+en:{tagline:"Intelligent public procurement discovery",heading:"Find tenders that fit your business",description:"Search published public notices. Always verify the original notice and tender documents before bidding.",keywords:"Keywords: medical equipment, construction, services",country:"All countries / regions",tunisia:"Tunisia",sources:"All sources",search:"Search",loading:"Loading notices…",empty:"No matching notices.",error:"Could not load results. Please retry.",previous:"Previous",next:"Next",page:"Page",buyer:"Buyer",deadline:"Deadline",published:"Published",open:"Open",review:"Review required",closed:"Closed",details:"Original notice",footer:"BidLens AI — Public-source data. Results are not an eligibility decision or legal advice."}
+};
+let lang="ar",offset=0,total=0,limit=20;
+const el=id=>document.getElementById(id);
+function setLanguage(next){lang=next;const t=copy[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";["tagline","heading","description","footer"].forEach(k=>el(k).textContent=t[k]);el("q").placeholder=t.keywords;el("region").options[0].textContent=t.country;el("region").options[1].textContent=t.tunisia;el("source").options[0].textContent=t.sources;el("submit").textContent=t.search;el("prev").textContent=t.previous;el("next").textContent=t.next;load();}
+function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+function render(rows){const root=el("results");root.replaceChildren();for(const row of rows){const card=node("article",undefined,"item");card.append(node("span",row.source||"","source"));card.append(node("h2",row.title||"—"));if(row.buyer)card.append(node("div",copy[lang].buyer+": "+row.buyer,"buyer"));const meta=node("div",undefined,"meta");meta.append(node("span",copy[lang].deadline+": "+(row.deadline||"—")));meta.append(node("span",copy[lang].published+": "+(row.published_at||"—")));const status=row.status==="open"?copy[lang].open:row.status==="closed"?copy[lang].closed:copy[lang].review;meta.append(node("span",status));card.append(meta);if(row.url){const link=node("a",copy[lang].details);link.href=row.url;link.target="_blank";link.rel="noopener noreferrer";card.append(link);}root.append(card);}}
+async function load(){const t=copy[lang];el("status").textContent=t.loading;el("submit").disabled=true;try{const params=new URLSearchParams({q:el("q").value,region:el("region").value,source:el("source").value,limit:String(limit),offset:String(offset)});const response=await fetch("/api/opportunities?"+params.toString(),{headers:{Accept:"application/json"}});if(!response.ok)throw new Error("HTTP "+response.status);const data=await response.json();if(!Array.isArray(data.data)||!data.pagination)throw new Error("Invalid response");total=Number(data.pagination.total)||0;render(data.data);el("status").textContent=total?total+"":t.empty;el("page").textContent=t.page+" "+(Math.floor(offset/limit)+1);el("prev").disabled=offset===0;el("next").disabled=offset+limit>=total;}catch(e){el("status").textContent=t.error;el("results").replaceChildren();el("prev").disabled=true;el("next").disabled=true;}finally{el("submit").disabled=false;}}
+el("search").addEventListener("submit",e=>{e.preventDefault();offset=0;load();});el("prev").addEventListener("click",()=>{offset=Math.max(0,offset-limit);load();});el("next").addEventListener("click",()=>{offset+=limit;load();});document.querySelectorAll("[data-lang]").forEach(b=>b.addEventListener("click",()=>setLanguage(b.dataset.lang)));load();
+})();
+</script></body></html>`;
+export function publicSearchPage(): Response {
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
+  const body = html.replace("__NONCE__", nonce);
+  return new Response(body, { status: 200, headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+  }});
+}
