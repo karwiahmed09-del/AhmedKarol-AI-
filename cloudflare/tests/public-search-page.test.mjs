@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.ts";
+
+test("Cloudflare Worker serves a multilingual public tender search page", async () => {
+  const response = await worker.fetch(
+    new Request("https://worker.test/"),
+    {},
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") || "", /text\/html/);
+  assert.match(response.headers.get("content-security-policy") || "", /script-src 'nonce-/);
+  const html = await response.text();
+  assert.match(html, /BidLens/);
+  assert.match(html, /data-lang="ar"/);
+  assert.match(html, /data-lang="fr"/);
+  assert.match(html, /data-lang="en"/);
+  assert.match(html, /\/api\/opportunities/);
+  assert.doesNotMatch(html, /onerror\s*=/i);
+  assert.doesNotMatch(html, /onclick\s*=/i);
+});
