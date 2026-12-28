@@ -32,9 +32,14 @@ def _haicop_search(query: str, region: str, limit: int, offset: int) -> dict:
     if parsed.scheme != "https" or not parsed.netloc or parsed.query or parsed.fragment:
         raise RuntimeError("BIDLENS_CLOUDFLARE_API_URL must be an HTTPS Worker origin without a query or fragment")
 
+    requested_region = region.strip()
+    # The public HAICOP listing exposes country scope only. Treat Tunisia aliases
+    # as an unfiltered country-wide search; it does not provide governorate codes.
+    if requested_region.casefold() in {"", "tun", "tunisia", "tunisie", "تونس"}:
+        requested_region = ""
     params = {
         "q": query[:120],
-        "region": region[:80] or "TUN",
+        "region": requested_region[:80],
         "source": "HAICOP",
         "limit": limit,
         "offset": offset,
