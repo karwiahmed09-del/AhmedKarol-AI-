@@ -53,8 +53,13 @@ References:
 
 ## Current verified development checks
 
-- Cloudflare Worker CI run **#102** passed on the migration branch. It includes TypeScript typecheck, all Worker tests (tenant isolation, deadline expiry, private D1 document storage and password-breach checks), local D1 migration application, Wrangler validation/dry-run, schedule validation, and live development Worker health/search/private-route smoke tests.
-- CodeQL run **#68** completed successfully for JavaScript/TypeScript and Python. A successful scan run is not a substitute for reviewing the repository's code-scanning alerts; do not claim a clean vulnerability inventory until those alerts are accessible and reviewed.
+Latest verified GitHub Actions runs for PR head commit `e7eceef85a5187f15cb10197f3d18e97ab37a817` (2026-12-27):
+
+- Cloudflare Worker CI run **#275** passed typecheck, all Worker unit tests (including tenant-isolation, deadline-expiry, private-document storage and password-breach checks), isolated local D1 migrations, Wrangler dry-run/config validation, schedule validation, and source-level security-header checks.
+- Important: the same run **skipped** the development Worker deployment and every live Worker smoke-test step because `CLOUDFLARE_API_TOKEN` was not configured in GitHub Actions. Therefore run #275 is not evidence of a fresh dev deployment or live endpoint acceptance.
+- GitHub CI run **#601** passed the Python/unit-test checks, Supabase Edge Function type-check, and production Docker image build.
+- CodeQL run **#183** completed successfully for JavaScript/TypeScript and Python. A successful scan run is not a substitute for reviewing the repository's code-scanning alerts; do not claim a clean vulnerability inventory until those alerts are accessible and reviewed.
+- Cloudflare's Git integration separately reported a successful PR preview deployment for commit `e7eceef` to `bidlens-ai-edge` at `https://34ef2c62-bidlens-ai-edge.bidlens-ai.workers.dev`. This is a PR preview, not proof that the development Worker or production customer routes have passed acceptance tests.
 - The development D1 database contains 34,431 public opportunities across seven sources, matching Supabase by row count and source count. Status distribution is still different: D1 has 20 more open and 20 fewer closed notices.
 - The development D1 database also contains one test workspace. This is not proof of production multi-tenant readiness.
 - The D1 private-document migration and storage helper are committed to the branch and pass local SQLite tests, but the new migration has not been applied to the live D1 database and no upload/download/delete routes are exposed yet.
