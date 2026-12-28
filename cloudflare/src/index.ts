@@ -4,6 +4,7 @@ import { resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest } from "./password-security.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
+import { readDocumentBytes } from "./document-storage.ts";
 import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
@@ -163,6 +164,25 @@ async function runTenantAcceptanceTest(env: Env): Promise<Record<string, unknown
     checks.company_a_sees_only_its_document = listA.status === 200 && Array.isArray(listAData.data) && listAData.data.some((item: any) => item.id === docA);
     checks.company_b_sees_only_its_document = listB.status === 200 && Array.isArray(listBData.data) && listBData.data.some((item: any) => item.id === docB);
     checks.cross_company_list_is_denied_both_directions = listCrossAB.status === 404 && listCrossBA.status === 404;
+
+    try {
+      const storedA = await readDocumentBytes(env.DB, orgA, docA);
+      const chunkRow = await env.DB.prepare("SELECT chunk_bytes FROM document_object_chunks WHERE object_id = ? AND chunk_index = 0").bind(docA).first<any>();
+      const chunkValue = chunkRow?.chunk_bytes;
+      diagnostics.read_back = {
+        found: Boolean(storedA),
+        bytes: storedA?.bytes.byteLength ?? 0,
+        text: storedA ? new TextDecoder().decode(storedA.bytes) : null,
+        chunk_type: typeof chunkValue,
+        chunk_constructor: chunkValue?.constructor?.name ?? null,
+        chunk_is_array_buffer: chunkValue instanceof ArrayBuffer,
+        chunk_is_uint8array: chunkValue instanceof Uint8Array,
+        chunk_is_view: ArrayBuffer.isView(chunkValue),
+        chunk_length: chunkValue?.byteLength ?? chunkValue?.length ?? null,
+      };
+    } catch (cause) {
+      diagnostics.read_back_error = cause instanceof Error ? cause.message : "read_back_failed";
+    }
 
     const [downloadA, downloadB, crossDownload, crossDelete] = await Promise.all([
       handlePrivateDocumentRequest(privateRequest(orgA, cookieA, "GET", docA), env.DB, orgA, docA, sessionLookup),
