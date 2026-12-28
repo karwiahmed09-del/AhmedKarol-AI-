@@ -6,6 +6,7 @@
  * plain text; they must pass through the dedicated document-extraction/OCR stage.
  */
 import { readDocumentBytes } from "./document-storage.ts";
+import { extractDocumentText } from "./document-extraction.ts";
 import { findOrganizationMembership } from "./tenant-authorization.ts";
 
 type SessionLookup = (headers: Headers) => Promise<{ user?: { id?: string } } | null>;
@@ -234,17 +235,41 @@ export async function handleBidAnalysisRequest(
   try {
     const stored = await readDocumentBytes(db, organizationId, documentId);
     if (!stored) return json({ error: "Not found" }, 404);
-    let extracted: { text: string; warnings: string[]; truncated: boolean };
+    let extracted: Awaited<ReturnType<typeof extractDocumentText>>;
     try {
-      extracted = extractSupportedText(stored.metadata.file_name, stored.bytes);
+      extracted = await extractDocumentText(stored.metadata.file_name, stored.bytes, ai);
     } catch (error) {
-      if (error instanceof Error && error.message === "FORMAT_REQUIRES_DOCUMENT_EXTRACTION") {
-        return json({ error: "This file format requires the dedicated PDF/Office extraction service; it will not be misread as plain text." }, 415);
+      const code = error instanceof Error ? error.message : "DOCUMENT_EXTRACTION_FAILED";
+      if (code === "DOCUMENT_FORMAT_UNSUPPORTED") {
+        return json({ error: "Unsupported document format. Upload PDF, DOCX, XLSX, XLS, CSV or TXT." }, 415);
       }
-      return json({ error: "The stored document contains no readable text." }, 422);
+      if (code === "DOCUMENT_PROCESSING_LIMIT_EXCEEDED" || code === "SCANNED_PDF_OCR_LIMIT_EXCEEDED") {
+        return json({ error: "The document exceeds the safe extraction/OCR size or page limit." }, 413);
+      }
+      if (code === "SCANNED_PDF_OCR_NOT_CONFIGURED") {
+        return json({ error: "This PDF appears scanned or has an unreadable text layer. Cloudflare OCR is not available for this request." }, 503);
+      }
+      if (code === "SCANNED_PDF_OCR_TRUNCATED" || code === "SCANNED_PDF_OCR_INSUFFICIENT_TEXT" ||
+          code === "SCANNED_PDF_OCR_FAILED" || code === "DOCUMENT_HAS_NO_TEXT") {
+        return json({ error: "The document could not be extracted reliably. Verify the original file or split it into smaller parts." }, 422);
+      }
+      if (code.startsWith("OFFICE_ARCHIVE_") || code === "PDF_CONTENT_INVALID") {
+        return json({ error: "The PDF or Office file is damaged, encrypted, or violates document safety limits." }, 422);
+      }
+      return json({ error: "The stored document could not be extracted safely." }, 422);
     }
     const analysis = await analyzeExtractedText(stored.metadata.file_name, extracted.text, ai, extracted.truncated);
-    return json({ data: analysis, extraction_warnings: extracted.warnings });
+    return json({
+      data: analysis,
+      extraction_warnings: extracted.warnings,
+      extraction: {
+        page_count: extracted.pageCount,
+        word_count: extracted.text.split(/\\s+/).filter(Boolean).length,
+        ocr_used: extracted.ocrUsed,
+        ocr_provider: extracted.ocrProvider,
+        truncated: extracted.truncated,
+      },
+    });
   } catch {
     return json({ error: "Unable to read or verify the private document" }, 503);
   }
