@@ -48,6 +48,7 @@ jobs:
           grep -q '"X-Content-Type-Options": "nosniff"' src/index.ts
           grep -q '"X-Frame-Options": "DENY"' src/index.ts
           grep -q '"Referrer-Policy": "strict-origin-when-cross-origin"' src/index.ts
+          grep -q 'redact_query_string = true' ../wrangler.bidlens.toml
       - name: Deploy development Worker from the migration branch
         id: deploy-development-worker
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-native' }}
