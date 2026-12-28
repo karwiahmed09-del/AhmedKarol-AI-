@@ -1,9 +1,9 @@
 /**
  * Cloudflare-native, evidence-first tender analysis.
  *
- * Extraction is deliberately limited to formats this Worker can decode safely
- * without an external parser. PDF/DOCX/XLSX are rejected rather than treated as
- * plain text; they must pass through the dedicated document-extraction/OCR stage.
+ * Private stored files are decoded by the bounded document-extraction pipeline
+ * (PDF.js, Mammoth, XLSX and Cloudflare Workers AI OCR for scanned PDFs) before
+ * requirements are classified against exact source evidence.
  */
 import { readDocumentBytes } from "./document-storage.ts";
 import { extractDocumentText } from "./document-extraction.ts";
