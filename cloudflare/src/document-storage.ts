@@ -217,7 +217,14 @@ export async function deleteDocument(
       AND (uploaded_by = ? OR ? = 1)
   `).bind(documentId, organizationId, actorId, isOrganizationAdmin ? 1 : 0).run();
 
-  return Number(result.meta?.changes ?? 0) === 1;
+  if (Number(result.meta?.changes ?? 0) > 0) return true;
+
+  // D1 may report a zero/omitted changes count even when the DELETE committed.
+  // Confirm the row state so callers do not receive a false 404 after deletion.
+  const remaining = await db.prepare(
+    "SELECT 1 AS present FROM document_objects WHERE id = ? AND organization_id = ? LIMIT 1",
+  ).bind(documentId, organizationId).first<{ present: number }>();
+  return !remaining;
 }
 
 export async function getDocumentStorageUsage(
