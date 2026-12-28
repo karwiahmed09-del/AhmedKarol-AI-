@@ -41,7 +41,7 @@ jobs:
       - name: Validate Wrangler configuration
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
       - name: Verify Cloudflare deadline-expiry schedule
-        run: grep -Fq 'crons = ["0 * * * *"]' ../wrangler.bidlens.toml
+        run: grep -Fq 'crons = ["0 4 * * *"]' ../wrangler.bidlens.toml
       - name: Verify security headers are defined in Worker source
         run: |
           grep -q '"Cache-Control": "no-store"' src/index.ts
