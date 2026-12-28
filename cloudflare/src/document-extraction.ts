@@ -1,4 +1,3 @@
-import { Buffer } from "node:buffer";
 import mammoth from "mammoth";
 import * as XLSX from "@stackline/xlsx";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -149,7 +148,6 @@ async function extractPdf(bytes: Uint8Array, ai?: AiBinding): Promise<{
     data: bytes,
     useSystemFonts: true,
     disableFontFace: true,
-    isEvalSupported: false,
   });
   const document = await task.promise;
   try {
@@ -176,7 +174,7 @@ async function extractPdf(bytes: Uint8Array, ai?: AiBinding): Promise<{
     if (!text) throw new Error("DOCUMENT_HAS_NO_TEXT");
     return { text, warnings, pageCount, ocrUsed };
   } finally {
-    await document.destroy();
+    await task.destroy();
   }
 }
 
@@ -201,7 +199,10 @@ export async function extractDocumentText(
     ocrUsed = extracted.ocrUsed;
   } else if (ext === "docx") {
     validateOfficeArchive(bytes);
-    const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
+    const runtimeBuffer = (globalThis as unknown as {
+      Buffer: { from(value: Uint8Array): Uint8Array };
+    }).Buffer;
+    const result = await mammoth.extractRawText({ buffer: runtimeBuffer.from(bytes) as never });
     text = String(result.value || "").trim();
   } else if (ext === "xlsx" || ext === "xls") {
     if (ext === "xlsx") validateOfficeArchive(bytes);
