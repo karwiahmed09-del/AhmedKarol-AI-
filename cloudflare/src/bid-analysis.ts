@@ -15,8 +15,17 @@ const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_TEXT_CHARS = 1_200_000;
 const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["submission_deadline", /deadline|closing date|submission date|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم/i],
-  ["eligibility", /eligib|qualification|conditions? de participation|conditions? d.admission|شروط المشاركة|شروط الأهلية|شروط القبول/i],
-  ["financial_capacity", /financial capacity|annual turnover|chiffre d.affaires|capacité financière|رقم المعاملات|القدرة المالية|القوائم المالية/i],
+  ["contractor_authorization", /contractor accreditation|contractor authorization|agrément (?:de l'entreprise|des entreprises)|ممارسة نشاط مقاول|كرّاس الشروط المتعلق بممارسة نشاط مقاول|كراس الشروط المتعلق بممارسة نشاط مقاول|المصادقة على المقاولات|الترخيص بممارسة النشاط|سحب كراس الشروط/i],
+  ["company_registration", /company registration|commercial register|registre de commerce|registre commercial|المعرف الجبائي|السجل التجاري|مضمون السجل التجاري|القانون الأساسي|إشهار الشركة|تأسيس شركة|المقر الاجتماعي/i],
+  ["social_security_compliance", /social security registration|social security clearance|CNSS|الصندوق الوطني للضمان الاجتماعي|الانخراط بالصندوق|شهادة الانخراط/i],
+  ["required_documents", /required documents|supporting documents|documents? à fournir|الوثائق التالية|نسخة من القانون الأساسي|نسخة من مضمون السجل التجاري|نسخة من إشهار الشركة|نسخة من الميزانية المالية/i],
+  ["human_resources", /human resources|qualified personnel|staff qualifications|الإمكانيات البشرية|الإمكانات البشرية|الأعوان|الشهادات.{0,40}الاختصاص|سنة التخرج|الموارد البشرية/i],
+  ["equipment_and_assets", /equipment and assets|available equipment|proof of ownership|الإمكانيات المادية|الإمكانات المادية|المعدات|وثيقة ثبوت الملكية|عقود الإيجار المالي/i],
+  ["professional_insurance", /professional liability insurance|civil liability insurance|assurance responsabilité civile|عقد تأمين|المسؤولية المدنية|تأمين المسؤولية|التأمين العشري/i],
+  ["professional_obligations", /professional obligations|occupational safety|الواجبات المهنية|الالتزامات المهنية|السلامة المهنية|الحفاظ على سر|احترام الآجال التعاقدية/i],
+  ["sanctions", /sanctions|temporary suspension|withdrawal of authorization|العقوبات|التجميد الوقتي|السحب النهائي|سحب الترخيص|سحب كراس الشروط/i],
+  ["eligibility", /eligib|qualification|conditions? de participation|conditions? d.admission|شروط المشاركة|شروط الأهلية|شروط القبول|شروط ممارسة النشاط|تتوفر فيه الشروط/i],
+  ["financial_capacity", /financial capacity|annual turnover|chiffre d.affaires|capacité financière|رقم المعاملات|القدرة المالية|القوائم المالية|رأس المال الاجتماعي|الموازنة المالية|إمكانيات مالية|الإمكانيات المالية|القيمة الدنيا/i],
   ["technical_specifications", /technical specification|technical requirement|spécification technique|fiche technique|المواصفات الفنية|الشروط الفنية|الخصائص الفنية/i],
   ["bid_security", /bid security|tender guarantee|cautionnement provisoire|garantie provisoire|ضمان مؤقت|الضمان الوقتي|كفالة المشاركة/i],
   ["performance_security", /performance security|performance bond|cautionnement définitif|garantie de bonne exécution|الضمان النهائي|حسن التنفيذ/i],
@@ -27,7 +36,7 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|مدة الضمان|الضمان الفني/i],
   ["training_support", /training|maintenance|technical support|formation|assistance technique|الصيانة|التكوين|الدعم الفني/i],
 ];
-const MANDATORY = /\b(must|required|shall|mandatory|obligatoire|doit|devra|exigé|exigée|impératif)\b|يجب|يتعين|يشترط|إجباري|إلزامي/i;
+const MANDATORY = /\b(must|required|shall|mandatory|obligatoire|doit|devra|exigé|exigée|impératif)\b|يجب|يتعين|يلتزم|يلزم|يشترط|تتوفر|إجباري|إلزامي/i;
 const json = (data: unknown, status = 200) => Response.json(data, {
   status,
   headers: {
@@ -159,6 +168,12 @@ export async function analyzeExtractedText(
     aiStatus = "skipped_insufficient_text";
   }
 
+  const contractorAccreditation = /(?:كراس|كرّاس)\s+الشروط.{0,80}ممارسة\s+نشاط\s+مقاول|ممارسة\s+نشاط\s+مقاول|agrément\s+(?:de\s+)?(?:l'entreprise|des\s+entreprises)/i.test(text);
+  const documentType = contractorAccreditation
+    ? "contractor_accreditation"
+    : /appel\s+d'offres|طلب\s+عروض|tender\s+notice|invitation\s+to\s+bid/i.test(text)
+      ? "tender_notice"
+      : "procurement_document";
   const deadlineLine = lines.find((line) => /deadline|closing|submission|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|réception des offres|remise des offres/i.test(line));
   const dateMatch = deadlineLine?.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b|\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/);
   let deadline: string | null = null;
@@ -173,10 +188,11 @@ export async function analyzeExtractedText(
   }
 
   const risks: Array<Record<string, unknown>> = [];
-  if (!deadline) risks.push({ severity: "high", code: "DEADLINE_NOT_FOUND", detail: "No reliable submission deadline was identified; verify the official notice and addenda." });
+  if (!deadline && documentType === "tender_notice") risks.push({ severity: "high", code: "DEADLINE_NOT_FOUND", detail: "No reliable submission deadline was identified; verify the official notice and addenda." });
   if (!requirements.length) risks.push({ severity: "medium", code: "REQUIREMENTS_NOT_DETECTED", detail: "No structured requirements were detected; manual review is required." });
   return {
     document_name: fileName,
+    document_type: documentType,
     language: /[\u0600-\u06ff]/.test(text) ? "ar" : /\b(le|la|les|des|offre|marché|soumission)\b/i.test(text) ? "fr" : "en",
     extracted_characters: text.length,
     truncated,
