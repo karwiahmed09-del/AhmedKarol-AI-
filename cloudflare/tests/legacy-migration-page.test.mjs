@@ -21,7 +21,7 @@ test("legacy account migration page is same-origin, no-store, and nonce protecte
   assert.ok(!html.includes('function onCaptchaSuccess(token){captchaToken=token;captchaToken="";'));
   assert.ok(html.includes('autocomplete="current-password"'));
   const scriptSrc = csp.split(";").map((directive) => directive.trim()).find((directive) => directive.startsWith("script-src "));
-  assert.ok(scriptSrc?.split(/\\s+/).includes("https://challenges.cloudflare.com"));
+  assert.ok(scriptSrc?.split(/\s+/).includes("https://challenges.cloudflare.com"));
   assert.ok(!html.includes("unsafe-inline"));
   assert.equal(response.headers.get("x-frame-options"), "DENY");
 });
