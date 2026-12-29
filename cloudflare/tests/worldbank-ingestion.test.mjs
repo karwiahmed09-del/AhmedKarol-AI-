@@ -81,7 +81,7 @@ test("sync fetches the official newest-first World Bank procurement feed", async
   );
   assert.equal(requested?.hostname, "search.worldbank.org");
   assert.equal(requested?.searchParams.get("format"), "json");
-  assert.equal(requested?.searchParams.get("rows"), "100");\n  assert.equal(requested?.searchParams.get("srt"), "noticedate");\n  assert.equal(requested?.searchParams.get("order"), "desc");
+  assert.equal(requested?.searchParams.get("rows"), "25");\n  assert.equal(requested?.searchParams.get("notice_type_exact"), "Contract Award");\n  assert.equal(requested?.searchParams.get("srt"), "noticedate");\n  assert.equal(requested?.searchParams.get("order"), "desc");
   assert.equal(result.status, "success");
   assert.equal(result.notices_processed, 1);
   assert.equal(result.date_completed, true);
