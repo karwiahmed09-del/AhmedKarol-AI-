@@ -12,6 +12,7 @@ import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
 import { legacyMigrationPage } from "./legacy-migration-page.ts";
+import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
 
 export interface Env {
   DB: D1Database;
@@ -35,6 +36,85 @@ const json = (data: unknown, status = 200) =>
       "X-Frame-Options": "DENY",
     },
   });
+
+
+/**
+ * Internal inference endpoint for the single trusted GitHub Actions workflow.
+ * GitHub OIDC is verified against GitHub's signing keys; no Cloudflare API
+ * token is stored in GitHub Actions and no user-controlled issue text grants
+ * authority to this endpoint.
+ */
+export async function handleAgentInference(
+  request: Request,
+  env: Pick<Env, "AI">,
+  oidcFetcher: typeof fetch = fetch,
+): Promise<Response> {
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const authorization = request.headers.get("Authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (!token || !(await verifyGitHubActionsOidcToken(token, oidcFetcher))) {
+    return json({ error: "Unauthorized" }, 401);
+  }
+  if (!env.AI || typeof env.AI.run !== "function") {
+    return json({ error: "Workers AI is not configured" }, 503);
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    const declaredLength = Number(request.headers.get("content-length") || "0");
+    if (declaredLength > 125_000) return json({ error: "Request is too large" }, 413);
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > 125_000) return json({ error: "Request is too large" }, 413);
+    body = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return json({ error: "Invalid JSON request" }, 400);
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      !Array.isArray(body.messages) || body.messages.length !== 2) {
+    return json({ error: "A system message and one user message are required" }, 400);
+  }
+  const [system, user] = body.messages;
+  if (!system || typeof system !== "object" || (system as Record<string, unknown>).role !== "system" ||
+      typeof (system as Record<string, unknown>).content !== "string" ||
+      !user || typeof user !== "object" || (user as Record<string, unknown>).role !== "user" ||
+      typeof (user as Record<string, unknown>).content !== "string") {
+    return json({ error: "Invalid inference messages" }, 400);
+  }
+  const systemContent = (system as Record<string, string>).content;
+  const userContent = (user as Record<string, string>).content;
+  if (systemContent.length > 8_000 || userContent.length > 112_000) {
+    return json({ error: "Inference message exceeds the configured limit" }, 413);
+  }
+
+  try {
+    const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+      messages: [{ role: "system", content: systemContent }, { role: "user", content: userContent }],
+      max_tokens: 5_000,
+      temperature: 0.1,
+    });
+    if (!result || typeof result !== "object") return json({ success: false, error: "Workers AI returned an invalid response" }, 502);
+    const value = result as Record<string, unknown>;
+    let response = typeof value.response === "string" ? value.response : "";
+    if (!response && Array.isArray(value.choices)) {
+      for (const choice of value.choices) {
+        if (!choice || typeof choice !== "object") continue;
+        const message = (choice as Record<string, unknown>).message;
+        if (!message || typeof message !== "object") continue;
+        const content = (message as Record<string, unknown>).content;
+        if (typeof content === "string" && content.trim()) {
+          response = content;
+          break;
+        }
+      }
+    }
+    if (!response.trim()) return json({ success: false, error: "Workers AI returned an empty response" }, 502);
+    return json({ success: true, result: { response: response.trim() } });
+  } catch {
+    return json({ success: false, error: "Workers AI inference failed" }, 502);
+  }
+}
 
 function isValidEmailAddress(email: string): boolean {
   if (!email || email.length > 320) return false;
@@ -230,6 +310,14 @@ function privateCorsPreflight(request: Request, env: Env, methods: string, allow
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === "/__internal/agent-inference") {
+      return handleAgentInference(request, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/health/live") {
+      return json({ status: "ok", service: "bidlens-ai-cloudflare-dev", runtime: "cloudflare-workers" });
+    }
 
     if (url.pathname === "/api/bid-analysis/analyze" && request.method === "OPTIONS") {
       return privateCorsPreflight(request, env, "POST, OPTIONS", "Authorization, Content-Type");
