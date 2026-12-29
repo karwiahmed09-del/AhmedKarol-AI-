@@ -19,6 +19,7 @@ test("Cloudflare Worker serves a multilingual public tender search page", async 
   assert.match(html, /\/api\/opportunities/);
   assert.match(html, /id="statusFilter"/);
   assert.match(html, /value="closed"/);
+  assert.match(html, /value="completed"/);
   assert.match(html, /WORLDBANK/);
   assert.match(html, /منتهية|Expired/);
   assert.doesNotMatch(html, /BOAMP/);
