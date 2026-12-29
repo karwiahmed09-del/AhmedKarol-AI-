@@ -1,6 +1,100 @@
 const ORIGIN = "https://ahmedkarol-ai-mcp.onrender.com";
 const SUPABASE_URL = "https://kqnlpbqmlxwcjvaqujic.supabase.co";
 const CACHEABLE_PATHS = new Set(["/health", "/api/opportunities"]);
+const HAICOP_LIST_URL = "https://www.marchespublics.gov.tn/fr/appels-doffres";
+
+function parseHaicopDate(value) {
+  const match = /^(\\d{2})-(\\d{2})-(\\d{4})$/.exec(String(value || ""));
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date;
+}
+
+export function buildHaicopProxyParams(url) {
+  const from = url.searchParams.get("from") || "";
+  const to = url.searchParams.get("to") || "";
+  const fromDate = parseHaicopDate(from);
+  const toDate = parseHaicopDate(to);
+  if (!fromDate || !toDate || fromDate > toDate || toDate.getTime() - fromDate.getTime() > 31 * 24 * 60 * 60 * 1000) {
+    throw new Error("HAICOP date range must be valid and no longer than 31 days");
+  }
+  const start = Number(url.searchParams.get("start") || 0);
+  const draw = Number(url.searchParams.get("draw") || 1);
+  if (!Number.isInteger(start) || start < 0 || start > 1900 || start % 100 !== 0) {
+    throw new Error("HAICOP page offset must be a multiple of 100 between 0 and 1900");
+  }
+  if (!Number.isInteger(draw) || draw < 1 || draw > 20) {
+    throw new Error("HAICOP draw must be an integer between 1 and 20");
+  }
+
+  const params = new URLSearchParams({
+    publication_date_from: from,
+    publication_date_to: to,
+    draw: String(draw),
+    start: String(start),
+    length: "100",
+    "search[value]": "",
+    "search[regex]": "false",
+  });
+  const columns = [
+    ["id", ""],
+    ["organization.name_fr", "organization.name_fr"],
+    ["title_fr", "title_fr"],
+    ["tenderPeriod_endDate", ""],
+    ["publication_date", ""],
+    ["reservedSME", ""],
+  ];
+  columns.forEach(([data, name], index) => {
+    params.set(`columns[${index}][data]`, data);
+    params.set(`columns[${index}][name]`, name);
+    params.set(`columns[${index}][searchable]`, "true");
+    params.set(`columns[${index}][orderable]`, "true");
+    params.set(`columns[${index}][search][value]`, "");
+    params.set(`columns[${index}][search][regex]`, "false");
+  });
+  return params;
+}
+
+async function handleHaicopProxy(request) {
+  if (request.method !== "GET") return Response.json({ error: "GET required" }, { status: 405, headers: { Allow: "GET" } });
+  let params;
+  try {
+    params = buildHaicopProxyParams(new URL(request.url));
+  } catch (error) {
+    return Response.json({ error: String(error).replace(/^Error: /, "") }, { status: 400 });
+  }
+  try {
+    const upstream = await fetch(HAICOP_LIST_URL + "?" + params.toString(), {
+      headers: {
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "X-Requested-With": "XMLHttpRequest",
+        "User-Agent": "BidLensAI/1.0",
+        "Referer": HAICOP_LIST_URL,
+      },
+      cf: { cacheTtl: 30, cacheEverything: true },
+    });
+    if (!upstream.ok || !/application\\/json/i.test(upstream.headers.get("content-type") || "")) {
+      return Response.json({ error: "HAICOP upstream returned an invalid response" }, { status: 502 });
+    }
+    const payload = await upstream.json();
+    if (payload.authorized !== true || !Array.isArray(payload.data)) {
+      return Response.json({ error: "HAICOP upstream response schema was unexpected" }, { status: 502 });
+    }
+    return Response.json(payload, {
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Cache-Control": "public, max-age=30",
+        "X-BidLens-HAICOP-Proxy": "Cloudflare Workers",
+      },
+    });
+  } catch {
+    return Response.json({ error: "HAICOP upstream is temporarily unavailable" }, { status: 502 });
+  }
+}
 
 async function handleWorkersAI(request, env) {
   if (request.method !== "POST") return Response.json({ error: "POST required" }, { status: 405 });
@@ -52,6 +146,7 @@ async function handleWorkersAI(request, env) {
 export default {
   async fetch(request, env) {
     const incoming = new URL(request.url);
+    if (incoming.pathname === "/__bidlens-ai/haicop") return handleHaicopProxy(request);
     if (incoming.pathname === "/__bidlens-ai/chat") return handleWorkersAI(request, env);
     const target = new URL(incoming.pathname + incoming.search, ORIGIN);
     const cacheable = request.method === "GET" && CACHEABLE_PATHS.has(incoming.pathname)
