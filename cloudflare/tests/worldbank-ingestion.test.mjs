@@ -46,7 +46,7 @@ test("rejects invalid identifiers and unsafe source URLs", () => {
   assert.equal(result?.url, "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000007");
 });
 
-test("sync fetches the previous publication day and persists normalized records", async () => {
+test("sync fetches the official newest-first World Bank procurement feed", async () => {
   const calls = [];
   const db = {
     prepare(sql) {
@@ -79,9 +79,9 @@ test("sync fetches the previous publication day and persists normalized records"
       }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     },
   );
-  assert.equal(requested?.searchParams.get("datasetId"), "DS00979");
-  assert.equal(requested?.searchParams.get("publication_date"), "28-Dec-2026");
-  assert.equal(requested?.searchParams.get("top"), "100");
+  assert.equal(requested?.hostname, "search.worldbank.org");
+  assert.equal(requested?.searchParams.get("format"), "json");
+  assert.equal(requested?.searchParams.get("rows"), "100");\n  assert.equal(requested?.searchParams.get("srt"), "noticedate");\n  assert.equal(requested?.searchParams.get("order"), "desc");
   assert.equal(result.status, "success");
   assert.equal(result.notices_processed, 1);
   assert.equal(result.date_completed, true);
