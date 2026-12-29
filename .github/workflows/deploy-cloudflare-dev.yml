@@ -57,6 +57,6 @@ jobs:
       - name: Verify deployed development Worker health
         if: github.ref == 'refs/heads/main'
         run: |
-          curl --fail --silent --show-error https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health \
+          curl --fail --silent --show-error https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health/live \
             | tee /tmp/bidlens-health.json
           grep -q '"status":"ok"' /tmp/bidlens-health.json
