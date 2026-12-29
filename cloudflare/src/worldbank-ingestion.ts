@@ -8,7 +8,7 @@ const NOTICE_TYPES = [
   "Contract Award",
 ] as const;
 
-type WorldBankStatus = "open" | "closed" | "review_required";
+type WorldBankStatus = "open" | "closed" | "completed" | "review_required";
 
 interface WorldBankNotice {
   id?: string;
@@ -79,17 +79,20 @@ export function normalizeWorldBankNotice(
   const noticeType = text(item.notice_type);
   const lowerType = noticeType.toLowerCase();
   const sourceStatus = text(item.notice_status).toLowerCase();
-  const isAwardOrCancelled = /award|cancel|withdraw|contract signed/.test(lowerType) || /cancel|withdraw|closed/.test(sourceStatus);
+  const isAward = /award/.test(lowerType);
+  const isCancelled = /cancel|withdraw|contract signed/.test(lowerType) || /cancel|withdraw|closed/.test(sourceStatus);
   const isGeneralNotice = /general procurement notice/.test(lowerType);
   const sourceStatusNeedsReview = Boolean(sourceStatus) && !["published", "active"].includes(sourceStatus);
   const today = now.toISOString().slice(0, 10);
-  const status: WorldBankStatus = isAwardOrCancelled
+  const status: WorldBankStatus = isCancelled
     ? "closed"
-    : isGeneralNotice || !deadline || sourceStatusNeedsReview
-      ? "review_required"
-      : deadline < today
-        ? "closed"
-        : "open";
+    : isAward
+      ? "completed"
+      : isGeneralNotice || !deadline || sourceStatusNeedsReview
+        ? "review_required"
+        : deadline < today
+          ? "closed"
+          : "open";
 
   const url = "https://projects.worldbank.org/en/projects-operations/procurement-detail/" + id;
   const project = text(item.project_name);

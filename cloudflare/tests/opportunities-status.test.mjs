@@ -18,7 +18,7 @@ function databaseStub() {
                 buyer: "Public buyer", category: "Goods", region: "EU",
                 published_at: "2026-12-28", deadline: "2026-12-20",
                 estimated_value: "", url: "https://example.test/notice",
-                summary: "Test", status: params[0] === "closed" ? "closed" : params[0] === "review_required" ? "review_required" : "open",
+                summary: "Test", status: params[0] === "closed" ? "closed" : params[0] === "completed" ? "completed" : params[0] === "review_required" ? "review_required" : "open",
               }] };
             },
           };
@@ -51,13 +51,23 @@ test("closed filter returns expired notices from the archive", async () => {
   assert.equal(DB.statements[0].params[0], "closed");
 });
 
-test("all filter includes open, closed and review-required notices", async () => {
+test("completed filter separates awarded notices from expired notices", async () => {
+  const { response, DB } = await query("completed");
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.filters.status, "completed");
+  assert.equal(body.data[0].status, "completed");
+  assert.ok(DB.statements[0].sql.includes("status = ?"));
+  assert.equal(DB.statements[0].params[0], "completed");
+});
+
+test("all filter includes open, expired, completed and review-required notices", async () => {
   const { response, DB } = await query("all");
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.filters.status, "all");
   assert.equal(body.pagination.has_more, false);
-  assert.match(DB.statements[0].sql, /status IN \('open', 'closed', 'review_required'\)/);
+  assert.match(DB.statements[0].sql, /status IN \('open', 'closed', 'completed', 'review_required'\)/);
   assert.equal(DB.statements[0].params.length, 2);
 });
 
