@@ -32,7 +32,7 @@ test("classifies expired, award, and ambiguous notices safely", () => {
   const award = normalizeWorldBankNotice({ id: "OP00000002", notice_type: "Contract Award", noticedate: "29-Dec-2026" }, now);
   const ambiguous = normalizeWorldBankNotice({ id: "OP00000003", notice_type: "General Procurement Notice", noticedate: "29-Dec-2026" }, now);
   assert.equal(expired?.status, "closed");
-  assert.equal(award?.status, "closed");
+  assert.equal(award?.status, "completed");
   assert.equal(ambiguous?.status, "review_required");
 });
 
