@@ -8,6 +8,7 @@ import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
+import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
 import { legacyMigrationPage } from "./legacy-migration-page.ts";
@@ -377,6 +378,10 @@ export default {
           "SELECT last_status, last_started_at, last_finished_at, last_sync_at, " +
           "pages_processed, notices_processed, total_available FROM haicop_sync_state WHERE id = 1"
         ).first();
+        const worldBankSync = await env.DB.prepare(
+          "SELECT sync_date, next_offset, last_status, last_started_at, last_finished_at, " +
+          "pages_processed, notices_processed FROM worldbank_sync_state WHERE id = 1"
+        ).first();
         return json({
           status: "ok",
           service: "bidlens-ai-cloudflare-dev",
@@ -384,6 +389,7 @@ export default {
           runtime: "cloudflare-workers",
           ted_sync: sync ?? { last_status: "not_initialized" },
           haicop_sync: haicopSync ?? { last_status: "not_initialized" },
+          worldbank_sync: worldBankSync ?? { last_status: "not_initialized" },
         });
       } catch {
         return json({ status: "degraded", database: "unavailable" }, 503);
@@ -397,38 +403,53 @@ export default {
         const query = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
         const region = (url.searchParams.get("region") ?? "").trim().slice(0, 80);
         const source = (url.searchParams.get("source") ?? "").trim().slice(0, 60);
+        const requestedStatus = (url.searchParams.get("status") ?? "open").trim().toLowerCase();
+        const status = ["open", "closed", "review_required", "all"].includes(requestedStatus)
+          ? requestedStatus
+          : "open";
         const limit = Math.max(1, boundedInteger(url.searchParams.get("limit"), 20, 50));
         const offset = boundedInteger(url.searchParams.get("offset"), 0, 10000);
 
-        const where = `(? = '' OR instr(lower(title), lower(?)) > 0
-          OR instr(lower(coalesce(buyer, '')), lower(?)) > 0
-          OR instr(lower(coalesce(summary, '')), lower(?)) > 0)
-          AND (? = '' OR lower(coalesce(region, '')) = lower(?))
-          AND (? = '' OR source = ?)
-          AND status IN ('open', 'review_required')`;
-        const params = [query, query, query, query, region, region, source, source];
-
-        const count = await env.DB.prepare(
-          `SELECT COUNT(*) AS total FROM opportunities WHERE ${where}`,
-        ).bind(...params).first<{ total: number }>();
+        const conditions: string[] = [];
+        const params: string[] = [];
+        if (query) {
+          conditions.push(`(instr(lower(title), lower(?)) > 0
+            OR instr(lower(coalesce(buyer, '')), lower(?)) > 0
+            OR instr(lower(coalesce(summary, '')), lower(?)) > 0)`);
+          params.push(query, query, query);
+        }
+        if (region) {
+          conditions.push("lower(coalesce(region, '')) = lower(?)");
+          params.push(region);
+        }
+        if (source) {
+          conditions.push("source = ?");
+          params.push(source);
+        }
+        if (status === "all") {
+          conditions.push("status IN ('open', 'closed', 'review_required')");
+        } else {
+          conditions.push("status = ?");
+          params.push(status);
+        }
+        const where = conditions.join(" AND ");
 
         const rows = await env.DB.prepare(
           `SELECT id, source, source_id, title, buyer, category, region,
                   published_at, deadline, estimated_value, url, summary, status
            FROM opportunities WHERE ${where}
            ORDER BY published_at DESC, id DESC LIMIT ? OFFSET ?`,
-        ).bind(...params, limit, offset).all();
+        ).bind(...params, limit + 1, offset).all();
 
-        const total = Number(count?.total ?? 0);
+        const hasMore = rows.results.length > limit;
         return json({
-          data: rows.results,
+          data: rows.results.slice(0, limit),
           pagination: {
-            total,
             limit,
             offset,
-            has_more: offset + rows.results.length < total,
+            has_more: hasMore,
           },
-          filters: { q: query, region, source },
+          filters: { q: query, region, source, status },
         });
       } catch {
         return json({ error: "Unable to query public opportunities" }, 503);
@@ -479,6 +500,23 @@ export default {
         })
         .catch((error) => {
           console.error("HAICOP opportunity sync failed", error);
+          throw error;
+        }),
+    );
+    ctx.waitUntil(
+      syncWorldBankOpportunities(env.DB)
+        .then(async (sync) => {
+          const closed = sync.date_completed
+            ? await closeExpiredOpportunities(env.DB, new Date(), "WORLDBANK")
+            : 0;
+          console.log(JSON.stringify({
+            event: "worldbank_opportunity_sync",
+            ...sync,
+            expired_opportunities_closed: closed,
+          }));
+        })
+        .catch((error) => {
+          console.error("World Bank opportunity sync failed", error);
           throw error;
         }),
     );
