@@ -186,7 +186,13 @@ jobs:
               return;
             }
 
+            if (!["low", "medium", "high"].includes(proposal.risk) || proposal.risk === "high") {
+              await fail("The specialist marked this proposal high-risk or omitted a valid risk rating. It requires human-led implementation.");
+              return;
+            }
+
             const known = new Map(fileContext.map(f => [f.path, f]));
+            const editedPaths = new Set();
             const secretPattern = /(-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{24,}|sb_secret_[A-Za-z0-9_]+|Bearer\s+[A-Za-z0-9._~+/-]{24,})/i;
             const edits = [];
             for (const edit of proposal.edits) {
