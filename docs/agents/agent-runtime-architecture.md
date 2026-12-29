@@ -79,3 +79,16 @@ A scheduled workflow that only classifies paths or adds labels is routing automa
 - Security: least-privilege GitHub token (`contents: read`, `issues: write`), 8-minute job timeout, per-issue concurrency group, bounded prompt size, explicit untrusted-issue-content handling, no shell execution, no patch application, no D1 access.
 - Important activation constraint: GitHub issue events and manual dispatch require the workflow to exist on the repository's default branch. This implementation is on `migration/cloudflare-native` and remains behind draft PR #18, so it cannot be live-triggered until the owner reviews and approves merging the workflow. Do not merge or deploy automatically.
 - The first patch-producing runtime is tracked in issue #35. It must add isolated branches, validated diffs, mocked tests, duplicate-claim protection and draft PR delivery before it can be described as an autonomous coding agent.
+
+
+## Patch-producing execution stage (2026-12-29)
+- The workflow now supports a bounded patch proposal and isolated draft-PR delivery, not just triage.
+- Trigger: explicitly add `agent-queued` to an open issue or dispatch manually. A per-issue concurrency group and a completion marker prevent duplicate PR generation for the same issue.
+- Context: at most five eligible existing source/test/documentation files are fetched from the fixed base branch. No secrets, customer documents, D1 rows, or environment values are supplied to the model.
+- Model: Cloudflare Workers AI Llama 3.3 70B; output must be JSON containing at most three full-file edits.
+- Write scope: only existing files under `cloudflare/src/`, `cloudflare/tests/`, `app/bid_analysis/`, `tests/`, or `docs/`. Workflow files, package manifests, lockfiles, deployment config, auth/password/tenant authorization, document storage/routing, credentials, and production settings are excluded.
+- Guards: path allowlist, source-size bounds, secret/token pattern rejection, network/process execution pattern rejection, no dependencies, no arbitrary shell, no default-branch writes, and no automated merge/deployment.
+- Delivery: create a unique `agent/issue-<number>-run-<id>` branch from `migration/cloudflare-native`, commit the bounded edits, and open a draft PR. CI runs through the repository's existing pull-request workflows. Human review is mandatory.
+- A run is not counted as a successful engineering change until the draft PR exists and its CI evidence is reviewed. The workflow currently creates the PR but does not merge it or certify the CI outcome itself.
+- Activation gate remains: this workflow is part of draft PR #18 and must be merged into the repository default branch before GitHub issue-label/manual-dispatch events can execute it. No merge or production deployment was performed as part of this stage.
+- Scope limitation: high-risk authentication, account lifecycle, tenant authorization, malware scanning, provider credential configuration, migrations, and deployment workflows remain human-gated. The patch runtime is a controlled PR author, not an unrestricted autonomous operator.
