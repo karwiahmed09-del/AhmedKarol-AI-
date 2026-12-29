@@ -96,7 +96,7 @@ export function normalizeWorldBankNotice(
   const description = text(item.bid_description);
   const title = description || project || "World Bank procurement notice " + id;
   const summaryParts = [
-    "World Bank-financed procurement notice.",
+    "World Bank Group procurement dataset (CC BY 4.0).",
     noticeType ? "Notice type: " + noticeType + "." : "",
     project ? "Project: " + project + "." : "",
     projectId ? "Project ID: " + projectId + "." : "",
@@ -138,9 +138,10 @@ export async function syncWorldBankOpportunities(
   date_completed: boolean;
 }> {
   const today = now.toISOString().slice(0, 10);
+  const initialDate = new Date(Date.parse(today + "T00:00:00.000Z") - 86_400_000).toISOString().slice(0, 10);
   await db.prepare(
     "INSERT OR IGNORE INTO worldbank_sync_state (id, sync_date) VALUES (1, ?)",
-  ).bind(today).run();
+  ).bind(initialDate).run();
 
   const startedAt = now.toISOString();
   const lockUntil = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
