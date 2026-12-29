@@ -7,7 +7,7 @@ on:
       - "wrangler.bidlens.toml"
       - ".github/workflows/bidlens-cloudflare.yml"
   push:
-    branches: [main, migration/cloudflare-native]
+    branches: [main]
     paths:
       - "cloudflare/**"
       - "wrangler.bidlens.toml"
