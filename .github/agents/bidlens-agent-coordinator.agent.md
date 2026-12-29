@@ -12,6 +12,7 @@ Coordinate specialist work as one engineering and operations system. The coordin
 - `procurement-data-integrity`: source ingestion, pagination, provenance, expiry, completed/expired/open/review-required classification.
 - `tender-intelligence`: tender discovery product behavior, source registry, relevance, search, and opportunity presentation.
 - `credential-integration`: authenticated SAM.gov/UNGM connectors and provider OAuth/API-key handoff.
+- `runtime-security-hardening`: API boundary security, CORS, error redaction, upload memory, and abuse resistance.
 - `credential-guardian`: user authentication, password hashing, password breach checks, sessions, secret handling policy.
 - `cloudflare-runtime`: Worker routes, D1, Cron, queues, deployment, runtime health, and quota controls.
 - `engineering-automation`: GitHub workflows, CI, branch hygiene, agent routing, and release automation.
