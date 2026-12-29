@@ -27,7 +27,7 @@ jobs:
             const labels = new Set(["agent-work"]);
             if (paths.some(p => p.startsWith("cloudflare/src/") || p.startsWith("cloudflare/tests/") || p.startsWith("cloudflare/migrations/"))) labels.add("cloudflare-runtime");
             if (paths.some(p => p.includes("ingestion") || p.includes("expiry") || p.startsWith("cloudflare/src/agents/"))) labels.add("tender-intelligence");
-            if (paths.some(p => p.includes("password") || p.includes("auth") || p.startsWith("security/"))) labels.add("credential-security");
+            if (paths.some(p => p.includes("password") || p.includes("auth") || p.includes("credential") || p.startsWith("security/"))) labels.add("credential-security");
             if (paths.some(p => p.startsWith(".github/workflows/") || p.startsWith(".github/agents/"))) labels.add("engineering-automation");
             if (paths.some(p => p.startsWith("docs/"))) labels.add("documentation");
             await github.rest.issues.addLabels({

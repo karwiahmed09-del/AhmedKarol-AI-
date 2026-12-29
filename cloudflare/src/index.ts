@@ -19,6 +19,9 @@ export interface Env {
   APP_URL?: string;
   SUPABASE_URL?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;
+  SAM_GOV_API_KEY?: string;
+  UNGM_CLIENT_ID?: string;
+  UNGM_CLIENT_SECRET?: string;
 }
 
 const json = (data: unknown, status = 200) =>
