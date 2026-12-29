@@ -75,23 +75,32 @@ async function handleHaicopProxy(request) {
         "User-Agent": "BidLensAI/1.0",
         "Referer": HAICOP_LIST_URL,
       },
-      cf: { cacheTtl: 30, cacheEverything: true },
     });
     if (!upstream.ok || !(upstream.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+      console.error(JSON.stringify({ message: "HAICOP upstream response rejected", status: upstream.status }));
       return Response.json({ error: "HAICOP upstream returned an invalid response" }, { status: 502 });
     }
     const payload = await upstream.json();
     if (payload.authorized !== true || !Array.isArray(payload.data)) {
       return Response.json({ error: "HAICOP upstream response schema was unexpected" }, { status: 502 });
     }
+    console.log(JSON.stringify({
+      message: "HAICOP public feed page retrieved",
+      records: payload.data.length,
+      total: Number(payload.recordsFiltered ?? payload.recordsTotal ?? 0),
+      offset: Number(params.get("start") || 0),
+    }));
     return Response.json(payload, {
       headers: {
         "Access-Control-Allow-Origin": "*",
-        "Cache-Control": "public, max-age=30",
         "X-BidLens-HAICOP-Proxy": "Cloudflare Workers",
       },
     });
-  } catch {
+  } catch (error) {
+    console.error(JSON.stringify({
+      message: "HAICOP upstream request failed",
+      error: error instanceof Error ? error.message : String(error),
+    }));
     return Response.json({ error: "HAICOP upstream is temporarily unavailable" }, { status: 502 });
   }
 }
