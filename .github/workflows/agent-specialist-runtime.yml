@@ -96,7 +96,8 @@ jobs:
               return;
             }
 
-            const base = "migration/cloudflare-native";
+            // `main` is the only authoritative project branch. Agent branches are short-lived PRs from this exact base.
+            const base = "main";
             const { data: baseRef } = await github.rest.git.getRef({ owner, repo, ref: "heads/" + base });
             const baseSha = baseRef.object.sha;
             const { data: tree } = await github.rest.git.getTree({ owner, repo, tree_sha: baseSha, recursive: "1" });
