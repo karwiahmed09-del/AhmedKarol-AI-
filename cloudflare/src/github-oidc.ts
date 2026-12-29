@@ -5,7 +5,7 @@ const REPOSITORY = "karwiahmed09-del/AhmedKarol-AI-";
 const OWNER = "karwiahmed09-del";
 const REF = "refs/heads/main";
 const WORKFLOW_REF = `${REPOSITORY}/.github/workflows/agent-specialist-runtime.yml@${REF}`;
-const SUBJECT = `repo:${REPOSITORY}:ref:${REF}`;
+const SUBJECT = `repo:${OWNER}@233340632/AhmedKarol-AI-@1507195777:ref:${REF}`;
 
 type Claims = Record<string, unknown>;
 type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
