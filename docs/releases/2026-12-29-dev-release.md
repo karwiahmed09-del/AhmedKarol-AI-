@@ -25,7 +25,10 @@ The active Worker bundle was inspected after deployment and contains the PR #32 
 - General CI: Python/unit checks, Supabase Edge Function type-check, and production Docker image validation passed.
 - Agent Work Router: succeeded and applied domain labels.
 - Cloudflare Observability detected-issues endpoint: 0 active issues for this Worker at verification time.
-- The next post-deployment smoke-test run must verify health, public search, anonymous private-route rejection, and unsupported methods against version 102.
+- CodeQL Security Analysis run #52530324236 completed successfully for Python and JavaScript/TypeScript.
+- General CI run #52530324274 completed successfully, including Supabase Edge Function type-check, Python/unit checks, and production Docker image build.
+- Agent Work Router run #52530324323 completed successfully.
+- Post-deployment smoke tests against the active development Worker passed: health/status and security headers, public opportunity search, TED-filtered search, anonymous private-route rejection, assistant/document authentication boundaries, and unsupported-method rejection. GitHub Worker CI run #52530324159 completed successfully.
 
 ## Source synchronization state
 
