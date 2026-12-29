@@ -18,7 +18,7 @@ function databaseStub() {
                 buyer: "Public buyer", category: "Goods", region: "EU",
                 published_at: "2026-12-28", deadline: "2026-12-20",
                 estimated_value: "", url: "https://example.test/notice",
-                summary: "Test", status: params.at(-1) === "closed" ? "closed" : "open",
+                summary: "Test", status: params[8] === "closed" ? "closed" : "open",
               }] };
             },
           };
