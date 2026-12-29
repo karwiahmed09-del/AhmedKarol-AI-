@@ -30,7 +30,7 @@ jobs:
         uses: actions/github-script@v9
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: 437de6b104b3b035a2aa2b00e922388d
         with:
           script: |
             const { owner, repo } = context.repo;
