@@ -1,0 +1,94 @@
+name: Agent Work Router
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: agent-router-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  route:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Classify changed paths and publish specialist ownership
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const files = await github.paginate(
+              github.rest.pulls.listFiles,
+              { owner, repo, pull_number: pr.number, per_page: 100 }
+            );
+            const paths = files.map(file => file.filename);
+            const labels = new Set(["agent-work"]);
+            const owners = new Set(["bidlens-agent-coordinator"]);
+
+            const rules = [
+              { match: p => p.startsWith("cloudflare/src/") || p.startsWith("cloudflare/tests/") || p.startsWith("cloudflare/migrations/") || p === "wrangler.bidlens.toml", agent: "cloudflare-runtime", label: "cloudflare-runtime" },
+              { match: p => p.includes("document") || p.includes("ocr") || p.startsWith(".github/agents/document-intelligence"), agent: "document-intelligence", label: "tender-intelligence" },
+              { match: p => p.includes("malware") || p.includes("upload") || p.startsWith(".github/agents/document-malware"), agent: "document-malware", label: "credential-security" },
+              { match: p => p.includes("backup") || p.includes("restore") || p.startsWith(".github/agents/backup-disaster-recovery"), agent: "backup-disaster-recovery", label: "cloudflare-runtime" },
+              { match: p => p.includes("ingestion") || p.includes("expiry") || p.startsWith(".github/agents/procurement-data-integrity"), agent: "procurement-data-integrity", label: "tender-intelligence" },
+              { match: p => p.includes("password") || p.includes("auth") || p.includes("credential") || p.startsWith(".github/agents/credential-guardian") || p.startsWith(".github/agents/identity-federation") || p.startsWith(".github/agents/account-lifecycle"), agent: "credential-guardian / identity-federation / account-lifecycle", label: "credential-security" },
+              { match: p => p.includes("turnstile") || p.includes("bot") || p.includes("abuse") || p.startsWith(".github/agents/bot-defense") || p.startsWith(".github/agents/abuse-fraud") || p.startsWith(".github/agents/runtime-security-hardening"), agent: "bot-defense / abuse-fraud / runtime-security-hardening", label: "credential-security" },
+              { match: p => p.includes("d1") || p.includes("quota") || p.includes("cache") || p.startsWith(".github/agents/reliability-cost"), agent: "reliability-cost", label: "cloudflare-runtime" },
+              { match: p => p.startsWith("cloudflare/tests/") || p.startsWith(".github/agents/qa-acceptance"), agent: "qa-acceptance", label: "cloudflare-runtime" },
+              { match: p => p.startsWith(".github/agents/privacy-compliance"), agent: "privacy-compliance", label: "credential-security" },
+              { match: p => p.startsWith(".github/agents/localization-accessibility") || p.startsWith("src/i18n/") || p.startsWith("locales/"), agent: "localization-accessibility", label: "documentation" },
+              { match: p => p.startsWith(".github/agents/observability-incident") || p.includes("monitor") || p.includes("health"), agent: "observability-incident", label: "cloudflare-runtime" },
+              { match: p => p.startsWith(".github/agents/product-operations") || p.startsWith("docs/product/"), agent: "product-operations", label: "enhancement" },
+              { match: p => p.startsWith(".github/workflows/") || p.startsWith(".github/agents/"), agent: "engineering-automation", label: "engineering-automation" },
+              { match: p => p.startsWith("docs/"), agent: "documentation", label: "documentation" },
+            ];
+
+            for (const rule of rules) {
+              if (paths.some(rule.match)) {
+                owners.add(rule.agent);
+                labels.add(rule.label);
+              }
+            }
+
+            await github.rest.issues.addLabels({
+              owner, repo, issue_number: pr.number, labels: [...labels]
+            });
+
+            const marker = "<!-- bidlens-agent-router -->";
+            const body = [
+              marker,
+              "### BidLens AI specialist routing",
+              "",
+              "Primary coordination: `bidlens-agent-coordinator`",
+              "",
+              "Routed specialist roles:",
+              ...[...owners].filter(name => name !== "bidlens-agent-coordinator").map(name => "- `" + name + "`"),
+              "",
+              "Changed paths reviewed: " + paths.length,
+              "",
+              "_Routing assigns ownership and labels only. It does not mean an AI agent executed work or that tests passed. Execution evidence must be attached separately._"
+            ].join("\n");
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner, repo, issue_number: pr.number, per_page: 100 }
+            );
+            const existing = comments.find(comment => comment.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner, repo, comment_id: existing.id, body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: pr.number, body
+              });
+            }
+            core.info("Routed PR #" + pr.number + " to " + [...owners].join(", "));

@@ -164,3 +164,16 @@ python -m app.server
 - OpenAI currently returns 429. Chat does not depend on OpenAI availability because Cloudflare Workers AI is the fallback. OpenAI-dependent scanned-PDF visual OCR remains unavailable while the OpenAI quota/key issue persists; text-based PDF, DOCX, XLSX, XLS, CSV and TXT extraction is implemented.
 - Database snapshot: 34,293 procurement opportunities; 0 analyzed tender documents; 1 tender assessment; 4 assistant messages. The latest user test was explicitly hypothetical and had no tender source document, so the assistant correctly refused to invent eligibility conditions, guarantees or risks.
 - Next meaningful acceptance test: upload a real tender PDF with selectable text, verify extraction status and extracted text, then ask the assistant to cite exact requirements from that file. Test a scanned PDF separately because visual OCR currently depends on OpenAI.
+
+
+## RFP and competing bid analysis
+
+The `migration/cloudflare-native` development branch now includes an authenticated RFP/bid analysis workspace at `/bid-analysis`. It adds bounded PDF/DOCX/XLSX/CSV/TXT extraction, evidence-linked requirement detection, an optional Cloudflare Workers AI enrichment layer, deterministic scoring, risk flags, same-currency price comparison, English/French/Arabic/Spanish/German UI, JSON export and print-to-PDF reporting.
+
+- Architecture, assumptions, API examples, scoring and security limits: [`docs/BID_ANALYSIS.md`](docs/BID_ANALYSIS.md)
+- Runtime dependencies: `requirements.txt`
+- Test dependencies: `requirements-dev.txt`
+- Test suite: `tests/test_bid_analysis.py`
+- Reproducible mock documents: `samples/`
+
+The new analysis API validates the Supabase bearer session and workspace membership for each request. Uploaded bytes are transient and are not persisted by these routes. Scores are preliminary evidence-based screening indicators, not legal eligibility or award decisions. OCR for scanned PDFs is not claimed as complete.

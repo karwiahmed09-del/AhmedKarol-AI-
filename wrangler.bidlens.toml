@@ -1,0 +1,47 @@
+name = "bidlens-ai-cloudflare-dev"
+main = "cloudflare/src/index.ts"
+compatibility_date = "2026-12-26"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_URL = "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev"
+SUPABASE_URL = "https://kqnlpbqmlxwcjvaqujic.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bidlens-ai-dev"
+database_id = "5b23ed99-d4c2-4f96-a949-9d964e66c25f"
+migrations_dir = "cloudflare/migrations"
+
+[ai]
+binding = "AI"
+
+[observability]
+redact_query_string = true
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# BETTER_AUTH_SECRET must be set separately as a Worker secret; never commit it.
+
+# PR previews use the isolated development D1 database only. The preview does
+# not receive BETTER_AUTH_SECRET, so Better Auth endpoints intentionally remain
+# unavailable until a dedicated preview secret and mail flow are configured.
+[previews.vars]
+APP_URL = "https://bidlens-ai-preview.invalid"
+SUPABASE_URL = "https://kqnlpbqmlxwcjvaqujic.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "bidlens-ai-dev"
+database_id = "5b23ed99-d4c2-4f96-a949-9d964e66c25f"
+
+# This isolated development Worker uses one daily sync cycle to stay within
+# the D1 free daily row-write quota while migration and acceptance tests run.
+[triggers]
+crons = ["0 4 * * *"]

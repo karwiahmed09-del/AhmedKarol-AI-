@@ -9,6 +9,9 @@ class ServerTests(unittest.TestCase):
         paths = {route.path for route in routes}
         self.assertIn("/", paths)
         self.assertIn("/health", paths)
+        self.assertIn("/bid-analysis", paths)
+        self.assertIn("/api/bid-analysis/analyze", paths)
+        self.assertIn("/api/bid-analysis/compare", paths)
 
     def test_procurement_tools_are_registered(self):
         tools = mcp._tool_manager.list_tools()
