@@ -56,7 +56,9 @@ turnstileScript.onload=renderTurnstile;
 turnstileScript.onerror=onCaptchaError;
 document.head.appendChild(turnstileScript);
 form.addEventListener("submit",async(event)=>{
-  event.preventDefault();button.disabled=true;status.textContent="جارٍ التحقق والنقل…";
+  event.preventDefault();
+  if(!captchaToken){button.disabled=true;status.textContent="أعد التحقق الأمني قبل المتابعة.";return;}
+  button.disabled=true;status.textContent="جارٍ التحقق والنقل…";
   const email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
   try{
