@@ -31,9 +31,11 @@ test("classifies expired, award, and ambiguous notices safely", () => {
   const expired = normalizeWorldBankNotice({ id: "OP00000001", notice_type: "Invitation for Bids", noticedate: "29-Dec-2026", submission_deadline_date: "28-Dec-2026" }, now);
   const award = normalizeWorldBankNotice({ id: "OP00000002", notice_type: "Contract Award", noticedate: "29-Dec-2026" }, now);
   const ambiguous = normalizeWorldBankNotice({ id: "OP00000003", notice_type: "General Procurement Notice", noticedate: "29-Dec-2026" }, now);
+  const cancelledAward = normalizeWorldBankNotice({ id: "OP00000004", notice_type: "Contract Award", notice_status: "Cancelled", noticedate: "29-Dec-2026" }, now);
   assert.equal(expired?.status, "closed");
   assert.equal(award?.status, "completed");
   assert.equal(ambiguous?.status, "review_required");
+  assert.equal(cancelledAward?.status, "closed");
 });
 
 test("rejects invalid identifiers and unsafe source URLs", () => {
