@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { hashPassword, verifyPassword } from "./password-hashing.ts";
 import { resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { closeExpiredOpportunities } from "./expiry.ts";
-import { checkAuthPasswordRequest } from "./password-security.ts";
+import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
@@ -136,6 +136,16 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
   const attempts = activeWindow ? Number(prior!.attempts) + 1 : 1;
   await env.DB.prepare("INSERT INTO legacy_password_migration_attempts (key, attempts, window_started_at, blocked_until) VALUES (?, ?, ?, 0) ON CONFLICT(key) DO UPDATE SET attempts = excluded.attempts, window_started_at = excluded.window_started_at, blocked_until = 0")
     .bind(rateKey, attempts, activeWindow ? Number(prior!.window_started_at) : now).run();
+
+  // Supabase's built-in leaked-password protection is plan-gated. Apply the
+  // same HIBP k-anonymity check before copying a legacy credential into D1.
+  try {
+    if (await isPasswordCompromised(password)) {
+      return json({ error: "This password has appeared in known data breaches. Reset it to a different password before migrating." }, 400);
+    }
+  } catch {
+    return json({ error: "Password security verification is temporarily unavailable. Retry later." }, 503);
+  }
 
   const existingUser = await env.DB.prepare('SELECT id, email, emailVerified FROM "user" WHERE lower(email) = ? LIMIT 1')
     .bind(email).first<{ id: string; email: string; emailVerified: number }>();
