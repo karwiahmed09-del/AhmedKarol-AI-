@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "cloudflare/worker.mjs"
+      - "supabase/functions/bidlens-api/haicop.ts"
       - "wrangler.toml"
       - ".github/workflows/deploy-cloudflare-production.yml"
   workflow_dispatch:
