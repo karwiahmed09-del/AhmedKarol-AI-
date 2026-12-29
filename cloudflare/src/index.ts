@@ -404,7 +404,7 @@ export default {
         const region = (url.searchParams.get("region") ?? "").trim().slice(0, 80);
         const source = (url.searchParams.get("source") ?? "").trim().slice(0, 60);
         const requestedStatus = (url.searchParams.get("status") ?? "open").trim().toLowerCase();
-        const status = ["open", "closed", "review_required", "all"].includes(requestedStatus)
+        const status = ["open", "closed", "completed", "review_required", "all"].includes(requestedStatus)
           ? requestedStatus
           : "open";
         const limit = Math.max(1, boundedInteger(url.searchParams.get("limit"), 20, 50));
@@ -427,7 +427,7 @@ export default {
           params.push(source);
         }
         if (status === "all") {
-          conditions.push("status IN ('open', 'closed', 'review_required')");
+          conditions.push("status IN ('open', 'closed', 'completed', 'review_required')");
         } else {
           conditions.push("status = ?");
           params.push(status);
