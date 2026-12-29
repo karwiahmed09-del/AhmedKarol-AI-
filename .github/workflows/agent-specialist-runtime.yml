@@ -194,6 +194,10 @@ jobs:
                 await fail("Malformed patch entry. No repository files were changed."); return;
               }
               const original = known.get(edit.path);
+              if (editedPaths.has(edit.path)) {
+                await fail("Duplicate file path in model patch: " + edit.path); return;
+              }
+              editedPaths.add(edit.path);
               if (!original || !allowed(edit.path) || edit.content.length > 30000 || edit.content.length < Math.max(80, original.content.length * 0.55)) {
                 await fail("Patch rejected by path or size guard: " + edit.path); return;
               }
