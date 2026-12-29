@@ -4,7 +4,7 @@ const CACHEABLE_PATHS = new Set(["/health", "/api/opportunities"]);
 const HAICOP_LIST_URL = "https://www.marchespublics.gov.tn/fr/appels-doffres";
 
 function parseHaicopDate(value) {
-  const match = /^(\\d{2})-(\\d{2})-(\\d{4})$/.exec(String(value || ""));
+  const match = /^([0-9]{2})-([0-9]{2})-([0-9]{4})$/.exec(String(value || ""));
   if (!match) return null;
   const day = Number(match[1]);
   const month = Number(match[2]);
