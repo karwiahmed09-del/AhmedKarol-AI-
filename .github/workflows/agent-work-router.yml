@@ -1,0 +1,36 @@
+name: Agent Work Router
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Classify changed paths
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const files = await github.paginate(
+              github.rest.pulls.listFiles,
+              { owner, repo, pull_number: pr.number, per_page: 100 }
+            );
+            const paths = files.map(file => file.filename);
+            const labels = new Set(["agent-work"]);
+            if (paths.some(p => p.startsWith("cloudflare/src/") || p.startsWith("cloudflare/tests/") || p.startsWith("cloudflare/migrations/"))) labels.add("cloudflare-runtime");
+            if (paths.some(p => p.includes("ingestion") || p.includes("expiry") || p.startsWith("cloudflare/src/agents/"))) labels.add("tender-intelligence");
+            if (paths.some(p => p.includes("password") || p.includes("auth") || p.startsWith("security/"))) labels.add("credential-security");
+            if (paths.some(p => p.startsWith(".github/workflows/") || p.startsWith(".github/agents/"))) labels.add("engineering-automation");
+            if (paths.some(p => p.startsWith("docs/"))) labels.add("documentation");
+            await github.rest.issues.addLabels({
+              owner, repo, issue_number: pr.number, labels: [...labels]
+            });
+            core.info("Routed PR #" + pr.number + " by changed paths: " + [...labels].join(", "));
