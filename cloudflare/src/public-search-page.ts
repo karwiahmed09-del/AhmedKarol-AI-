@@ -29,7 +29,7 @@ footer{text-align:center;color:#718096;font-size:12px;padding:20px}
 <main><section class="intro"><h1 id="heading">اكتشف فرص المناقصات المناسبة لنشاطك</h1><p id="description">ابحث في الإعلانات العمومية المنشورة. راجع دائمًا الإعلان الأصلي وكراس الشروط قبل اتخاذ قرار المشاركة.</p></section>
 <section class="panel"><form id="search"><input id="q" maxlength="120" placeholder="كلمات مفتاحية: تجهيزات طبية، أشغال، خدمات" aria-label="Search keywords">
 <select id="region" aria-label="Country"><option value="">كل البلدان / المناطق</option><option value="TUN">تونس</option></select>
-<select id="source" aria-label="Source"><option value="">كل المصادر</option><option value="HAICOP">HAICOP · تونس</option><option value="TED">TED · الاتحاد الأوروبي</option></select>
+<select id="source" aria-label="Source"><option value="">كل المصادر</option><option value="HAICOP">HAICOP · تونس</option><option value="TED">TED · الاتحاد الأوروبي</option><option value="WORLDBANK">World Bank · دولي</option></select>
 <select id="statusFilter" aria-label="Tender status"><option value="open">المناقصات الصالحة</option><option value="closed">المناقصات المنتهية</option><option value="review_required">تحتاج إلى مراجعة</option><option value="all">كل الحالات</option></select>
 <button class="primary" id="submit" type="submit">بحث</button></form>
 <div id="status" role="status" aria-live="polite">جارٍ تحميل أحدث المناقصات…</div><div id="results" class="results"></div>
