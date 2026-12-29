@@ -45,3 +45,44 @@ test("rejects invalid identifiers and unsafe source URLs", () => {
   assert.equal(invalid, null);
   assert.equal(result?.url, "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000007");
 });
+
+test("sync fetches the previous publication day and persists normalized records", async () => {
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            async run() { calls.push({ sql, values }); return { meta: { changes: 1 } }; },
+            async first() { return { sync_date: "2026-12-28", next_offset: 0 }; },
+          };
+        },
+      };
+    },
+    async batch(statements) { calls.push({ batch: statements.length }); return []; },
+  };
+  let requested;
+  const result = await (await import("../src/worldbank-ingestion.ts")).syncWorldBankOpportunities(
+    db,
+    new Date("2026-12-29T04:00:00.000Z"),
+    async (url) => {
+      requested = new URL(url);
+      return new Response(JSON.stringify({ data: [{
+        id: 987,
+        url: "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000987",
+        notice_type: "Invitation for Bids",
+        publication_date: "28-Dec-2026",
+        bid_description: "Supply of laboratory equipment",
+        deadline_date: "15-Jan-2027",
+        country_code: "TUN",
+      }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  );
+  assert.equal(requested?.searchParams.get("datasetId"), "DS00979");
+  assert.equal(requested?.searchParams.get("publication_date"), "28-Dec-2026");
+  assert.equal(requested?.searchParams.get("top"), "100");
+  assert.equal(result.status, "success");
+  assert.equal(result.notices_processed, 1);
+  assert.equal(result.date_completed, true);
+  assert.equal(calls.some(call => call.batch === 1), true);
+});
