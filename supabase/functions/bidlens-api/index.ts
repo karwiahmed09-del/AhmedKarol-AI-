@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { buildHaicopDataTablesParams, mapHaicopTender } from "./haicop.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -193,6 +194,39 @@ async function boampPage(offset: number, fromDate: string, toDate: string) {
     }];
   });
   return { items, total: Number(payload.total_count || 0) };
+}
+
+
+async function haicopPage(offset: number, fromDate: string, toDate: string, draw: number) {
+  const params = buildHaicopDataTablesParams({
+    publicationDateFrom: fromDate,
+    publicationDateTo: toDate,
+    start: offset,
+    length: 100,
+    draw,
+  });
+  const response = await fetchWithRetry(
+    "https://www.marchespublics.gov.tn/fr/appels-doffres?" + params.toString(),
+    {
+      headers: {
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "X-Requested-With": "XMLHttpRequest",
+        "User-Agent": "BidLensAI/1.0",
+        "Referer": "https://www.marchespublics.gov.tn/fr/appels-doffres",
+      },
+    },
+    "HAICOP",
+    30000,
+  );
+  const payload = await response.json();
+  if (payload.authorized !== true || !Array.isArray(payload.data)) {
+    throw new Error("HAICOP returned an unexpected public DataTables response");
+  }
+  const items = payload.data.flatMap((row: unknown) => {
+    const mapped = mapHaicopTender(row);
+    return mapped ? [mapped] : [];
+  });
+  return { items, total: Number(payload.recordsFiltered ?? payload.recordsTotal ?? 0) };
 }
 
 
@@ -467,7 +501,7 @@ async function sync(force = false) {
   if (lockError) throw lockError;
   if (!lock) return { status: "rate_limited", message: "A sync has already started within the last six hours." };
 
-  let tedCount = 0, wbCount = 0, samCount = 0, boampCount = 0, tedPagesThisRun = 0;
+  let tedCount = 0, wbCount = 0, samCount = 0, boampCount = 0, haicopCount = 0, haicopPages = 0, haicopTotal = 0, tedPagesThisRun = 0;
   let boampPageOffset = 0, boampTotalCount = 0;
   let boampWindowFrom = "", boampWindowTo = "";
   let tedPagesProcessed = 0, tedCycleProcessed = 0, tedCycleExpected = 0;
@@ -619,12 +653,35 @@ async function sync(force = false) {
       if (completed) break;
     }
 
+    // HAICOP exposes a public JSON DataTables feed. Re-read a 14-day window on
+    // each scheduled run so late updates are picked up and duplicate notices are
+    // safely reconciled by the source/source_id unique key.
+    const haicopTo = new Date();
+    const haicopFrom = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const formatHaicopDate = (date: Date) => date.toISOString().slice(0, 10).split("-").reverse().join("-");
+    const haicopFromDate = formatHaicopDate(haicopFrom);
+    const haicopToDate = formatHaicopDate(haicopTo);
+    for (let page = 0; page < 20; page++) {
+      const result = await haicopPage(page * 100, haicopFromDate, haicopToDate, page + 1);
+      haicopTotal = result.total;
+      if (result.items.length) {
+        const { error } = await supabase.from("opportunities").upsert(result.items, { onConflict: "source,source_id" });
+        if (error) throw new Error("HAICOP database upsert failed: " + error.message);
+        haicopCount += result.items.length;
+      }
+      haicopPages++;
+      if (result.items.length < 100) break;
+    }
+    if (haicopTotal > 2000 && haicopPages >= 20) {
+      throw new Error("HAICOP recent-notice window exceeded the 2,000-record safety limit");
+    }
+
     const alertStats = await generateAlerts();
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
       last_finished_at: finished, last_status: "success", last_error: null, updated_at: finished,
     }).eq("id", true);
-    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, boamp_imported: boampCount, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
+    return { status: "success", ted_imported: tedCount, ted_pages_processed: tedPagesThisRun, ted_backfill: { pages_processed: tedPagesProcessed, notices_processed: tedCycleProcessed, expected_notices: tedCycleExpected, window_index: tedWindowIndex, page_number: tedPageNumber, in_progress: Boolean(tedWindows.length) }, world_bank_imported: wbCount, sam_gov_imported: samCount, boamp_imported: boampCount, haicop_imported: haicopCount, haicop_pages_processed: haicopPages, haicop_window: { from: haicopFromDate, to: haicopToDate, records_available: haicopTotal }, alerts_created: alertStats.created, matches_found: alertStats.matched, finished_at: finished };
   } catch (e) {
     const finished = new Date().toISOString();
     await supabase.from("sync_control").update({
@@ -655,7 +712,7 @@ Deno.serve(async (req: Request) => {
           canadabuys: { configured: true, access: "official_daily_new_tender_csv" },
           sam_gov: { configured: Boolean(Deno.env.get("SAM_GOV_API_KEY")) },
           ungm: { configured: Boolean(Deno.env.get("UNGM_CLIENT_ID") && Deno.env.get("UNGM_CLIENT_SECRET") && Deno.env.get("UNGM_REFRESH_TOKEN")) },
-          tunisia_haicop: { configured: Boolean(Deno.env.get("HAICOP_API_URL") && Deno.env.get("HAICOP_API_TOKEN")) },
+          tunisia_haicop: { configured: true, access: "official_public_json_datatables", authentication: "none" },
           tunisia_tuneps: { configured: Boolean(Deno.env.get("TUNEPS_API_URL") && Deno.env.get("TUNEPS_API_TOKEN")) },
           email: { configured: Boolean(Deno.env.get("RESEND_API_KEY") && Deno.env.get("RESEND_FROM_EMAIL")) },
           billing: { provider: "Paddle", configured: Boolean(Deno.env.get("PADDLE_API_KEY") && Deno.env.get("PADDLE_WEBHOOK_SECRET") && Deno.env.get("PADDLE_PRICE_ID")) },
