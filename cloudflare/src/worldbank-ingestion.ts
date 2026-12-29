@@ -1,5 +1,12 @@
 const WORLD_BANK_API = "https://search.worldbank.org/api/v2/procnotices";
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 25;
+const NOTICE_TYPES = [
+  "Invitation for Bids",
+  "Request for Expression of Interest",
+  "Invitation for Prequalification",
+  "General Procurement Notice",
+  "Contract Award",
+] as const;
 
 type WorldBankStatus = "open" | "closed" | "review_required";
 
@@ -143,31 +150,39 @@ export async function syncWorldBankOpportunities(
   }
 
   try {
-    const endpoint = new URL(WORLD_BANK_API);
-    endpoint.searchParams.set("format", "json");
-    endpoint.searchParams.set("rows", String(PAGE_SIZE));
-    endpoint.searchParams.set("os", "0");
-    endpoint.searchParams.set("srt", "noticedate");
-    endpoint.searchParams.set("order", "desc");
-    endpoint.searchParams.set(
-      "fl",
-      "id,notice_type,noticedate,notice_status,project_ctry_code,project_ctry_name,project_id,project_name,agency_name,bid_description,procurement_group_desc,procurement_group,procurement_method_name,submission_deadline_date,bid_estimate_amount,bid_currency_code",
-    );
-
-    const response = await fetcher(endpoint.toString(), {
-      method: "GET",
-      headers: { Accept: "application/json", "User-Agent": "BidLensAI/1.0" },
-      signal: AbortSignal.timeout(25_000),
-    });
-    if (!response.ok) throw new Error("World Bank API HTTP " + response.status);
-    const payload = await response.json() as { procnotices?: unknown; total?: unknown };
-    const rawNotices = Array.isArray(payload.procnotices)
-      ? payload.procnotices
-      : payload.procnotices && typeof payload.procnotices === "object"
-        ? Object.values(payload.procnotices as Record<string, unknown>)
-        : [];
-    const normalized = rawNotices
-      .filter((value): value is WorldBankNotice => Boolean(value) && typeof value === "object")
+    const responses = await Promise.all(NOTICE_TYPES.map(async (noticeType) => {
+      const endpoint = new URL(WORLD_BANK_API);
+      endpoint.searchParams.set("format", "json");
+      endpoint.searchParams.set("rows", String(PAGE_SIZE));
+      endpoint.searchParams.set("os", "0");
+      endpoint.searchParams.set("srt", "noticedate");
+      endpoint.searchParams.set("order", "desc");
+      endpoint.searchParams.set("notice_type_exact", noticeType);
+      endpoint.searchParams.set(
+        "fl",
+        "id,notice_type,noticedate,notice_status,project_ctry_code,project_ctry_name,project_id,project_name,agency_name,bid_description,procurement_group_desc,procurement_group,procurement_method_name,submission_deadline_date,bid_estimate_amount,bid_currency_code",
+      );
+      const response = await fetcher(endpoint.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json", "User-Agent": "BidLensAI/1.0" },
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (!response.ok) throw new Error("World Bank API HTTP " + response.status + " for " + noticeType);
+      const payload = await response.json() as { procnotices?: unknown; total?: unknown };
+      const records = Array.isArray(payload.procnotices)
+        ? payload.procnotices
+        : payload.procnotices && typeof payload.procnotices === "object"
+          ? Object.values(payload.procnotices as Record<string, unknown>)
+          : [];
+      return records.filter((value): value is WorldBankNotice => Boolean(value) && typeof value === "object");
+    }));
+    const rawNotices = responses.flat();
+    const uniqueNotices = new Map<string, WorldBankNotice>();
+    for (const item of rawNotices) {
+      const id = text(item.id);
+      if (id) uniqueNotices.set(id, item);
+    }
+    const normalized = Array.from(uniqueNotices.values())
       .map((item) => normalizeWorldBankNotice(item, now))
       .filter((item): item is NormalizedWorldBankNotice => item !== null);
 
@@ -195,12 +210,12 @@ export async function syncWorldBankOpportunities(
     await db.prepare(
       "UPDATE worldbank_sync_state SET sync_date = ?, next_offset = 0, lock_until = NULL, " +
       "last_finished_at = ?, last_status = 'success', last_error = NULL, " +
-      "pages_processed = pages_processed + 1, notices_processed = notices_processed + ? WHERE id = 1",
-    ).bind(today, now.toISOString(), normalized.length).run();
+      "pages_processed = pages_processed + ?, notices_processed = notices_processed + ? WHERE id = 1",
+    ).bind(today, now.toISOString(), NOTICE_TYPES.length, normalized.length).run();
 
     return {
       status: "success",
-      pages_processed: 1,
+      pages_processed: NOTICE_TYPES.length,
       notices_processed: normalized.length,
       sync_date: today,
       date_completed: true,
