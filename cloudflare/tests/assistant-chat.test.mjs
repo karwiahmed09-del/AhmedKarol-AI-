@@ -18,10 +18,10 @@ function databaseFor(userId = "user-alice", orgId = "org-alpha") {
   };
 }
 
-function request(body, authorization = "Bearer valid.session.token") {
+function request(body, authorization = "Bearer valid.session.token", extraHeaders = {}) {
   return new Request("https://dev.example/__bidlens-ai/chat", {
     method: "POST",
-    headers: { Authorization: authorization, "Content-Type": "application/json" },
+    headers: { Authorization: authorization, "Content-Type": "application/json", ...extraHeaders },
     body: JSON.stringify(body),
   });
 }
@@ -117,4 +117,23 @@ test("provider failures return a bounded error without leaking stack details", a
   assert.equal(response.status, 502);
   assert.equal(payload.error, "Workers AI inference failed.");
   assert.equal(payload.detail, "provider unavailable");
+});
+
+
+test("assistant CORS reflects only the configured application origin", async () => {
+  const allowed = await handleAssistantChat(
+    request({ organization_id: "org-alpha", messages: [{ role: "user", content: "Hello" }] }, undefined, {
+      Origin: "https://dev.example",
+    }),
+    databaseFor(), { async run() { return { response: "Hello" }; } }, session, "https://dev.example",
+  );
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://dev.example");
+
+  const untrusted = await handleAssistantChat(
+    request({ organization_id: "org-alpha", messages: [{ role: "user", content: "Hello" }] }, undefined, {
+      Origin: "https://attacker.example",
+    }),
+    databaseFor(), { async run() { return { response: "Hello" }; } }, session, "https://dev.example",
+  );
+  assert.equal(untrusted.headers.get("access-control-allow-origin"), null);
 });
