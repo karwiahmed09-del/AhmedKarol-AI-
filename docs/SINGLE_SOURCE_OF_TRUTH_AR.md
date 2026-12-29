@@ -80,8 +80,9 @@ Cloudflare هو هدف التشغيل النهائي. لا تُعد خدمات C
 - فرع `migration/cloudflare-native` ما زال موجودًا ولم يُحذف؛ مقارنة Git أظهرت أنه متباعد بشدة عن `main` (417 commit ahead و12 behind في آخر مقارنة)، لذلك حُظر دمجه أو حذفه بالجملة.
 - تمت مراجعة الفروع الوظيفية القديمة: واجهة تعدد اللغات، محلل المتطلبات العربية، إغلاق الإعلانات المنتهية، تحديث حالة مزود AI، وإصلاح SheetJS موجودة بالفعل في نسخ أحدث على `main`؛ لا تُدمج نسخ الفروع القديمة فوقها.
 - تمت مراجعة تحديثات Dependabot ودمج PRs الآتية بعد نجاح CI/CodeQL على فروعها: #14 و#36 و#37 و#38 و#39 و#40 و#41 و#42. شملت تحديثات Actions checkout وPython base image وpytest وBetter Auth/bcryptjs وpypdf وpypdfium2 وTypeScript وpython-multipart.
-- PR #16 الخاص بترقية MCP SDK بقي مفتوحًا لأن CI فشل. PR #17 الخاص بـ Turnstile بقي مفتوحًا لأنه يضيف CAPTCHA إلى Supabase Auth القديم ولا يمثل تكامل Turnstile الخادمي المطلوب في Cloudflare-native.
-- PR #45 مسودة توثيقية من مهمة وكيل؛ لا تُدمج تلقائيًا قبل مراجعة CI والمحتوى.
+- PR #16 الخاص بترقية MCP SDK بقي مفتوحًا لأن CI فشل: الإصدار 2.x أزال `mcp.server.fastmcp` الذي يستخدمه خادم Python الحالي. لا يُدمج قبل ترحيل هذا الخادم أو إبقاء اعتماده على MCP 1.x.
+- PR #17 الخاص بـ Turnstile بقي مفتوحًا لأنه يضيف CAPTCHA إلى Supabase Auth القديم ولا يمثل تكامل Turnstile الخادمي المطلوب في Cloudflare-native.
+- PR #45 أُغلق كنسخة مكررة بعد مراجعة التعديل التوثيقي ودمجه مباشرة في `main` مع وسم اللقطة القديمة بأنها تاريخية.
 
 ### Cloudflare وGitHub OIDC
 - أضيف مسار داخلي `/__internal/agent-inference` إلى Worker التطوير. لا يقبل إلا GitHub OIDC token قصير العمر وموقّعًا، مع التحقق من issuer وaudience وrepository/owner IDs وsubject و`main` ref ومسار workflow ونوع الحدث.
@@ -101,3 +102,6 @@ Cloudflare هو هدف التشغيل النهائي. لا تُعد خدمات C
 - خدمة Render ما زالت نشطة ويعتمد عليها Worker الإنتاج القديم.
 - Worker الإنتاج `bidlens-ai-edge` لم يُغيّر ولم يُستبدل.
 - لا تُوقف Render أو Supabase ولا تحذف أي مورد قبل مطابقة البيانات والملفات والهوية والصلاحيات والجدولة، ثم اختبار الرجوع للخلف.
+
+
+- إعداد المستودع يمنع حاليًا GitHub Actions من إنشاء Pull Requests باستخدام `GITHUB_TOKEN`. اختبار OIDC وصل إلى Workers AI وأنشأ فرعًا واجتاز حواجز التعديل، لكن إنشاء PR آليًا توقف بسبب هذا الإعداد. يلزم تفعيل السماح لـ Actions بإنشاء PRs من إعدادات المستودع؛ لا يتطلب ذلك مشاركة أي سر في المحادثة.
