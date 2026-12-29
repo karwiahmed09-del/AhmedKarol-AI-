@@ -77,7 +77,7 @@ async function handleHaicopProxy(request) {
       },
       cf: { cacheTtl: 30, cacheEverything: true },
     });
-    if (!upstream.ok || !/application\\/json/i.test(upstream.headers.get("content-type") || "")) {
+    if (!upstream.ok || !(upstream.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
       return Response.json({ error: "HAICOP upstream returned an invalid response" }, { status: 502 });
     }
     const payload = await upstream.json();
