@@ -51,6 +51,7 @@ test("sync fetches the previous publication day and persists normalized records"
   const db = {
     prepare(sql) {
       return {
+        async first() { return { sync_date: "2026-12-28", next_offset: 0 }; },
         bind(...values) {
           return {
             async run() { calls.push({ sql, values }); return { meta: { changes: 1 } }; },
