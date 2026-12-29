@@ -30,6 +30,7 @@ Design baseline for issue #30 and issue #34. The specialist Markdown files defin
 ## Specialist registry
 - Coordinator: task ownership, dependency graph, integration and release gates.
 - Tender Intelligence / Procurement Data Integrity: source discovery, ingestion, provenance and tender correctness.
+- Document Intelligence / Document Malware: extraction, OCR, file validation, quarantine and safe serving.
 - Identity Federation / Account Lifecycle / Credential Guardian: OAuth, account lifecycle and credential protection.
 - Bot Defense / Abuse & Fraud / Runtime Security: Turnstile, abuse controls and API hardening.
 - Reliability & Cost / Cloudflare Runtime: D1 budgets, caching, runtime health and deployment safety.
@@ -37,6 +38,7 @@ Design baseline for issue #30 and issue #34. The specialist Markdown files defin
 - Privacy & Compliance: data inventory, retention and user rights.
 - Localization & Accessibility: Arabic RTL, French, English and accessibility.
 - Observability & Incident Response: redacted telemetry, alerting and runbooks.
+- Backup & Disaster Recovery: backup integrity, restore drills and recovery objectives.
 - Product Operations: onboarding, support and billing readiness.
 - Engineering Automation / Documentation: CI, routing, runbooks and evidence.
 
