@@ -103,7 +103,7 @@ function sessionFor(request) {
   return users[token] ? { user: { id: users[token] } } : null;
 }
 
-function call(db, token, method, org, documentId = null, body = null, headers = {}) {
+function call(db, token, method, org, documentId = null, body = null, headers = {}, allowedOrigin = "https://worker.test") {
   const path = `https://worker.test/api/organizations/${org}/documents${documentId ? `/${documentId}` : ""}`;
   const request = new Request(path, {
     method,
@@ -113,7 +113,7 @@ function call(db, token, method, org, documentId = null, body = null, headers = 
   return handlePrivateDocumentRequest(request, db, org, documentId, async (received) => {
     const cloned = new Request("https://worker.test", { headers: received });
     return sessionFor(cloned);
-  });
+  }, allowedOrigin);
 }
 
 test("requires a session and hides organizations from non-members", async () => {
@@ -230,5 +230,21 @@ test("rejects streamed uploads over 50 MiB even when Content-Length is absent", 
       sqlite.prepare("SELECT used_bytes FROM document_storage_quota WHERE id=1").get().used_bytes,
       0,
     );
+  } finally { sqlite.close(); }
+});
+
+
+test("private document responses allow only the configured application origin", async () => {
+  const { db, sqlite } = setup();
+  try {
+    const allowed = await call(db, "alice", "GET", "org-alpha", null, null, {
+      Origin: "https://worker.test",
+    }, "https://worker.test");
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://worker.test");
+
+    const untrusted = await call(db, "alice", "GET", "org-alpha", null, null, {
+      Origin: "https://attacker.example",
+    }, "https://worker.test");
+    assert.equal(untrusted.headers.get("access-control-allow-origin"), null);
   } finally { sqlite.close(); }
 });
