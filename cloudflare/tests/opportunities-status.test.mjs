@@ -18,7 +18,7 @@ function databaseStub() {
                 buyer: "Public buyer", category: "Goods", region: "EU",
                 published_at: "2026-12-28", deadline: "2026-12-20",
                 estimated_value: "", url: "https://example.test/notice",
-                summary: "Test", status: params[8] === "closed" ? "closed" : "open",
+                summary: "Test", status: params[0] === "closed" ? "closed" : params[0] === "review_required" ? "review_required" : "open",
               }] };
             },
           };
@@ -55,7 +55,7 @@ test("all filter includes open, closed and review-required notices", async () =>
   const body = await response.json();
   assert.equal(body.filters.status, "all");
   assert.match(DB.statements[0].sql, /status IN \('open', 'closed', 'review_required'\)/);
-  assert.equal(DB.statements[0].params.length, 8);
+  assert.equal(DB.statements[0].params.length, 2);
 });
 
 test("default and invalid status filters fail closed to open notices", async () => {
