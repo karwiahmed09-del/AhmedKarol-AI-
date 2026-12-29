@@ -156,12 +156,13 @@ export async function syncHaicopOpportunities(
   db: D1Database,
   now = new Date(),
   fetcher: typeof fetch = fetch,
-  maxPagesPerRun = 5,
+  maxPagesPerRun = 10,
 ): Promise<{
   status: "success" | "locked";
   pages_processed: number;
   notices_processed: number;
   total_available: number;
+  next_offset: number;
   latest_window_complete: boolean;
 }> {
   await db.prepare("INSERT OR IGNORE INTO haicop_sync_state (id) VALUES (1)").run();
@@ -172,18 +173,53 @@ export async function syncHaicopOpportunities(
     "WHERE id = 1 AND (lock_until IS NULL OR lock_until < ?)",
   ).bind(lockUntil, startedAt, startedAt).run();
   if (Number(lock.meta?.changes ?? 0) !== 1) {
-    return { status: "locked", pages_processed: 0, notices_processed: 0, total_available: 0, latest_window_complete: false };
+    return {
+      status: "locked",
+      pages_processed: 0,
+      notices_processed: 0,
+      total_available: 0,
+      next_offset: 0,
+      latest_window_complete: false,
+    };
   }
 
   let pagesProcessed = 0;
   let noticesProcessed = 0;
   let totalAvailable = 0;
+  let nextOffset = 0;
+  let cycleStartedAt = startedAt;
+  let cyclePagesProcessed = 0;
+  let cycleNoticesProcessed = 0;
+  let cycleCompleted = false;
+
   try {
-    const pageLimit = Math.max(1, Math.min(5, Math.floor(maxPagesPerRun)));
+    const state = await db.prepare(
+      "SELECT next_offset, cycle_started_at, cycle_pages_processed, cycle_notices_processed " +
+      "FROM haicop_sync_state WHERE id = 1",
+    ).first<{
+      next_offset: number;
+      cycle_started_at: string | null;
+      cycle_pages_processed: number;
+      cycle_notices_processed: number;
+    }>();
+
+    nextOffset = Math.max(0, Math.floor(Number(state?.next_offset || 0) / PAGE_SIZE) * PAGE_SIZE);
+    cycleStartedAt = state?.cycle_started_at || startedAt;
+    cyclePagesProcessed = Math.max(0, Number(state?.cycle_pages_processed || 0));
+    cycleNoticesProcessed = Math.max(0, Number(state?.cycle_notices_processed || 0));
+
+    // Continue from the saved offset on each scheduled run instead of repeatedly
+    // importing only the first five pages of the public HAICOP catalogue.
+    const pageLimit = Math.max(1, Math.min(10, Math.floor(maxPagesPerRun)));
     for (let page = 0; page < pageLimit; page += 1) {
-      const result = await fetchHaicopPage(fetcher, page * PAGE_SIZE, page + 1);
+      const draw = Math.floor(nextOffset / PAGE_SIZE) + 1;
+      const result = await fetchHaicopPage(fetcher, nextOffset, draw);
       totalAvailable = result.total;
-      if (result.items.length === 0) break;
+
+      if (result.items.length === 0) {
+        cycleCompleted = true;
+        break;
+      }
 
       const normalized = result.items
         .map((item) => normalizeHaicopTender(item, now))
@@ -207,23 +243,41 @@ export async function syncHaicopOpportunities(
           item.published_at, item.deadline, item.estimated_value, item.url, item.summary, item.status,
         )));
         noticesProcessed += normalized.length;
+        cycleNoticesProcessed += normalized.length;
       }
+
       pagesProcessed += 1;
-      if (result.items.length < PAGE_SIZE || (page + 1) * PAGE_SIZE >= totalAvailable) break;
+      cyclePagesProcessed += 1;
+      nextOffset += PAGE_SIZE;
+      if (result.items.length < PAGE_SIZE || nextOffset >= totalAvailable) {
+        cycleCompleted = true;
+        break;
+      }
     }
 
     const finishedAt = new Date().toISOString();
+    const persistedOffset = cycleCompleted ? 0 : nextOffset;
+    const persistedCycleStartedAt = cycleCompleted ? null : cycleStartedAt;
+    const persistedCyclePages = cycleCompleted ? 0 : cyclePagesProcessed;
+    const persistedCycleNotices = cycleCompleted ? 0 : cycleNoticesProcessed;
     await db.prepare(
       "UPDATE haicop_sync_state SET last_finished_at = ?, last_sync_at = ?, last_status = 'success', " +
-      "last_error = NULL, lock_until = NULL, pages_processed = ?, notices_processed = ?, total_available = ? WHERE id = 1",
-    ).bind(finishedAt, finishedAt, pagesProcessed, noticesProcessed, totalAvailable).run();
+      "last_error = NULL, lock_until = NULL, pages_processed = ?, notices_processed = ?, total_available = ?, " +
+      "next_offset = ?, cycle_started_at = ?, cycle_pages_processed = ?, cycle_notices_processed = ?, " +
+      "last_cycle_completed_at = COALESCE(?, last_cycle_completed_at) WHERE id = 1",
+    ).bind(
+      finishedAt, finishedAt, pagesProcessed, noticesProcessed, totalAvailable,
+      persistedOffset, persistedCycleStartedAt, persistedCyclePages, persistedCycleNotices,
+      cycleCompleted ? finishedAt : null,
+    ).run();
 
     return {
       status: "success",
       pages_processed: pagesProcessed,
       notices_processed: noticesProcessed,
       total_available: totalAvailable,
-      latest_window_complete: totalAvailable <= pagesProcessed * PAGE_SIZE,
+      next_offset: persistedOffset,
+      latest_window_complete: cycleCompleted,
     };
   } catch (error) {
     const finishedAt = new Date().toISOString();
