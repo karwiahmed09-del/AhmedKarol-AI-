@@ -183,14 +183,21 @@ export async function syncWorldBankOpportunities(
         });
         if (!response.ok) throw new Error("World Bank API HTTP " + response.status + " for " + noticeType);
         const payload = await response.json() as { procnotices?: unknown; total?: unknown };
+        const hasNoticeCollection = Array.isArray(payload.procnotices) ||
+          Boolean(payload.procnotices && typeof payload.procnotices === "object");
+        if (!hasNoticeCollection) {
+          throw new Error("World Bank API response missing procurement notices for " + noticeType);
+        }
         const records = Array.isArray(payload.procnotices)
           ? payload.procnotices
-          : payload.procnotices && typeof payload.procnotices === "object"
-            ? Object.values(payload.procnotices as Record<string, unknown>)
-            : [];
+          : Object.values(payload.procnotices as Record<string, unknown>);
         const notices = records.filter((value): value is WorldBankNotice => Boolean(value) && typeof value === "object");
-        const totalValue = Number(payload.total);
-        const totalKnown = payload.total !== undefined && payload.total !== null && Number.isFinite(totalValue) && totalValue >= 0;
+        const rawTotal = payload.total;
+        const totalValue = Number(rawTotal);
+        const totalKnown = (
+          typeof rawTotal === "number" ||
+          (typeof rawTotal === "string" && rawTotal.trim().length > 0)
+        ) && Number.isFinite(totalValue) && totalValue >= 0;
         const hasMore = totalKnown
           ? totalValue > offset + notices.length
           : notices.length === PAGE_SIZE;
