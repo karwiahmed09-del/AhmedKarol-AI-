@@ -71,12 +71,14 @@ export function normalizeWorldBankNotice(
   const deadline = normalizeWorldBankDate(item.submission_deadline_date);
   const noticeType = text(item.notice_type);
   const lowerType = noticeType.toLowerCase();
-  const isAwardOrCancelled = /award|cancel|withdraw|contract signed/.test(lowerType);
+  const sourceStatus = text(item.notice_status).toLowerCase();
+  const isAwardOrCancelled = /award|cancel|withdraw|contract signed/.test(lowerType) || /cancel|withdraw|closed/.test(sourceStatus);
   const isGeneralNotice = /general procurement notice/.test(lowerType);
+  const sourceStatusNeedsReview = Boolean(sourceStatus) && !["published", "active"].includes(sourceStatus);
   const today = now.toISOString().slice(0, 10);
   const status: WorldBankStatus = isAwardOrCancelled
     ? "closed"
-    : isGeneralNotice || !deadline
+    : isGeneralNotice || !deadline || sourceStatusNeedsReview
       ? "review_required"
       : deadline < today
         ? "closed"
