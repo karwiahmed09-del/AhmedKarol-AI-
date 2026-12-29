@@ -1,5 +1,7 @@
 # BidLens AI — Cloudflare-native migration plan
 
+> **وثيقة تاريخية وليست حالة تشغيل مباشرة:** أُعدّت هذه الخطة في 2026-12-26 على فرع هجرة قديم. بعض الأرقام وأسماء الملفات وحالة الموارد أدناه تغيّرت منذ ذلك التاريخ. المرجع الحالي هو [سجل المصدر الواحد والجرد المباشر](SINGLE_SOURCE_OF_TRUTH_AR.md). لا تُنفّذ أوامر الترحيل من هذه الوثيقة قبل إعادة التحقق من الحالة الحالية.
+
 **Status:** Phase 1 isolated foundation in progress; no production resources changed.
 **Branch:** `migration/cloudflare-native`
 **Baseline:** `main` at `9f77c00e00f685b63e51e4498cd28209b535793a` (2026-12-26).
