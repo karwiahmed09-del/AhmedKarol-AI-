@@ -16,7 +16,8 @@ Maintain the BidLens AI procurement-intelligence pipeline. Collect notices from 
 
 ## Lifecycle classification
 - `open`: a verified deadline exists and has not passed. A date-only deadline remains open through the end of its stated calendar day in the source's timezone.
-- `closed`: a verified deadline has passed, or the official source explicitly marks the notice closed/cancelled/withdrawn.
+- `closed`: a verified deadline has passed, or the official source explicitly marks the notice cancelled/withdrawn.
+- `completed`: the official source publishes a contract-award notice; keep it separate from expired opportunities.
 - `review_required`: deadline missing, malformed, contradictory, or source status cannot be trusted.
 - Never infer an open deadline from missing data. Preserve original deadline text, normalized deadline, timezone, source URL, source ID, retrieved_at, and classification_reason.
 - Amendments must update the canonical notice and preserve an audit trail. Do not duplicate amendments as independent opportunities unless the source identifies a distinct notice or lot.
@@ -24,6 +25,7 @@ Maintain the BidLens AI procurement-intelligence pipeline. Collect notices from 
 ## Presentation and routing
 - Open notices appear in the active opportunities view with a clear "Open / صالح للمشاركة" label and deadline countdown.
 - Closed notices appear in a separate archive/filter with a clear "Expired / منتهية" label and close date.
+- Awarded notices appear in a separate completed filter with a clear "Completed / تمت الترسية" label.
 - Review-required notices appear in a review queue and must not be presented as verified open opportunities.
 - Show source, jurisdiction, buyer, publication date, exact deadline, last verification time, and official source link.
 - Keep source-specific sync status and error reporting separate. Never close stale notices until a complete source refresh cycle has succeeded.
