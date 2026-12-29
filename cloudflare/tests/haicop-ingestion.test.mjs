@@ -11,6 +11,10 @@ const migration = readFileSync(
   new URL("../migrations/0005_haicop_sync_state.sql", import.meta.url),
   "utf8",
 );
+const cursorMigration = readFileSync(
+  new URL("../migrations/0007_haicop_sync_cursor.sql", import.meta.url),
+  "utf8",
+);
 
 function realSqliteD1() {
   const sqlite = new DatabaseSync(":memory:");
@@ -23,6 +27,7 @@ function realSqliteD1() {
     "UNIQUE (source, source_id))"
   );
   sqlite.exec(migration);
+  sqlite.exec(cursorMigration);
   const db = {
     prepare(sql) {
       const statement = (values = []) => ({
@@ -148,13 +153,88 @@ test("HAICOP sync imports newest pages with bounded DataTables pagination and up
     assert.equal(first.buyer, "المستشفى الجامعي");
 
     const state = sqlite.prepare(
-      "SELECT last_status,pages_processed,notices_processed,total_available,lock_until FROM haicop_sync_state WHERE id=1",
+      "SELECT last_status,pages_processed,notices_processed,total_available,lock_until,next_offset," +
+      "cycle_pages_processed,cycle_notices_processed,last_cycle_completed_at FROM haicop_sync_state WHERE id=1",
     ).get();
     assert.equal(state.last_status, "success");
     assert.equal(state.pages_processed, 2);
     assert.equal(state.notices_processed, 101);
     assert.equal(state.total_available, 101);
     assert.equal(state.lock_until, null);
+    assert.equal(state.next_offset, 0);
+    assert.equal(state.cycle_pages_processed, 0);
+    assert.equal(state.cycle_notices_processed, 0);
+    assert.ok(state.last_cycle_completed_at);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("HAICOP sync resumes from its saved offset and only completes after the full catalogue", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const firstRunStarts = [];
+    const makeFetcher = (starts) => async (url) => {
+      const parsed = new URL(url);
+      const start = Number(parsed.searchParams.get("start"));
+      starts.push(start);
+      const count = start === 200 ? 50 : 100;
+      const items = Array.from({ length: count }, (_, index) =>
+        tender("Tender-" + (200000 - start - index)),
+      );
+      return Response.json({
+        authorized: true,
+        recordsTotal: 250,
+        recordsFiltered: 250,
+        data: items,
+      });
+    };
+
+    const first = await syncHaicopOpportunities(
+      db,
+      new Date("2026-12-28T10:00:00Z"),
+      makeFetcher(firstRunStarts),
+      2,
+    );
+    assert.deepEqual(firstRunStarts, [0, 100]);
+    assert.equal(first.pages_processed, 2);
+    assert.equal(first.notices_processed, 200);
+    assert.equal(first.next_offset, 200);
+    assert.equal(first.latest_window_complete, false);
+
+    const progress = sqlite.prepare(
+      "SELECT next_offset,cycle_pages_processed,cycle_notices_processed,last_cycle_completed_at " +
+      "FROM haicop_sync_state WHERE id=1",
+    ).get();
+    assert.equal(progress.next_offset, 200);
+    assert.equal(progress.cycle_pages_processed, 2);
+    assert.equal(progress.cycle_notices_processed, 200);
+    assert.equal(progress.last_cycle_completed_at, null);
+
+    const secondRunStarts = [];
+    const second = await syncHaicopOpportunities(
+      db,
+      new Date("2026-12-29T10:00:00Z"),
+      makeFetcher(secondRunStarts),
+      2,
+    );
+    assert.deepEqual(secondRunStarts, [200]);
+    assert.equal(second.pages_processed, 1);
+    assert.equal(second.notices_processed, 50);
+    assert.equal(second.next_offset, 0);
+    assert.equal(second.latest_window_complete, true);
+
+    const completed = sqlite.prepare(
+      "SELECT next_offset,cycle_pages_processed,cycle_notices_processed,last_cycle_completed_at " +
+      "FROM haicop_sync_state WHERE id=1",
+    ).get();
+    assert.equal(completed.next_offset, 0);
+    assert.equal(completed.cycle_pages_processed, 0);
+    assert.equal(completed.cycle_notices_processed, 0);
+    assert.ok(completed.last_cycle_completed_at);
+
+    const count = sqlite.prepare("SELECT COUNT(*) AS total FROM opportunities WHERE source='HAICOP'").get();
+    assert.equal(count.total, 250);
   } finally {
     sqlite.close();
   }
