@@ -410,37 +410,44 @@ export default {
         const limit = Math.max(1, boundedInteger(url.searchParams.get("limit"), 20, 50));
         const offset = boundedInteger(url.searchParams.get("offset"), 0, 10000);
 
-        const statusClause = status === "all"
-          ? "status IN ('open', 'closed', 'review_required')"
-          : "status = ?";
-        const where = `(? = '' OR instr(lower(title), lower(?)) > 0
-          OR instr(lower(coalesce(buyer, '')), lower(?)) > 0
-          OR instr(lower(coalesce(summary, '')), lower(?)) > 0)
-          AND (? = '' OR lower(coalesce(region, '')) = lower(?))
-          AND (? = '' OR source = ?)
-          AND ${statusClause}`;
-        const params = [query, query, query, query, region, region, source, source];
-        if (status !== "all") params.push(status);
-
-        const count = await env.DB.prepare(
-          `SELECT COUNT(*) AS total FROM opportunities WHERE ${where}`,
-        ).bind(...params).first<{ total: number }>();
+        const conditions: string[] = [];
+        const params: string[] = [];
+        if (query) {
+          conditions.push(`(instr(lower(title), lower(?)) > 0
+            OR instr(lower(coalesce(buyer, '')), lower(?)) > 0
+            OR instr(lower(coalesce(summary, '')), lower(?)) > 0)`);
+          params.push(query, query, query);
+        }
+        if (region) {
+          conditions.push("lower(coalesce(region, '')) = lower(?)");
+          params.push(region);
+        }
+        if (source) {
+          conditions.push("source = ?");
+          params.push(source);
+        }
+        if (status === "all") {
+          conditions.push("status IN ('open', 'closed', 'review_required')");
+        } else {
+          conditions.push("status = ?");
+          params.push(status);
+        }
+        const where = conditions.join(" AND ");
 
         const rows = await env.DB.prepare(
           `SELECT id, source, source_id, title, buyer, category, region,
                   published_at, deadline, estimated_value, url, summary, status
            FROM opportunities WHERE ${where}
            ORDER BY published_at DESC, id DESC LIMIT ? OFFSET ?`,
-        ).bind(...params, limit, offset).all();
+        ).bind(...params, limit + 1, offset).all();
 
-        const total = Number(count?.total ?? 0);
+        const hasMore = rows.results.length > limit;
         return json({
-          data: rows.results,
+          data: rows.results.slice(0, limit),
           pagination: {
-            total,
             limit,
             offset,
-            has_more: offset + rows.results.length < total,
+            has_more: hasMore,
           },
           filters: { q: query, region, source, status },
         });
