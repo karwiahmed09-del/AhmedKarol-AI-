@@ -11,6 +11,8 @@ Coordinate specialist work as one engineering and operations system. The coordin
 ## Specialist ownership map
 - `procurement-data-integrity`: source ingestion, pagination, provenance, expiry and source freshness.
 - `tender-intelligence`: tender discovery, relevance, source registry and opportunity presentation.
+- `document-intelligence`: file extraction, OCR, tender classification, evidence provenance and structured requirements.
+- `document-malware`: upload validation, malicious-content risk, quarantine and safe document serving.
 - `credential-integration`: authenticated SAM.gov/UNGM connectors and provider credential handoff.
 - `credential-guardian`: password hashing, compromised-password checks, secret handling and secure credential brokering.
 - `identity-federation`: Google/GitHub/Facebook/OIDC sign-in, callbacks, account linking and provider availability.
@@ -23,6 +25,7 @@ Coordinate specialist work as one engineering and operations system. The coordin
 - `privacy-compliance`: data minimization, retention, consent, export/delete and auditability.
 - `localization-accessibility`: Arabic RTL, French, English, accessibility and locale quality.
 - `observability-incident`: redacted telemetry, alerts, runbooks and incident response.
+- `backup-disaster-recovery`: D1/R2 backup policy, restore drills, integrity verification and recovery objectives.
 - `product-operations`: onboarding, support, entitlements, billing readiness and commercial launch.
 - `cloudflare-runtime`: Worker routes, D1, R2, Cron, queues, deployment and runtime health.
 - `engineering-automation`: GitHub workflows, CI, branch hygiene, agent routing and bounded orchestration.
