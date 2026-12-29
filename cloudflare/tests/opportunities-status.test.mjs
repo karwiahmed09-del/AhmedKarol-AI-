@@ -45,6 +45,8 @@ test("closed filter returns expired notices from the archive", async () => {
   const body = await response.json();
   assert.equal(body.filters.status, "closed");
   assert.equal(body.data[0].status, "closed");
+  assert.equal(DB.statements.length, 1);
+  assert.doesNotMatch(DB.statements[0].sql, /COUNT\\s*\\(/);
   assert.match(DB.statements[0].sql, /status = \?/);
   assert.equal(DB.statements[0].params[0], "closed");
 });
@@ -54,6 +56,7 @@ test("all filter includes open, closed and review-required notices", async () =>
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.filters.status, "all");
+  assert.equal(body.pagination.has_more, false);
   assert.match(DB.statements[0].sql, /status IN \('open', 'closed', 'review_required'\)/);
   assert.equal(DB.statements[0].params.length, 2);
 });
@@ -64,6 +67,7 @@ test("default and invalid status filters fail closed to open notices", async () 
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.filters.status, "open");
+    assert.doesNotMatch(DB.statements[0].sql, /instr\\(/);
     assert.match(DB.statements[0].sql, /status = \?/);
     assert.equal(DB.statements[0].params[0], "open");
   }
