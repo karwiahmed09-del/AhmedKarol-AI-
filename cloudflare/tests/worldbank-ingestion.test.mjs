@@ -12,11 +12,11 @@ test("classifies an invitation with a future deadline as open", () => {
   const result = normalizeWorldBankNotice({
     id: "OP00000123",
     notice_type: "Invitation for Bids",
-    publication_date: "29-Dec-2026",
-    deadline_date: "15-Jan-2027",
+    noticedate: "29-Dec-2026",
+    submission_deadline_date: "15-Jan-2027",
     bid_description: "Supply of medical equipment",
-    procurement_category: "Goods",
-    country_code: "TUN",
+    procurement_group_desc: "Goods",
+    project_ctry_code: "TUN",
     url: "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000123",
   }, new Date("2026-12-29T12:00:00Z"));
   assert.equal(result?.source, "WORLDBANK");
@@ -28,19 +28,19 @@ test("classifies an invitation with a future deadline as open", () => {
 
 test("classifies expired, award, and ambiguous notices safely", () => {
   const now = new Date("2026-12-29T12:00:00Z");
-  const expired = normalizeWorldBankNotice({ id: "OP00000001", notice_type: "Invitation for Bids", publication_date: "29-Dec-2026", deadline_date: "28-Dec-2026" }, now);
-  const award = normalizeWorldBankNotice({ id: "OP00000002", notice_type: "Contract Award", publication_date: "29-Dec-2026" }, now);
-  const ambiguous = normalizeWorldBankNotice({ id: "OP00000003", notice_type: "General Procurement Notice", publication_date: "29-Dec-2026" }, now);
+  const expired = normalizeWorldBankNotice({ id: "OP00000001", notice_type: "Invitation for Bids", noticedate: "29-Dec-2026", submission_deadline_date: "28-Dec-2026" }, now);
+  const award = normalizeWorldBankNotice({ id: "OP00000002", notice_type: "Contract Award", noticedate: "29-Dec-2026" }, now);
+  const ambiguous = normalizeWorldBankNotice({ id: "OP00000003", notice_type: "General Procurement Notice", noticedate: "29-Dec-2026" }, now);
   assert.equal(expired?.status, "closed");
   assert.equal(award?.status, "closed");
   assert.equal(ambiguous?.status, "review_required");
 });
 
 test("rejects invalid identifiers and unsafe source URLs", () => {
-  const invalid = normalizeWorldBankNotice({ id: "not-numeric", publication_date: "29-Dec-2026" });
+  const invalid = normalizeWorldBankNotice({ id: "not-numeric", noticedate: "29-Dec-2026" });
   const result = normalizeWorldBankNotice({
-    id: "OP00000007", notice_type: "Invitation for Bids", publication_date: "29-Dec-2026",
-    deadline_date: "30-Dec-2026", url: "http://evil.example/path",
+    id: "OP00000007", notice_type: "Invitation for Bids", noticedate: "29-Dec-2026",
+    submission_deadline_date: "30-Dec-2026", url: "http://evil.example/path",
   }, new Date("2026-12-29T00:00:00Z"));
   assert.equal(invalid, null);
   assert.equal(result?.url, "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000007");
@@ -68,14 +68,14 @@ test("sync fetches the previous publication day and persists normalized records"
     new Date("2026-12-29T04:00:00.000Z"),
     async (url) => {
       requested = new URL(url);
-      return new Response(JSON.stringify({ data: [{
+      return new Response(JSON.stringify({ procnotices: [{
         id: "OP00000987",
         url: "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000987",
         notice_type: "Invitation for Bids",
-        publication_date: "28-Dec-2026",
+        noticedate: "28-Dec-2026",
         bid_description: "Supply of laboratory equipment",
-        deadline_date: "15-Jan-2027",
-        country_code: "TUN",
+        submission_deadline_date: "15-Jan-2027",
+        project_ctry_code: "TUN",
       }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     },
   );
