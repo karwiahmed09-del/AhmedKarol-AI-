@@ -1,11 +1,37 @@
 version: 2
 updates:
+  # Python application and test dependencies.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+
+  # Cloudflare Worker runtime, Better Auth, bcryptjs, parsers, Wrangler and TypeScript.
+  - package-ecosystem: "npm"
+    directory: "/cloudflare"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      cloudflare-runtime:
+        patterns:
+          - "wrangler"
+          - "@cloudflare/*"
+      worker-security-and-auth:
+        patterns:
+          - "better-auth"
+          - "bcryptjs"
+
+  # Keep GitHub Actions runners and reusable actions current.
   - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # Track the Python production image and OCR system packages.
+  - package-ecosystem: "docker"
     directory: "/"
     schedule:
       interval: "weekly"
