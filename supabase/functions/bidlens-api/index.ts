@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildHaicopDataTablesParams, mapHaicopTender } from "./haicop.ts";
+import { mapHaicopTender } from "./haicop.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -198,29 +198,21 @@ async function boampPage(offset: number, fromDate: string, toDate: string) {
 
 
 async function haicopPage(offset: number, fromDate: string, toDate: string, draw: number) {
-  const params = buildHaicopDataTablesParams({
-    publicationDateFrom: fromDate,
-    publicationDateTo: toDate,
-    start: offset,
-    length: 100,
-    draw,
+  const params = new URLSearchParams({
+    from: fromDate,
+    to: toDate,
+    start: String(offset),
+    draw: String(draw),
   });
   const response = await fetchWithRetry(
-    "https://www.marchespublics.gov.tn/fr/appels-doffres?" + params.toString(),
-    {
-      headers: {
-        "Accept": "application/json, text/javascript, */*; q=0.01",
-        "X-Requested-With": "XMLHttpRequest",
-        "User-Agent": "BidLensAI/1.0",
-        "Referer": "https://www.marchespublics.gov.tn/fr/appels-doffres",
-      },
-    },
-    "HAICOP",
+    "https://bidlens-ai-edge.bidlens-ai.workers.dev/__bidlens-ai/haicop?" + params.toString(),
+    { headers: { "Accept": "application/json", "User-Agent": "BidLensAI/1.0" } },
+    "HAICOP Cloudflare proxy",
     30000,
   );
   const payload = await response.json();
   if (payload.authorized !== true || !Array.isArray(payload.data)) {
-    throw new Error("HAICOP returned an unexpected public DataTables response");
+    throw new Error("HAICOP proxy returned an unexpected DataTables response");
   }
   const items = payload.data.flatMap((row: unknown) => {
     const mapped = mapHaicopTender(row);
@@ -228,7 +220,6 @@ async function haicopPage(offset: number, fromDate: string, toDate: string, draw
   });
   return { items, total: Number(payload.recordsFiltered ?? payload.recordsTotal ?? 0) };
 }
-
 
 function parseCsvRecords(input: string): string[][] {
   const rows: string[][] = [];
@@ -712,7 +703,7 @@ Deno.serve(async (req: Request) => {
           canadabuys: { configured: true, access: "official_daily_new_tender_csv" },
           sam_gov: { configured: Boolean(Deno.env.get("SAM_GOV_API_KEY")) },
           ungm: { configured: Boolean(Deno.env.get("UNGM_CLIENT_ID") && Deno.env.get("UNGM_CLIENT_SECRET") && Deno.env.get("UNGM_REFRESH_TOKEN")) },
-          tunisia_haicop: { configured: true, access: "official_public_json_datatables", authentication: "none" },
+          tunisia_haicop: { configured: true, access: "official_public_json_via_cloudflare_worker", authentication: "none" },
           tunisia_tuneps: { configured: Boolean(Deno.env.get("TUNEPS_API_URL") && Deno.env.get("TUNEPS_API_TOKEN")) },
           email: { configured: Boolean(Deno.env.get("RESEND_API_KEY") && Deno.env.get("RESEND_FROM_EMAIL")) },
           billing: { provider: "Paddle", configured: Boolean(Deno.env.get("PADDLE_API_KEY") && Deno.env.get("PADDLE_WEBHOOK_SECRET") && Deno.env.get("PADDLE_PRICE_ID")) },
