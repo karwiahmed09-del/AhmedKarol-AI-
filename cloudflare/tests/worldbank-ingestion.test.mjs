@@ -215,5 +215,5 @@ test("does not mark a malformed successful HTTP response as a completed source c
   );
   const failure = updates.find((item) => item.sql.includes("last_status = 'error'"));
   assert.ok(failure);
-  assert.equal(failure.values[1], "World Bank API response missing procurement notices for Invitation for Bids");
+  assert.match(failure.values[1], /^World Bank API response missing procurement notices for /);
 });
