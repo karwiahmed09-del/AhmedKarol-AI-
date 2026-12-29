@@ -84,10 +84,10 @@ export function normalizeWorldBankNotice(
   const isGeneralNotice = /general procurement notice/.test(lowerType);
   const sourceStatusNeedsReview = Boolean(sourceStatus) && !["published", "active"].includes(sourceStatus);
   const today = now.toISOString().slice(0, 10);
-  const status: WorldBankStatus = isAward
-    ? "completed"
-    : isCancelled
-      ? "closed"
+  const status: WorldBankStatus = isCancelled
+    ? "closed"
+    : isAward
+      ? "completed"
       : isGeneralNotice || !deadline || sourceStatusNeedsReview
         ? "review_required"
         : deadline < today
