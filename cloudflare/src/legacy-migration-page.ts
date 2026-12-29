@@ -31,7 +31,6 @@ button:disabled{opacity:.6;cursor:wait}#status{min-height:28px;margin-top:14px;w
 <p id="status" role="status" aria-live="polite"></p>
 <p class="small">هذه الخطوة لا تحذف حسابك القديم. سنبقيه متاحاً حتى يتم التأكد من نجاح الدخول الجديد.</p>
 </main>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <div id="turnstile" style="margin-top:16px" aria-label="التحقق الأمني"></div>
 <script nonce="${nonce}">
 const form=document.getElementById("migration-form");
@@ -41,12 +40,21 @@ let captchaToken="";
 let captchaWidget=null;
 function onCaptchaSuccess(token){captchaToken=token;button.disabled=false;status.textContent="تم التحقق الأمني. يمكنك الآن نقل الحساب.";}
 function onCaptchaExpired(){captchaToken="";button.disabled=true;status.textContent="انتهت صلاحية التحقق الأمني. أعد التحقق للمتابعة.";}
-function onCaptchaError(){captchaToken="";button.disabled=true;status.textContent="تعذّر تحميل التحقق الأمني. أعد تحميل الصفحة.";}
-window.onCaptchaSuccess=onCaptchaSuccess;
-window.onCaptchaExpired=onCaptchaExpired;
-window.onCaptchaError=onCaptchaError;
+function onCaptchaError(){captchaToken="";button.disabled=true;status.textContent="تعذّر تحميل التحقق الأمني. تحقق من الاتصال ثم أعد تحميل الصفحة.";}
+function renderTurnstile(){
+  if(!window.turnstile){onCaptchaError();return;}
+  try{
+    captchaWidget=window.turnstile.render("#turnstile",{sitekey:"0x4AAAAAAHCZ_9tAMkEk-xsi",callback:onCaptchaSuccess,"expired-callback":onCaptchaExpired,"error-callback":onCaptchaError,theme:"light"});
+  }catch{onCaptchaError();}
+}
 button.disabled=true;
-const captchaTimer=setInterval(()=>{if(window.turnstile&&captchaWidget===null){captchaWidget=window.turnstile.render("#turnstile",{sitekey:"0x4AAAAAAHCZ_9tAMkEk-xsi",callback:onCaptchaSuccess,"expired-callback":onCaptchaExpired,"error-callback":onCaptchaError,theme:"light"});clearInterval(captchaTimer);}},250);
+status.textContent="جارٍ تحميل التحقق الأمني…";
+const turnstileScript=document.createElement("script");
+turnstileScript.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+turnstileScript.async=true;
+turnstileScript.onload=renderTurnstile;
+turnstileScript.onerror=onCaptchaError;
+document.head.appendChild(turnstileScript);
 form.addEventListener("submit",async(event)=>{
   event.preventDefault();button.disabled=true;status.textContent="جارٍ التحقق والنقل…";
   const email=document.getElementById("email").value.trim();
