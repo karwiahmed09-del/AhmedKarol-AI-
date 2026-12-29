@@ -153,6 +153,16 @@ jobs:
               // GitHub OIDC is verified by the development Worker. No Cloudflare API
               // token is stored in Actions or sent with the model prompt.
               const oidcToken = await core.getIDToken("bidlens-ai-agent-runtime");
+              const oidcParts = oidcToken.split(".");
+              if (oidcParts.length === 3) {
+                const claims = JSON.parse(Buffer.from(oidcParts[1], "base64url").toString("utf8"));
+                core.info("GitHub OIDC claim diagnostics: " + JSON.stringify({
+                  iss: claims.iss, aud: claims.aud, sub: claims.sub,
+                  repository: claims.repository, repository_owner: claims.repository_owner,
+                  ref: claims.ref, workflow_ref: claims.workflow_ref,
+                  event_name: claims.event_name, exp: claims.exp, nbf: claims.nbf, iat: claims.iat
+                }));
+              }
               response = await fetch(
                 "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/__internal/agent-inference",
                 {
