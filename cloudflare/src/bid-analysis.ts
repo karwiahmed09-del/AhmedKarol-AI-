@@ -39,16 +39,31 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["training_support", /training|maintenance|technical support|formation|assistance technique|الصيانة|التكوين|الدعم الفني/i],
 ];
 const MANDATORY = /\b(must|required|shall|mandatory|obligatoire|doit|devra|exigé|exigée|impératif)\b|يجب|يتعين|يلتزم|يلزم|يشترط|تتوفر|إجباري|إلزامي/i;
-const json = (data: unknown, status = 200) => Response.json(data, {
-  status,
-  headers: {
+function corsHeaders(request: Request, allowedOrigin?: string): Headers {
+  const headers = new Headers();
+  const origin = request.headers.get("Origin");
+  if (!origin || !allowedOrigin) return headers;
+  try {
+    if (origin === new URL(allowedOrigin).origin) {
+      headers.set("Access-Control-Allow-Origin", origin);
+      headers.set("Vary", "Origin");
+    }
+  } catch {
+    // An invalid configured origin fails closed.
+  }
+  return headers;
+}
+
+const json = (data: unknown, status = 200, request?: Request, allowedOrigin?: string) => {
+  const headers = new Headers({
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
-  },
-});
+  });
+  if (request) {
+    for (const [name, value] of corsHeaders(request, allowedOrigin)) headers.set(name, value);
+  }
+  return Response.json(data, { status, headers });
+};
 
 function normalize(value: string): string {
   return value.normalize("NFKC").replace(/\s+/g, " ").trim();
@@ -243,16 +258,18 @@ export async function handleBidAnalysisRequest(
   db: D1Database,
   getSession: SessionLookup,
   ai?: AiBinding,
+  allowedOrigin?: string,
 ): Promise<Response> {
-  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  const respond = (data: unknown, status = 200) => json(data, status, request, allowedOrigin);
+  if (request.method !== "POST") return respond({ error: "Method not allowed" }, 405);
   const declaredLength = request.headers.get("Content-Length");
   if (declaredLength !== null) {
     const parsedLength = Number(declaredLength);
     if (!Number.isSafeInteger(parsedLength) || parsedLength < 0) {
-      return json({ error: "Invalid content length" }, 400);
+      return respond({ error: "Invalid content length" }, 400);
     }
     if (parsedLength > MAX_ANALYSIS_REQUEST_BYTES) {
-      return json({ error: "Analysis request exceeds the 16 KiB limit" }, 413);
+      return respond({ error: "Analysis request exceeds the 16 KiB limit" }, 413);
     }
   }
 
@@ -261,59 +278,59 @@ export async function handleBidAnalysisRequest(
     rawBody = await readBoundedAnalysisBody(request);
   } catch (error) {
     if (error instanceof Error && error.message === "ANALYSIS_REQUEST_TOO_LARGE") {
-      return json({ error: "Analysis request exceeds the 16 KiB limit" }, 413);
+      return respond({ error: "Analysis request exceeds the 16 KiB limit" }, 413);
     }
-    return json({ error: "Unable to read analysis request" }, 400);
+    return respond({ error: "Unable to read analysis request" }, 400);
   }
 
   let parsedBody: unknown;
   try {
     parsedBody = JSON.parse(new TextDecoder().decode(rawBody));
   } catch {
-    return json({ error: "Invalid JSON request" }, 400);
+    return respond({ error: "Invalid JSON request" }, 400);
   }
   if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
-    return json({ error: "Invalid JSON request" }, 400);
+    return respond({ error: "Invalid JSON request" }, 400);
   }
   const body = parsedBody as Record<string, unknown>;
   const organizationId = typeof body.organization_id === "string" ? body.organization_id : "";
   const documentId = typeof body.document_id === "string" ? body.document_id : "";
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(organizationId) || !/^[A-Za-z0-9_-]{1,160}$/.test(documentId)) {
-    return json({ error: "Valid organization_id and document_id are required" }, 400);
+    return respond({ error: "Valid organization_id and document_id are required" }, 400);
   }
   const session = await getSession(request.headers);
   const userId = session?.user?.id;
-  if (!userId) return json({ error: "Authentication required" }, 401);
+  if (!userId) return respond({ error: "Authentication required" }, 401);
   const membership = await findOrganizationMembership(db, organizationId, userId);
-  if (!membership) return json({ error: "Not found" }, 404);
+  if (!membership) return respond({ error: "Not found" }, 404);
   try {
     const stored = await readDocumentBytes(db, organizationId, documentId);
-    if (!stored) return json({ error: "Not found" }, 404);
+    if (!stored) return respond({ error: "Not found" }, 404);
     let extracted: Awaited<ReturnType<typeof extractDocumentText>>;
     try {
       extracted = await extractDocumentText(stored.metadata.file_name, stored.bytes, ai);
     } catch (error) {
       const code = error instanceof Error ? error.message : "DOCUMENT_EXTRACTION_FAILED";
       if (code === "DOCUMENT_FORMAT_UNSUPPORTED") {
-        return json({ error: "Unsupported document format. Upload PDF, DOCX, XLSX, XLS, CSV or TXT." }, 415);
+        return respond({ error: "Unsupported document format. Upload PDF, DOCX, XLSX, XLS, CSV or TXT." }, 415);
       }
       if (code === "DOCUMENT_PROCESSING_LIMIT_EXCEEDED" || code === "SCANNED_PDF_OCR_LIMIT_EXCEEDED") {
-        return json({ error: "The document exceeds the safe extraction/OCR size or page limit." }, 413);
+        return respond({ error: "The document exceeds the safe extraction/OCR size or page limit." }, 413);
       }
       if (code === "SCANNED_PDF_OCR_NOT_CONFIGURED") {
-        return json({ error: "This PDF appears scanned or has an unreadable text layer. Cloudflare OCR is not available for this request." }, 503);
+        return respond({ error: "This PDF appears scanned or has an unreadable text layer. Cloudflare OCR is not available for this request." }, 503);
       }
       if (code === "SCANNED_PDF_OCR_TRUNCATED" || code === "SCANNED_PDF_OCR_INSUFFICIENT_TEXT" ||
           code === "SCANNED_PDF_OCR_FAILED" || code === "DOCUMENT_HAS_NO_TEXT") {
-        return json({ error: "The document could not be extracted reliably. Verify the original file or split it into smaller parts." }, 422);
+        return respond({ error: "The document could not be extracted reliably. Verify the original file or split it into smaller parts." }, 422);
       }
       if (code.startsWith("OFFICE_ARCHIVE_") || code === "PDF_CONTENT_INVALID") {
-        return json({ error: "The PDF or Office file is damaged, encrypted, or violates document safety limits." }, 422);
+        return respond({ error: "The PDF or Office file is damaged, encrypted, or violates document safety limits." }, 422);
       }
-      return json({ error: "The stored document could not be extracted safely." }, 422);
+      return respond({ error: "The stored document could not be extracted safely." }, 422);
     }
     const analysis = await analyzeExtractedText(stored.metadata.file_name, extracted.text, ai, extracted.truncated);
-    return json({
+    return respond({
       data: analysis,
       extraction_warnings: extracted.warnings,
       extraction: {
@@ -325,6 +342,6 @@ export async function handleBidAnalysisRequest(
       },
     });
   } catch {
-    return json({ error: "Unable to read or verify the private document" }, 503);
+    return respond({ error: "Unable to read or verify the private document" }, 503);
   }
 }
