@@ -41,16 +41,31 @@ function extractAssistantAnswer(result: unknown): string {
   return "";
 }
 
-const json = (data: unknown, status = 200) => Response.json(data, {
-  status,
-  headers: {
+function corsHeaders(request: Request, allowedOrigin?: string): Headers {
+  const headers = new Headers();
+  const origin = request.headers.get("Origin");
+  if (!origin || !allowedOrigin) return headers;
+  try {
+    if (origin === new URL(allowedOrigin).origin) {
+      headers.set("Access-Control-Allow-Origin", origin);
+      headers.set("Vary", "Origin");
+    }
+  } catch {
+    // An invalid configured origin fails closed.
+  }
+  return headers;
+}
+
+const json = (data: unknown, status = 200, request?: Request, allowedOrigin?: string) => {
+  const headers = new Headers({
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-  },
-});
+  });
+  if (request) {
+    for (const [name, value] of corsHeaders(request, allowedOrigin)) headers.set(name, value);
+  }
+  return Response.json(data, { status, headers });
+};
 
 function safeMessages(value: unknown): Array<{ role: "user" | "assistant"; content: string }> | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > 12) return null;
@@ -79,22 +94,24 @@ export async function handleAssistantChat(
   db: D1Database,
   ai: WorkersAiBinding | undefined,
   getSession: SessionLookup,
+  allowedOrigin?: string,
 ): Promise<Response> {
-  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!ai || typeof ai.run !== "function") return json({ error: "Workers AI is not configured on this development Worker." }, 503);
+  const respond = (data: unknown, status = 200) => json(data, status, request, allowedOrigin);
+  if (request.method !== "POST") return respond({ error: "Method not allowed" }, 405);
+  if (!ai || typeof ai.run !== "function") return respond({ error: "Workers AI is not configured on this development Worker." }, 503);
 
   let body: Record<string, unknown>;
   try {
     const length = Number(request.headers.get("content-length") || 0);
-    if (length > 32_000) return json({ error: "Request is too large." }, 413);
+    if (length > 32_000) return respond({ error: "Request is too large." }, 413);
     body = await request.json() as Record<string, unknown>;
-    if (JSON.stringify(body).length > 32_000) return json({ error: "Request is too large." }, 413);
+    if (JSON.stringify(body).length > 32_000) return respond({ error: "Request is too large." }, 413);
   } catch {
-    return json({ error: "Invalid JSON request." }, 400);
+    return respond({ error: "Invalid JSON request." }, 400);
   }
 
   const organizationId = typeof body.organization_id === "string" ? body.organization_id.trim() : "";
-  if (!organizationId || organizationId.length > 160) return json({ error: "A valid company workspace is required." }, 400);
+  if (!organizationId || organizationId.length > 160) return respond({ error: "A valid company workspace is required." }, 400);
 
   const access = await resolveOrganizationAccess(
     db,
@@ -102,10 +119,10 @@ export async function handleAssistantChat(
     organizationId,
     getSession,
   );
-  if (access.status !== 200) return json(access.body, access.status);
+  if (access.status !== 200) return respond(access.body, access.status);
 
   const messages = safeMessages(body.messages);
-  if (!messages) return json({ error: "Provide a valid conversation with up to 12 messages." }, 400);
+  if (!messages) return respond({ error: "Provide a valid conversation with up to 12 messages." }, 400);
 
   try {
     const result = await ai.run(MODEL, {
@@ -114,10 +131,10 @@ export async function handleAssistantChat(
       temperature: 0.2,
     });
     const answer = extractAssistantAnswer(result);
-    if (!answer) return json({ error: "Workers AI returned an empty response." }, 502);
-    return json({ answer, provider: "cloudflare_workers_ai", model: MODEL });
+    if (!answer) return respond({ error: "Workers AI returned an empty response." }, 502);
+    return respond({ answer, provider: "cloudflare_workers_ai", model: MODEL });
   } catch (error) {
     const reason = error instanceof Error ? error.message.slice(0, 300) : "Workers AI inference failed.";
-    return json({ error: "Workers AI inference failed.", detail: reason }, 502);
+    return respond({ error: "Workers AI inference failed." }, 502);
   }
 }
