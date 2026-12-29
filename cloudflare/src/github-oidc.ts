@@ -34,17 +34,22 @@ function validClaims(claims: Claims, nowSeconds: number): boolean {
   const nbf = Number(claims.nbf ?? 0);
   const iat = Number(claims.iat ?? 0);
 
-  return claims.iss === ISSUER &&
-    audiences.includes(AUDIENCE) &&
-    claims.sub === SUBJECT &&
-    claims.repository === REPOSITORY &&
-    claims.repository_owner === OWNER &&
-    claims.ref === REF &&
-    claims.workflow_ref === WORKFLOW_REF &&
-    (claims.event_name === "issues" || claims.event_name === "workflow_dispatch") &&
-    Number.isFinite(exp) && exp > nowSeconds &&
-    (!nbf || (Number.isFinite(nbf) && nbf <= nowSeconds + 60)) &&
-    (!iat || (Number.isFinite(iat) && iat <= nowSeconds + 60 && exp - iat <= 600));
+  const checks = {
+    issuer: claims.iss === ISSUER,
+    audience: audiences.includes(AUDIENCE),
+    subject: claims.sub === SUBJECT,
+    repository: claims.repository === REPOSITORY,
+    owner: claims.repository_owner === OWNER,
+    ref: claims.ref === REF,
+    workflow: claims.workflow_ref === WORKFLOW_REF,
+    event: claims.event_name === "issues" || claims.event_name === "workflow_dispatch",
+    expiry: Number.isFinite(exp) && exp > nowSeconds,
+    not_before: !nbf || (Number.isFinite(nbf) && nbf <= nowSeconds + 60),
+    issued_at: !iat || (Number.isFinite(iat) && iat <= nowSeconds + 60 && exp - iat <= 600),
+  };
+  const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+  if (failed.length) console.warn("github_oidc_claims_rejected", failed.join(","));
+  return failed.length === 0;
 }
 
 /**
@@ -56,29 +61,29 @@ export async function verifyGitHubActionsOidcToken(
   fetcher: Fetcher = fetch,
   nowMilliseconds = Date.now(),
 ): Promise<boolean> {
-  if (!token || token.length > 8192) return false;
+  if (!token || token.length > 8192) { console.warn("github_oidc_rejected", "token_size"); return false; }
   const parts = token.split(".");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) { console.warn("github_oidc_rejected", "jwt_parts"); return false; }
 
   const header = decodeJsonSegment(parts[0]);
   const claims = decodeJsonSegment(parts[1]);
-  if (!header || !claims || header.alg !== "RS256" || typeof header.kid !== "string") return false;
+  if (!header || !claims || header.alg !== "RS256" || typeof header.kid !== "string") { console.warn("github_oidc_rejected", "jwt_header_or_payload"); return false; }
 
   const nowSeconds = Math.floor(nowMilliseconds / 1000);
   if (!validClaims(claims, nowSeconds)) return false;
 
   try {
     const response = await fetcher(JWKS_URL, { headers: { Accept: "application/json" } });
-    if (!response.ok) return false;
+    if (!response.ok) { console.warn("github_oidc_rejected", "jwks_http_" + response.status); return false; }
     const payload = await response.json() as { keys?: JsonWebKey[] };
-    if (!Array.isArray(payload.keys) || payload.keys.length > 20) return false;
+    if (!Array.isArray(payload.keys) || payload.keys.length > 20) { console.warn("github_oidc_rejected", "jwks_shape"); return false; }
     const jwk = payload.keys.find((key) =>
       (key as JsonWebKey & { kid?: string; alg?: string; use?: string }).kid === header.kid &&
       key.kty === "RSA" &&
       (key as JsonWebKey & { alg?: string }).alg === "RS256" &&
       (key as JsonWebKey & { use?: string }).use === "sig"
     );
-    if (!jwk) return false;
+    if (!jwk) { console.warn("github_oidc_rejected", "kid_not_found"); return false; }
 
     const publicKey = await crypto.subtle.importKey(
       "jwk",
@@ -87,13 +92,16 @@ export async function verifyGitHubActionsOidcToken(
       false,
       ["verify"],
     );
-    return await crypto.subtle.verify(
+    const signatureValid = await crypto.subtle.verify(
       "RSASSA-PKCS1-v1_5",
       publicKey,
       decodeBase64Url(parts[2]),
       new TextEncoder().encode(parts[0] + "." + parts[1]),
     );
-  } catch {
+    if (!signatureValid) console.warn("github_oidc_rejected", "signature_invalid");
+    return signatureValid;
+  } catch (error) {
+    console.warn("github_oidc_rejected", error instanceof Error ? error.name : "verification_error");
     return false;
   }
 }
