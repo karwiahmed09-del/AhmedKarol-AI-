@@ -14,6 +14,7 @@ type AiBinding = { run(model: string, input: Record<string, unknown>): Promise<u
 
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_TEXT_CHARS = 1_200_000;
+const MAX_ANALYSIS_REQUEST_BYTES = 16 * 1024;
 const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["submission_deadline", /deadline|closing date|submission date|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم/i],
   ["contractor_authorization", /contractor accreditation|contractor authorization|agrément (?:de l'entreprise|des entreprises)|ممارسة نشاط مقاول|كرّاس الشروط المتعلق بممارسة نشاط مقاول|كراس الشروط المتعلق بممارسة نشاط مقاول|المصادقة على المقاولات|الترخيص بممارسة النشاط/i],
@@ -209,6 +210,34 @@ export async function analyzeExtractedText(
   };
 }
 
+async function readBoundedAnalysisBody(request: Request): Promise<Uint8Array> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ANALYSIS_REQUEST_BYTES) {
+        try { await reader.cancel(); } catch { /* the size limit remains authoritative */ }
+        throw new Error("ANALYSIS_REQUEST_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 export async function handleBidAnalysisRequest(
   request: Request,
   db: D1Database,
@@ -216,12 +245,37 @@ export async function handleBidAnalysisRequest(
   ai?: AiBinding,
 ): Promise<Response> {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  let body: Record<string, unknown>;
+  const declaredLength = request.headers.get("Content-Length");
+  if (declaredLength !== null) {
+    const parsedLength = Number(declaredLength);
+    if (!Number.isSafeInteger(parsedLength) || parsedLength < 0) {
+      return json({ error: "Invalid content length" }, 400);
+    }
+    if (parsedLength > MAX_ANALYSIS_REQUEST_BYTES) {
+      return json({ error: "Analysis request exceeds the 16 KiB limit" }, 413);
+    }
+  }
+
+  let rawBody: Uint8Array;
   try {
-    body = await request.json() as Record<string, unknown>;
+    rawBody = await readBoundedAnalysisBody(request);
+  } catch (error) {
+    if (error instanceof Error && error.message === "ANALYSIS_REQUEST_TOO_LARGE") {
+      return json({ error: "Analysis request exceeds the 16 KiB limit" }, 413);
+    }
+    return json({ error: "Unable to read analysis request" }, 400);
+  }
+
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(new TextDecoder().decode(rawBody));
   } catch {
     return json({ error: "Invalid JSON request" }, 400);
   }
+  if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+    return json({ error: "Invalid JSON request" }, 400);
+  }
+  const body = parsedBody as Record<string, unknown>;
   const organizationId = typeof body.organization_id === "string" ? body.organization_id : "";
   const documentId = typeof body.document_id === "string" ? body.document_id : "";
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(organizationId) || !/^[A-Za-z0-9_-]{1,160}$/.test(documentId)) {
