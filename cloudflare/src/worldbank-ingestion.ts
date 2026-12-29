@@ -131,7 +131,7 @@ export async function syncWorldBankOpportunities(
   now = new Date(),
   fetcher: typeof fetch = fetch,
 ): Promise<{
-  status: "success" | "locked";
+  status: "success" | "partial" | "locked";
   pages_processed: number;
   notices_processed: number;
   sync_date: string;
