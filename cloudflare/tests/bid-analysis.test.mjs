@@ -45,6 +45,32 @@ test("AI cannot invent evidence or override deterministic category classificatio
   assert.equal(result.ai_status, "validated_cloudflare_ai");
 });
 
+test("analysis route rejects oversized streamed JSON before parsing or querying private storage", async () => {
+  let dbTouched = false;
+  let chunksSent = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (chunksSent >= 17) {
+        controller.close();
+        return;
+      }
+      chunksSent += 1;
+      controller.enqueue(new Uint8Array(1024).fill(0x20));
+    },
+  });
+  const request = new Request("https://dev.example/api/bid-analysis/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    duplex: "half",
+  });
+  assert.equal(request.headers.has("content-length"), false);
+  const db = { prepare() { dbTouched = true; throw new Error("must not query"); } };
+  const response = await handleBidAnalysisRequest(request, db, async () => null);
+  assert.equal(response.status, 413);
+  assert.equal(dbTouched, false);
+});
+
 test("analysis route rejects anonymous callers before touching private storage", async () => {
   let dbTouched = false;
   const db = { prepare() { dbTouched = true; throw new Error("must not query"); } };
