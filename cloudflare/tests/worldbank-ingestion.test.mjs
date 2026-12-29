@@ -180,3 +180,40 @@ test("resets the World Bank cursor only after the final page is reached", async 
   assert.equal(stateUpdate.values[1], 0);
   assert.equal(stateUpdate.values[3], "success");
 });
+
+
+test("does not mark a malformed successful HTTP response as a completed source cycle", async () => {
+  const updates = [];
+  const db = {
+    prepare(sql) {
+      return {
+        async first() { return { next_offset: 0 }; },
+        bind(...values) {
+          return {
+            async run() {
+              if (sql.includes("UPDATE worldbank_sync_state")) updates.push({ sql, values });
+              return { meta: { changes: 1 } };
+            },
+          };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  await assert.rejects(
+    () => import("../src/worldbank-ingestion.ts").then(({ syncWorldBankOpportunities }) =>
+      syncWorldBankOpportunities(
+        db,
+        new Date("2027-01-01T04:00:00.000Z"),
+        async () => new Response(JSON.stringify({ error: "upstream maintenance" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    ),
+    /missing procurement notices/,
+  );
+  const failure = updates.find((item) => item.sql.includes("last_status = 'error'"));
+  assert.ok(failure);
+  assert.match(failure.values[1], /^World Bank API response missing procurement notices for /);
+});
