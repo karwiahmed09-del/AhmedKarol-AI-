@@ -1,23 +1,25 @@
-const WORLD_BANK_API = "https://datacatalogapi.worldbank.org/dexapps/fone/api/apiservice";
-const DATASET_ID = "DS00979";
-const RESOURCE_ID = "RS00909";
+const WORLD_BANK_API = "https://search.worldbank.org/api/v2/procnotices";
 const PAGE_SIZE = 100;
 
 type WorldBankStatus = "open" | "closed" | "review_required";
 
 interface WorldBankNotice {
-  id?: string | number;
-  url?: string;
+  id?: string;
   notice_type?: string;
-  publication_date?: string;
+  noticedate?: string;
+  notice_status?: string;
+  project_ctry_code?: string;
+  project_ctry_name?: string;
   project_id?: string;
   project_name?: string;
+  agency_name?: string;
   bid_description?: string;
-  procurement_category?: string;
-  procurement_method?: string;
-  deadline_date?: string;
-  country_code?: string;
-  country_name?: string;
+  procurement_group_desc?: string;
+  procurement_group?: string;
+  procurement_method_name?: string;
+  submission_deadline_date?: string;
+  bid_estimate_amount?: string | number;
+  bid_currency_code?: string;
 }
 
 export interface NormalizedWorldBankNotice {
@@ -63,10 +65,10 @@ export function normalizeWorldBankNotice(
   now = new Date(),
 ): NormalizedWorldBankNotice | null {
   const id = text(item.id);
-  if (!/^\d+$/.test(id)) return null;
+  if (!/^OP\d{6,12}$/.test(id)) return null;
 
-  const publishedAt = normalizeWorldBankDate(item.publication_date);
-  const deadline = normalizeWorldBankDate(item.deadline_date);
+  const publishedAt = normalizeWorldBankDate(item.noticedate);
+  const deadline = normalizeWorldBankDate(item.submission_deadline_date);
   const noticeType = text(item.notice_type);
   const lowerType = noticeType.toLowerCase();
   const isAwardOrCancelled = /award|cancel|withdraw|contract signed/.test(lowerType);
@@ -80,49 +82,36 @@ export function normalizeWorldBankNotice(
         ? "closed"
         : "open";
 
-  const suppliedUrl = text(item.url);
-  let url = "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP" + id.padStart(8, "0");
-  if (suppliedUrl) {
-    try {
-      const parsed = new URL(suppliedUrl);
-      if (parsed.protocol === "https:" && parsed.hostname === "projects.worldbank.org") url = parsed.toString();
-    } catch {
-      // Keep the canonical World Bank URL when a source URL is malformed.
-    }
-  }
-
+  const url = "https://projects.worldbank.org/en/projects-operations/procurement-detail/" + id;
   const project = text(item.project_name);
   const projectId = text(item.project_id);
   const description = text(item.bid_description);
   const title = description || project || "World Bank procurement notice " + id;
   const summaryParts = [
-    "World Bank Group procurement dataset (CC BY 4.0).",
+    "World Bank Group procurement notice (CC BY 4.0).",
     noticeType ? "Notice type: " + noticeType + "." : "",
     project ? "Project: " + project + "." : "",
     projectId ? "Project ID: " + projectId + "." : "",
-    text(item.procurement_method) ? "Method: " + text(item.procurement_method) + "." : "",
+    text(item.procurement_method_name) ? "Method: " + text(item.procurement_method_name) + "." : "",
   ].filter(Boolean);
+
+  const amount = text(item.bid_estimate_amount);
+  const currency = text(item.bid_currency_code);
 
   return {
     source: "WORLDBANK",
     source_id: id,
     title: title.slice(0, 500),
-    buyer: "",
-    category: text(item.procurement_category),
-    region: text(item.country_code) || text(item.country_name),
+    buyer: text(item.agency_name),
+    category: text(item.procurement_group_desc) || text(item.procurement_group),
+    region: text(item.project_ctry_code) || text(item.project_ctry_name),
     published_at: publishedAt,
     deadline,
-    estimated_value: "",
+    estimated_value: amount ? (currency ? currency + " " : "") + amount : "",
     url,
     summary: summaryParts.join(" ").slice(0, 2000),
     status,
   };
-}
-
-function worldBankDateParameter(isoDate: string): string {
-  const date = new Date(isoDate + "T00:00:00.000Z");
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return String(date.getUTCDate()).padStart(2, "0") + "-" + months[date.getUTCMonth()] + "-" + date.getUTCFullYear();
 }
 
 export async function syncWorldBankOpportunities(
@@ -134,14 +123,12 @@ export async function syncWorldBankOpportunities(
   pages_processed: number;
   notices_processed: number;
   sync_date: string;
-  next_offset: number;
   date_completed: boolean;
 }> {
   const today = now.toISOString().slice(0, 10);
-  const initialDate = new Date(Date.parse(today + "T00:00:00.000Z") - 86_400_000).toISOString().slice(0, 10);
   await db.prepare(
     "INSERT OR IGNORE INTO worldbank_sync_state (id, sync_date) VALUES (1, ?)",
-  ).bind(initialDate).run();
+  ).bind(today).run();
 
   const startedAt = now.toISOString();
   const lockUntil = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
@@ -150,25 +137,19 @@ export async function syncWorldBankOpportunities(
     "WHERE id = 1 AND (lock_until IS NULL OR lock_until < ?)",
   ).bind(lockUntil, startedAt, startedAt).run();
   if (Number(lock.meta?.changes ?? 0) !== 1) {
-    return { status: "locked", pages_processed: 0, notices_processed: 0, sync_date: today, next_offset: 0, date_completed: false };
+    return { status: "locked", pages_processed: 0, notices_processed: 0, sync_date: today, date_completed: false };
   }
 
   try {
-    const state = await db.prepare(
-      "SELECT sync_date, next_offset FROM worldbank_sync_state WHERE id = 1",
-    ).first<{ sync_date: string; next_offset: number }>();
-    const syncDate = text(state?.sync_date) || today;
-    const offset = Math.max(0, Number(state?.next_offset || 0));
     const endpoint = new URL(WORLD_BANK_API);
-    endpoint.searchParams.set("datasetId", DATASET_ID);
-    endpoint.searchParams.set("resourceId", RESOURCE_ID);
-    endpoint.searchParams.set("type", "json");
-    endpoint.searchParams.set("top", String(PAGE_SIZE));
-    endpoint.searchParams.set("skip", String(offset));
-    endpoint.searchParams.set("publication_date", worldBankDateParameter(syncDate));
+    endpoint.searchParams.set("format", "json");
+    endpoint.searchParams.set("rows", String(PAGE_SIZE));
+    endpoint.searchParams.set("os", "0");
+    endpoint.searchParams.set("srt", "noticedate");
+    endpoint.searchParams.set("order", "desc");
     endpoint.searchParams.set(
-      "select",
-      "id|url|notice_type|publication_date|project_id|project_name|bid_description|procurement_category|procurement_method|deadline_date|country_code|country_name",
+      "fl",
+      "id,notice_type,noticedate,notice_status,project_ctry_code,project_ctry_name,project_id,project_name,agency_name,bid_description,procurement_group_desc,procurement_group,procurement_method_name,submission_deadline_date,bid_estimate_amount,bid_currency_code",
     );
 
     const response = await fetcher(endpoint.toString(), {
@@ -177,19 +158,16 @@ export async function syncWorldBankOpportunities(
       signal: AbortSignal.timeout(25_000),
     });
     if (!response.ok) throw new Error("World Bank API HTTP " + response.status);
-    const payload = await response.json() as { data?: unknown; count?: unknown };
-    if (!Array.isArray(payload.data)) throw new Error("World Bank API response has no data array.");
-
-    const rawItems = payload.data.filter((value): value is WorldBankNotice =>
-      Boolean(value) && typeof value === "object");
-    const normalized = rawItems
+    const payload = await response.json() as { procnotices?: unknown; total?: unknown };
+    const rawNotices = Array.isArray(payload.procnotices)
+      ? payload.procnotices
+      : payload.procnotices && typeof payload.procnotices === "object"
+        ? Object.values(payload.procnotices as Record<string, unknown>)
+        : [];
+    const normalized = rawNotices
+      .filter((value): value is WorldBankNotice => Boolean(value) && typeof value === "object")
       .map((item) => normalizeWorldBankNotice(item, now))
       .filter((item): item is NormalizedWorldBankNotice => item !== null);
-
-    // A filter mismatch must fail closed; never ingest an unfiltered historic page as today's feed.
-    if (normalized.some((item) => !item.published_at || item.published_at !== syncDate)) {
-      throw new Error("World Bank API publication-date filter returned records outside the requested day.");
-    }
 
     if (normalized.length) {
       const statements = normalized.map((item) => db.prepare(
@@ -197,12 +175,13 @@ export async function syncWorldBankOpportunities(
         "(source, source_id, title, buyer, category, region, published_at, deadline, estimated_value, url, summary, status) " +
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
         "ON CONFLICT(source, source_id) DO UPDATE SET " +
-        "title = excluded.title, category = excluded.category, region = excluded.region, " +
-        "published_at = excluded.published_at, deadline = excluded.deadline, url = excluded.url, " +
-        "summary = excluded.summary, status = excluded.status " +
-        "WHERE opportunities.title IS NOT excluded.title OR opportunities.category IS NOT excluded.category " +
-        "OR opportunities.region IS NOT excluded.region OR opportunities.published_at IS NOT excluded.published_at " +
-        "OR opportunities.deadline IS NOT excluded.deadline OR opportunities.url IS NOT excluded.url " +
+        "title = excluded.title, buyer = excluded.buyer, category = excluded.category, region = excluded.region, " +
+        "published_at = excluded.published_at, deadline = excluded.deadline, estimated_value = excluded.estimated_value, " +
+        "url = excluded.url, summary = excluded.summary, status = excluded.status " +
+        "WHERE opportunities.title IS NOT excluded.title OR opportunities.buyer IS NOT excluded.buyer " +
+        "OR opportunities.category IS NOT excluded.category OR opportunities.region IS NOT excluded.region " +
+        "OR opportunities.published_at IS NOT excluded.published_at OR opportunities.deadline IS NOT excluded.deadline " +
+        "OR opportunities.estimated_value IS NOT excluded.estimated_value OR opportunities.url IS NOT excluded.url " +
         "OR opportunities.summary IS NOT excluded.summary OR opportunities.status IS NOT excluded.status",
       ).bind(
         item.source, item.source_id, item.title, item.buyer, item.category, item.region,
@@ -211,24 +190,18 @@ export async function syncWorldBankOpportunities(
       await db.batch(statements);
     }
 
-    const dateCompleted = rawItems.length < PAGE_SIZE;
-    const nextDate = dateCompleted
-      ? new Date(Date.parse(syncDate + "T00:00:00.000Z") + 86_400_000).toISOString().slice(0, 10)
-      : syncDate;
-    const nextOffset = dateCompleted ? 0 : offset + PAGE_SIZE;
     await db.prepare(
-      "UPDATE worldbank_sync_state SET sync_date = ?, next_offset = ?, lock_until = NULL, " +
+      "UPDATE worldbank_sync_state SET sync_date = ?, next_offset = 0, lock_until = NULL, " +
       "last_finished_at = ?, last_status = 'success', last_error = NULL, " +
       "pages_processed = pages_processed + 1, notices_processed = notices_processed + ? WHERE id = 1",
-    ).bind(nextDate, nextOffset, now.toISOString(), normalized.length).run();
+    ).bind(today, now.toISOString(), normalized.length).run();
 
     return {
       status: "success",
       pages_processed: 1,
       notices_processed: normalized.length,
-      sync_date: syncDate,
-      next_offset: nextOffset,
-      date_completed: dateCompleted,
+      sync_date: today,
+      date_completed: true,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : "Unknown World Bank sync error";
