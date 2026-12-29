@@ -10,7 +10,7 @@ test("normalizes World Bank API date formats", () => {
 
 test("classifies an invitation with a future deadline as open", () => {
   const result = normalizeWorldBankNotice({
-    id: 123,
+    id: "OP00000123",
     notice_type: "Invitation for Bids",
     publication_date: "29-Dec-2026",
     deadline_date: "15-Jan-2027",
@@ -20,7 +20,7 @@ test("classifies an invitation with a future deadline as open", () => {
     url: "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000123",
   }, new Date("2026-12-29T12:00:00Z"));
   assert.equal(result?.source, "WORLDBANK");
-  assert.equal(result?.source_id, "123");
+  assert.equal(result?.source_id, "OP00000123");
   assert.equal(result?.status, "open");
   assert.equal(result?.region, "TUN");
   assert.equal(result?.title, "Supply of medical equipment");
@@ -28,9 +28,9 @@ test("classifies an invitation with a future deadline as open", () => {
 
 test("classifies expired, award, and ambiguous notices safely", () => {
   const now = new Date("2026-12-29T12:00:00Z");
-  const expired = normalizeWorldBankNotice({ id: 1, notice_type: "Invitation for Bids", publication_date: "29-Dec-2026", deadline_date: "28-Dec-2026" }, now);
-  const award = normalizeWorldBankNotice({ id: 2, notice_type: "Contract Award", publication_date: "29-Dec-2026" }, now);
-  const ambiguous = normalizeWorldBankNotice({ id: 3, notice_type: "General Procurement Notice", publication_date: "29-Dec-2026" }, now);
+  const expired = normalizeWorldBankNotice({ id: "OP00000001", notice_type: "Invitation for Bids", publication_date: "29-Dec-2026", deadline_date: "28-Dec-2026" }, now);
+  const award = normalizeWorldBankNotice({ id: "OP00000002", notice_type: "Contract Award", publication_date: "29-Dec-2026" }, now);
+  const ambiguous = normalizeWorldBankNotice({ id: "OP00000003", notice_type: "General Procurement Notice", publication_date: "29-Dec-2026" }, now);
   assert.equal(expired?.status, "closed");
   assert.equal(award?.status, "closed");
   assert.equal(ambiguous?.status, "review_required");
@@ -39,7 +39,7 @@ test("classifies expired, award, and ambiguous notices safely", () => {
 test("rejects invalid identifiers and unsafe source URLs", () => {
   const invalid = normalizeWorldBankNotice({ id: "not-numeric", publication_date: "29-Dec-2026" });
   const result = normalizeWorldBankNotice({
-    id: 7, notice_type: "Invitation for Bids", publication_date: "29-Dec-2026",
+    id: "OP00000007", notice_type: "Invitation for Bids", publication_date: "29-Dec-2026",
     deadline_date: "30-Dec-2026", url: "http://evil.example/path",
   }, new Date("2026-12-29T00:00:00Z"));
   assert.equal(invalid, null);
@@ -69,7 +69,7 @@ test("sync fetches the previous publication day and persists normalized records"
     async (url) => {
       requested = new URL(url);
       return new Response(JSON.stringify({ data: [{
-        id: 987,
+        id: "OP00000987",
         url: "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000987",
         notice_type: "Invitation for Bids",
         publication_date: "28-Dec-2026",
