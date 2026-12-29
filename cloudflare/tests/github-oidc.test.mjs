@@ -30,7 +30,7 @@ async function token(overrides = {}) {
   const claims = {
     iss: issuer,
     aud: audience,
-    sub: "repo:" + repository + ":ref:refs/heads/main",
+    sub: "repo:karwiahmed09-del@233340632/AhmedKarol-AI-@1507195777:ref:refs/heads/main",
     repository,
     repository_owner: "karwiahmed09-del",
     ref: "refs/heads/main",
