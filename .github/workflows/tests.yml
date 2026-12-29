@@ -50,6 +50,8 @@ jobs:
           deno-version: v2.x
       - name: Type-check Edge Functions
         run: deno check supabase/functions/bidlens-api/index.ts supabase/functions/customer-portal/index.ts supabase/functions/document-intelligence/index.ts
+      - name: Test HAICOP source mapping and pagination
+        run: deno test supabase/functions/bidlens-api/haicop.test.ts
 
   docker-build:
     name: Validate production Docker image
