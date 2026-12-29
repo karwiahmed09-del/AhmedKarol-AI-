@@ -133,8 +133,7 @@ export async function handleAssistantChat(
     const answer = extractAssistantAnswer(result);
     if (!answer) return respond({ error: "Workers AI returned an empty response." }, 502);
     return respond({ answer, provider: "cloudflare_workers_ai", model: MODEL });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message.slice(0, 300) : "Workers AI inference failed.";
+  } catch {
     return respond({ error: "Workers AI inference failed." }, 502);
   }
 }
