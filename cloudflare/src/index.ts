@@ -453,7 +453,11 @@ export default {
     ctx.waitUntil(
       syncHaicopOpportunities(env.DB)
         .then(async (sync) => {
-          const closed = await closeExpiredOpportunities(env.DB, new Date(), "HAICOP");
+          // Do not close stale HAICOP notices until the resumable catalogue scan
+          // has refreshed every page in the current cycle.
+          const closed = sync.latest_window_complete
+            ? await closeExpiredOpportunities(env.DB, new Date(), "HAICOP")
+            : 0;
           console.log(JSON.stringify({
             event: "haicop_opportunity_sync",
             ...sync,
