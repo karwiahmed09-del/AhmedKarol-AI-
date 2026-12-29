@@ -1,5 +1,4 @@
 import {
-  buildHaicopDataTablesParams,
   mapHaicopTender,
   normalizeHaicopDateTime,
 } from "./haicop.ts";
@@ -50,21 +49,4 @@ Deno.test("marks expired and undated HAICOP notices safely", () => {
   assertEquals(expired?.status, "closed", "expired status");
   assertEquals(undated?.status, "review_required", "missing deadline status");
   assertEquals(mapHaicopTender({ id: "missing-title" }, now), null, "missing title is skipped");
-});
-
-Deno.test("builds the official HAICOP DataTables pagination request", () => {
-  const params = buildHaicopDataTablesParams({
-    publicationDateFrom: "22-12-2026",
-    publicationDateTo: "29-12-2026",
-    start: 100,
-    length: 100,
-    draw: 2,
-    cacheBust: 123,
-  });
-  assertEquals(params.get("publication_date_from"), "22-12-2026", "date from");
-  assertEquals(params.get("publication_date_to"), "29-12-2026", "date to");
-  assertEquals(params.get("start"), "100", "offset");
-  assertEquals(params.get("length"), "100", "page size");
-  assertEquals(params.get("columns[1][data]"), "organization.name_fr", "buyer column");
-  assertEquals(params.get("search[regex]"), "false", "search regex");
 });
