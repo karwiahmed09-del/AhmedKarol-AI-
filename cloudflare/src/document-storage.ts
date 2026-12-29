@@ -119,7 +119,7 @@ export async function storeDocument(
 
   for (let index = 0; index < chunkCount; index += 1) {
     const start = index * DOCUMENT_CHUNK_BYTES;
-    const chunk = input.bytes.slice(start, Math.min(start + DOCUMENT_CHUNK_BYTES, input.bytes.byteLength));
+    const chunk = input.bytes.subarray(start, Math.min(start + DOCUMENT_CHUNK_BYTES, input.bytes.byteLength));
     statements.push(
       db.prepare(`
         INSERT INTO document_object_chunks (object_id, chunk_index, chunk_bytes)

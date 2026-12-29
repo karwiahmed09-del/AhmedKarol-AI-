@@ -33,7 +33,6 @@ const json = (data: unknown, status = 200) =>
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
       "X-Frame-Options": "DENY",
-      "Access-Control-Allow-Origin": "*",
     },
   });
 
@@ -208,47 +207,49 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
   }));
 }
 
+function privateCorsPreflight(request: Request, env: Env, methods: string, allowedHeaders: string): Response {
+  const origin = request.headers.get("Origin");
+  if (!origin || !env.APP_URL) return new Response(null, { status: 403 });
+  try {
+    if (origin !== new URL(env.APP_URL).origin) return new Response(null, { status: 403 });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Vary": "Origin",
+      "Access-Control-Allow-Methods": methods,
+      "Access-Control-Allow-Headers": allowedHeaders,
+      "Access-Control-Max-Age": "600",
+    },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/bid-analysis/analyze" && request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-        "Access-Control-Max-Age": "600",
-      } });
+      return privateCorsPreflight(request, env, "POST, OPTIONS", "Authorization, Content-Type");
     }
     if (url.pathname === "/api/bid-analysis/analyze") {
-      return handleBidAnalysisRequest(request, env.DB, (headers) => getRequestSession(headers, env), env.AI);
+      return handleBidAnalysisRequest(request, env.DB, (headers) => getRequestSession(headers, env), env.AI, env.APP_URL);
     }
 
     if (url.pathname === "/__bidlens-ai/chat" && request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-        "Access-Control-Max-Age": "600",
-      } });
+      return privateCorsPreflight(request, env, "POST, OPTIONS", "Authorization, Content-Type");
     }
     if (url.pathname === "/__bidlens-ai/chat") {
-      return handleAssistantChat(request, env.DB, env.AI, (headers) => getRequestSession(headers, env));
+      return handleAssistantChat(request, env.DB, env.AI, (headers) => getRequestSession(headers, env), env.APP_URL);
     }
 
     if (
       request.method === "OPTIONS" &&
       /^\/api\/organizations\/[^/]+\/documents(?:\/[^/]+)?$/.test(url.pathname)
     ) {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Authorization, Content-Type, X-File-Name",
-          "Access-Control-Max-Age": "600",
-        },
-      });
+      return privateCorsPreflight(request, env, "GET, POST, DELETE, OPTIONS", "Authorization, Content-Type, X-File-Name");
     }
 
     // All private document operations require a Better Auth session and a
@@ -272,6 +273,7 @@ export default {
           organizationId,
           documentId,
           (headers) => getRequestSession(headers, env),
+          env.APP_URL,
         );
       } catch (error) {
         const reason = error instanceof Error ? error.message : "";
