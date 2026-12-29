@@ -35,6 +35,9 @@ jobs:
 
             const rules = [
               { match: p => p.startsWith("cloudflare/src/") || p.startsWith("cloudflare/tests/") || p.startsWith("cloudflare/migrations/") || p === "wrangler.bidlens.toml", agent: "cloudflare-runtime", label: "cloudflare-runtime" },
+              { match: p => p.includes("document") || p.includes("ocr") || p.startsWith(".github/agents/document-intelligence"), agent: "document-intelligence", label: "tender-intelligence" },
+              { match: p => p.includes("malware") || p.includes("upload") || p.startsWith(".github/agents/document-malware"), agent: "document-malware", label: "credential-security" },
+              { match: p => p.includes("backup") || p.includes("restore") || p.startsWith(".github/agents/backup-disaster-recovery"), agent: "backup-disaster-recovery", label: "cloudflare-runtime" },
               { match: p => p.includes("ingestion") || p.includes("expiry") || p.startsWith(".github/agents/procurement-data-integrity"), agent: "procurement-data-integrity", label: "tender-intelligence" },
               { match: p => p.includes("password") || p.includes("auth") || p.includes("credential") || p.startsWith(".github/agents/credential-guardian") || p.startsWith(".github/agents/identity-federation") || p.startsWith(".github/agents/account-lifecycle"), agent: "credential-guardian / identity-federation / account-lifecycle", label: "credential-security" },
               { match: p => p.includes("turnstile") || p.includes("bot") || p.includes("abuse") || p.startsWith(".github/agents/bot-defense") || p.startsWith(".github/agents/abuse-fraud") || p.startsWith(".github/agents/runtime-security-hardening"), agent: "bot-defense / abuse-fraud / runtime-security-hardening", label: "credential-security" },
