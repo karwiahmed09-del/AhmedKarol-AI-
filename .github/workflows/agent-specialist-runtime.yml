@@ -2,7 +2,7 @@ name: BidLens AI Specialist Runtime
 
 on:
   issues:
-    types: [labeled]
+    types: [opened, reopened, labeled]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -22,7 +22,7 @@ jobs:
   specialist:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issues' && github.event.label.name == 'agent-queued')
+      (github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened' || github.event.label.name == 'agent-queued'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
