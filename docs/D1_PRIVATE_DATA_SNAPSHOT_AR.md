@@ -1,5 +1,7 @@
 # BidLens AI — Private workspace data migration report
 
+> **لقطة تاريخية من مرحلة الترحيل، وليست أرقامًا مباشرة للحالة الحالية.** راجع [سجل المصدر الواحد والجرد المباشر](SINGLE_SOURCE_OF_TRUTH_AR.md) قبل اعتماد أي عدد أو قرار نقل.
+
 **Date:** 2026-12-26  
 **Source:** Supabase project (legacy)  
 **Destination:** Cloudflare D1 `bidlens-ai-dev` (EU)  
