@@ -8,6 +8,7 @@ import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
+import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
 import { legacyMigrationPage } from "./legacy-migration-page.ts";
@@ -374,6 +375,10 @@ export default {
           "SELECT last_status, last_started_at, last_finished_at, last_sync_at, " +
           "pages_processed, notices_processed, total_available FROM haicop_sync_state WHERE id = 1"
         ).first();
+        const worldBankSync = await env.DB.prepare(
+          "SELECT sync_date, next_offset, last_status, last_started_at, last_finished_at, " +
+          "pages_processed, notices_processed FROM worldbank_sync_state WHERE id = 1"
+        ).first();
         return json({
           status: "ok",
           service: "bidlens-ai-cloudflare-dev",
@@ -381,6 +386,7 @@ export default {
           runtime: "cloudflare-workers",
           ted_sync: sync ?? { last_status: "not_initialized" },
           haicop_sync: haicopSync ?? { last_status: "not_initialized" },
+          worldbank_sync: worldBankSync ?? { last_status: "not_initialized" },
         });
       } catch {
         return json({ status: "degraded", database: "unavailable" }, 503);
@@ -484,6 +490,23 @@ export default {
         })
         .catch((error) => {
           console.error("HAICOP opportunity sync failed", error);
+          throw error;
+        }),
+    );
+    ctx.waitUntil(
+      syncWorldBankOpportunities(env.DB)
+        .then(async (sync) => {
+          const closed = sync.date_completed
+            ? await closeExpiredOpportunities(env.DB, new Date(), "WORLDBANK")
+            : 0;
+          console.log(JSON.stringify({
+            event: "worldbank_opportunity_sync",
+            ...sync,
+            expired_opportunities_closed: closed,
+          }));
+        })
+        .catch((error) => {
+          console.error("World Bank opportunity sync failed", error);
           throw error;
         }),
     );
