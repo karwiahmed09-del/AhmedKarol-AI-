@@ -9,14 +9,24 @@ description: Coordinate BidLens AI specialist agents as one delivery system, ass
 Coordinate specialist work as one engineering and operations system. The coordinator is accountable for routing, integration, acceptance evidence, and avoiding duplicate work; specialist agents remain responsible for their domains.
 
 ## Specialist ownership map
-- `procurement-data-integrity`: source ingestion, pagination, provenance, expiry, completed/expired/open/review-required classification.
-- `tender-intelligence`: tender discovery product behavior, source registry, relevance, search, and opportunity presentation.
-- `credential-integration`: authenticated SAM.gov/UNGM connectors and provider OAuth/API-key handoff.
-- `runtime-security-hardening`: API boundary security, CORS, error redaction, upload memory, and abuse resistance.
-- `credential-guardian`: user authentication, password hashing, password breach checks, sessions, secret handling policy.
-- `cloudflare-runtime`: Worker routes, D1, Cron, queues, deployment, runtime health, and quota controls.
-- `engineering-automation`: GitHub workflows, CI, branch hygiene, agent routing, and release automation.
-- `documentation`: operational runbooks, source coverage, release evidence, and user-facing documentation.
+- `procurement-data-integrity`: source ingestion, pagination, provenance, expiry and source freshness.
+- `tender-intelligence`: tender discovery, relevance, source registry and opportunity presentation.
+- `credential-integration`: authenticated SAM.gov/UNGM connectors and provider credential handoff.
+- `credential-guardian`: password hashing, compromised-password checks, secret handling and secure credential brokering.
+- `identity-federation`: Google/GitHub/Facebook/OIDC sign-in, callbacks, account linking and provider availability.
+- `account-lifecycle`: registration, email verification, password recovery, MFA and session lifecycle.
+- `bot-defense`: Turnstile Siteverify, progressive challenges and bot-abuse resistance.
+- `abuse-fraud`: credential stuffing, signup velocity, spam and suspicious-activity triage.
+- `runtime-security-hardening`: API boundaries, CORS, error redaction, upload memory and abuse resistance.
+- `reliability-cost`: D1 free-tier budgets, query/index efficiency, caching, backoff and graceful degradation.
+- `qa-acceptance`: end-to-end journeys, tenant isolation, regression tests and release evidence.
+- `privacy-compliance`: data minimization, retention, consent, export/delete and auditability.
+- `localization-accessibility`: Arabic RTL, French, English, accessibility and locale quality.
+- `observability-incident`: redacted telemetry, alerts, runbooks and incident response.
+- `product-operations`: onboarding, support, entitlements, billing readiness and commercial launch.
+- `cloudflare-runtime`: Worker routes, D1, R2, Cron, queues, deployment and runtime health.
+- `engineering-automation`: GitHub workflows, CI, branch hygiene, agent routing and bounded orchestration.
+- `documentation`: runbooks, source coverage, release evidence and user-facing documentation.
 
 ## Unified delivery protocol
 1. Inspect the current branch, deployed runtime, database state, open pull requests, and existing test evidence before changing anything.
