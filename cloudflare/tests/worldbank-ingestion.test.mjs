@@ -70,7 +70,7 @@ test("sync fetches the official newest-first World Bank procurement feed", async
     new Date("2026-12-29T04:00:00.000Z"),
     async (url) => {
       requested = new URL(url);
-      return new Response(JSON.stringify({ procnotices: [{
+      return new Response(JSON.stringify({ total: 1, procnotices: [{
         id: "OP00000987",
         url: "https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000987",
         notice_type: "Invitation for Bids",
@@ -92,4 +92,91 @@ test("sync fetches the official newest-first World Bank procurement feed", async
   assert.equal(result.notices_processed, 1);
   assert.equal(result.date_completed, true);
   assert.equal(calls.some(call => call.batch === 1), true);
+});
+
+
+test("continues World Bank pagination and does not mark a partial cycle complete", async () => {
+  const calls = [];
+  let stateUpdate;
+  const db = {
+    prepare(sql) {
+      return {
+        async first() { return { next_offset: 25 }; },
+        bind(...values) {
+          return {
+            async run() {
+              if (sql.includes("UPDATE worldbank_sync_state SET sync_date")) stateUpdate = { sql, values };
+              return { meta: { changes: 1 } };
+            },
+            async first() { return { next_offset: 25 }; },
+          };
+        },
+      };
+    },
+    async batch(statements) { calls.push({ batch: statements.length }); return []; },
+  };
+  const result = await (await import("../src/worldbank-ingestion.ts")).syncWorldBankOpportunities(
+    db,
+    new Date("2026-12-30T04:00:00.000Z"),
+    async (url) => {
+      const endpoint = new URL(url);
+      calls.push({ type: endpoint.searchParams.get("notice_type_exact"), offset: endpoint.searchParams.get("os") });
+      return new Response(JSON.stringify({
+        total: 60,
+        procnotices: [{
+          id: "OP00000" + String(100 + Number(endpoint.searchParams.get("os")) + calls.length).slice(-3),
+          notice_type: endpoint.searchParams.get("notice_type_exact"),
+          noticedate: "29-Dec-2026",
+          submission_deadline_date: "15-Jan-2027",
+        }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  );
+  const offsets = calls.filter((call) => call.type).map((call) => call.offset);
+  assert.equal(offsets.length, 10);
+  assert.equal(offsets.filter((offset) => offset === "0").length, 5);
+  assert.equal(offsets.filter((offset) => offset === "25").length, 5);
+  assert.equal(result.status, "partial");
+  assert.equal(result.date_completed, false);
+  assert.equal(result.pages_processed, 10);
+  assert.equal(stateUpdate.values[1], 50);
+  assert.equal(stateUpdate.values[3], "partial");
+});
+
+test("resets the World Bank cursor only after the final page is reached", async () => {
+  let stateUpdate;
+  const db = {
+    prepare(sql) {
+      return {
+        async first() { return { next_offset: 25 }; },
+        bind(...values) {
+          return {
+            async run() {
+              if (sql.includes("UPDATE worldbank_sync_state SET sync_date")) stateUpdate = { sql, values };
+              return { meta: { changes: 1 } };
+            },
+            async first() { return { next_offset: 25 }; },
+          };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  const result = await (await import("../src/worldbank-ingestion.ts")).syncWorldBankOpportunities(
+    db,
+    new Date("2026-12-31T04:00:00.000Z"),
+    async () => new Response(JSON.stringify({
+      total: 30,
+      procnotices: Array.from({ length: 5 }, (_, index) => ({
+        id: "OP00001" + String(index).padStart(2, "0"),
+        notice_type: "Invitation for Bids",
+        noticedate: "30-Dec-2026",
+        submission_deadline_date: "15-Jan-2027",
+      })),
+    }), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  assert.equal(result.status, "success");
+  assert.equal(result.date_completed, true);
+  assert.equal(stateUpdate.values[1], 0);
+  assert.equal(stateUpdate.values[3], "success");
 });
