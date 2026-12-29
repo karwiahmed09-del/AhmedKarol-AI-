@@ -6,6 +6,7 @@ on:
     paths:
       - "cloudflare/**"
       - "wrangler.bidlens.toml"
+      - ".github/workflows/deploy-cloudflare-dev.yml"
   workflow_dispatch:
 
 permissions:
