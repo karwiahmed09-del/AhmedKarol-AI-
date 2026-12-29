@@ -116,7 +116,7 @@ test("provider failures return a bounded error without leaking stack details", a
   const payload = await response.json();
   assert.equal(response.status, 502);
   assert.equal(payload.error, "Workers AI inference failed.");
-  assert.equal(payload.detail, "provider unavailable");
+  assert.equal("detail" in payload, false);
 });
 
 
