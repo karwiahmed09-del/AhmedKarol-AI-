@@ -186,7 +186,7 @@ export async function syncWorldBankOpportunities(
       .filter((item): item is NormalizedWorldBankNotice => item !== null);
 
     // A filter mismatch must fail closed; never ingest an unfiltered historic page as today's feed.
-    if (normalized.some((item) => item.published_at && item.published_at !== syncDate)) {
+    if (normalized.some((item) => !item.published_at || item.published_at !== syncDate)) {
       throw new Error("World Bank API publication-date filter returned records outside the requested day.");
     }
 
