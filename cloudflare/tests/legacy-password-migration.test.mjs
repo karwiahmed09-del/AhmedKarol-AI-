@@ -52,7 +52,7 @@ test("legacy password migration rejects breached passwords before Supabase authe
   const calls = [];
   globalThis.fetch = async (url) => {
     calls.push(String(url));
-    return new Response(`${hash.slice(5)}:12\\n`, { status: 200 });
+    return new Response(`${hash.slice(5)}:12\n`, { status: 200 });
   };
   const DB = fakeRateLimitDb();
   try {
