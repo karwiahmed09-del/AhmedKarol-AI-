@@ -21,6 +21,7 @@ test("legacy account migration page is same-origin, no-store, and nonce protecte
   assert.ok(html.includes("0x4AAAAAAHCZ_9tAMkEk-xsi"));
   assert.ok(html.includes("gotrue_meta_security") === false);
   assert.ok(html.includes("captchaToken"));
+  assert.ok(html.includes('if(!captchaToken){button.disabled=true;status.textContent="أعد التحقق الأمني قبل المتابعة.";return;}'));
   assert.ok(html.includes("function onCaptchaSuccess(token){captchaToken=token;button.disabled=false;"));
   assert.ok(!html.includes('function onCaptchaSuccess(token){captchaToken=token;captchaToken="";'));
   assert.ok(html.includes('autocomplete="current-password"'));
