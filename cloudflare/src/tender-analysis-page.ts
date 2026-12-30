@@ -1,4 +1,4 @@
-const html = String.raw\`<!doctype html>
+const html = String.raw`<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -116,7 +116,7 @@ byId("csvReport").addEventListener("click",()=>{if(!lastReport)return;const rows
 byId("wordReport").addEventListener("click",()=>{if(!lastReport)return;const rows=(lastReport.requirements||[]).map(r=>"<tr><td>"+escapeHtml(r.id)+"</td><td>"+escapeHtml(r.category)+"</td><td>"+escapeHtml(r.description)+"</td><td>"+(r.mandatory?"نعم":"غير مؤكد")+"</td><td>"+escapeHtml(r.evidence?.excerpt)+"</td></tr>").join("");const doc="<!doctype html><html lang='ar' dir='rtl'><meta charset='utf-8'><h1>BidLens AI — تقرير فحص المناقصة</h1><p>"+escapeHtml(lastReport.document_name)+"</p><h2>آخر أجل: "+escapeHtml(lastReport.deadline||"غير محدد")+"</h2><table border='1' cellpadding='6'><tr><th>المعرف</th><th>التصنيف</th><th>الشرط</th><th>إلزامي محتمل</th><th>الدليل</th></tr>"+rows+"</table><h2>المخاطر</h2><ul>"+(lastReport.risks||[]).map(r=>"<li>"+escapeHtml(r.code)+" — "+escapeHtml(r.detail)+"</li>").join("")+"</ul><p>"+escapeHtml(lastReport.disclaimer)+"</p></html>";download(new Blob(["\\uFEFF",doc],{type:"application/msword;charset=utf-8"}),"bidlens-tender-report.doc");});
 byId("download").addEventListener("click",()=>{if(!lastReport)return;download(new Blob([JSON.stringify(lastReport,null,2)],{type:"application/json"}),"bidlens-tender-analysis.json");});
 })();
-</script></body></html>\`;
+</script></body></html>`;
 
 export function tenderAnalysisPage(): Response {
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
