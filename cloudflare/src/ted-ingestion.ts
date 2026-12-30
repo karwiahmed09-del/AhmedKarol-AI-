@@ -344,7 +344,7 @@ export async function syncTedOpportunities(
       "last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), last_status = 'success', " +
       "last_error = NULL, lock_until = NULL WHERE id = 1 AND last_started_at = ?"
     ).bind(
-      cycleCompleted ? null : JSON.stringify({ iterationNextToken }),
+      cycleCompleted ? null : JSON.stringify({ iterationNextToken, query: TED_QUERY }),
       pageNumber,
       cycleCompleted ? null : cycleStartedAt,
       cyclePages,
