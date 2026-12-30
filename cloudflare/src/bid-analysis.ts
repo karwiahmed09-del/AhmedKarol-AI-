@@ -100,30 +100,58 @@ function categoriesForEvidence(excerpt: string): string[] {
 function categoryForEvidence(excerpt: string): string | null {
   return categoriesForEvidence(excerpt)[0] ?? null;
 }
-function parseFrenchDeadline(text: string): { date: string; time: string | null } | null {
+function extraireDateLimiteFrancaise(texte: string): { date: string; heure: string | null } | null {
   const mois: Record<string, number> = {
     janvier: 1, février: 2, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6,
     juillet: 7, août: 8, aout: 8, septembre: 9, octobre: 10, novembre: 11, décembre: 12, decembre: 12,
   };
-  const correspondance = text.match(/(?:date limite|dernier délai|date de clôture|clôture des offres|remise des offres|réception des offres)[^\n]{0,100}?(\d{1,2})\s+(janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\s+(20\d{2})/i);
+  const correspondance = texte.match(/(?:date limite|dernier délai|date de clôture|clôture des offres|remise des offres|réception des offres)[^\n]{0,100}?(\d{1,2})\s+(janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\s+(20\d{2})/i);
   if (!correspondance) return null;
   const jour = Number(correspondance[1]);
   const moisNumero = mois[correspondance[2].toLocaleLowerCase("fr")];
   const annee = Number(correspondance[3]);
   const date = new Date(Date.UTC(annee, moisNumero - 1, jour));
   if (date.getUTCFullYear() !== annee || date.getUTCMonth() !== moisNumero - 1 || date.getUTCDate() !== jour) return null;
-  const heureCorrespondance = text.match(/(?:à|a)\s*(\d{1,2})(?:\s*h\s*(\d{2})|:(\d{2}))?\s*(?:\s*(?:du matin|de l’après-midi|de l'apres-midi|du soir))?/i);
-  const heure = heureCorrespondance ? Number(heureCorrespondance[1]) : NaN;
-  const minute = heureCorrespondance ? Number(heureCorrespondance[2] || heureCorrespondance[3] || 0) : 0;
-  const heureFormatee = heureCorrespondance && heure <= 23 && minute <= 59
+  const correspondanceHeure = texte.match(/(?:à|a)\s*(\d{1,2})(?:\s*h\s*(\d{2})|:(\d{2}))?/i);
+  const heure = correspondanceHeure ? Number(correspondanceHeure[1]) : NaN;
+  const minute = correspondanceHeure ? Number(correspondanceHeure[2] || correspondanceHeure[3] || 0) : 0;
+  const heureFormatee = correspondanceHeure && heure <= 23 && minute <= 59
     ? String(heure).padStart(2, "0") + ":" + String(minute).padStart(2, "0")
     : null;
   return {
     date: annee + "-" + String(moisNumero).padStart(2, "0") + "-" + String(jour).padStart(2, "0"),
-    time: heureFormatee,
+    heure: heureFormatee,
   };
 }
 
+function extraireDateLimiteArabe(texte: string): { date: string; heure: string | null } | null {
+  const chiffres = texte.replace(/[٠-٩]/g, (chiffre) => String("٠١٢٣٤٥٦٧٨٩".indexOf(chiffre)));
+  const mois: Record<string, number> = {
+    جانفي: 1, فيفري: 2, مارس: 3, أفريل: 4, ابريل: 4, ماي: 5, جوان: 6,
+    يونيو: 6, جويلية: 7, يوليو: 7, أوت: 8, اوت: 8, أغسطس: 8, اغسطس: 8,
+    سبتمبر: 9, أكتوبر: 10, اكتوبر: 10, نوفمبر: 11, ديسمبر: 12,
+  };
+  const correspondance = chiffres.match(/(?:آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|آخر تاريخ لقبول|تاريخ قبول العروض)[^\n]{0,100}?(\d{1,2})\s+(جانفي|فيفري|مارس|أفريل|ابريل|ماي|جوان|يونيو|جويلية|يوليو|أوت|اوت|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\s+(20\d{2})/i);
+  if (!correspondance) return null;
+  const jour = Number(correspondance[1]);
+  const moisNumero = mois[correspondance[2]];
+  const annee = Number(correspondance[3]);
+  const date = new Date(Date.UTC(annee, moisNumero - 1, jour));
+  if (date.getUTCFullYear() !== annee || date.getUTCMonth() !== moisNumero - 1 || date.getUTCDate() !== jour) return null;
+  const correspondanceHeure = chiffres.match(/(?:على الساعة|الساعة)\s*(\d{1,2})(?:\s*[:h]\s*(\d{2}))?\s*(صباحا|صباحاً|مساء|مساءً)?/i);
+  let heure = correspondanceHeure ? Number(correspondanceHeure[1]) : NaN;
+  const minute = correspondanceHeure ? Number(correspondanceHeure[2] || 0) : 0;
+  const periode = correspondanceHeure?.[3] || "";
+  if (/مساء/.test(periode) && heure < 12) heure += 12;
+  if (/صباح/.test(periode) && heure === 12) heure = 0;
+  const heureFormatee = correspondanceHeure && heure <= 23 && minute <= 59
+    ? String(heure).padStart(2, "0") + ":" + String(minute).padStart(2, "0")
+    : null;
+  return {
+    date: annee + "-" + String(moisNumero).padStart(2, "0") + "-" + String(jour).padStart(2, "0"),
+    heure: heureFormatee,
+  };
+}
 function validateAiRows(value: unknown, source: string, fileName: string): Array<Record<string, unknown>> {
   if (!value || typeof value !== "object") return [];
   const rows = (value as Record<string, unknown>).requirements;
@@ -228,14 +256,20 @@ export async function analyzeExtractedText(
   const dateMatch = deadlineLine?.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b|\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/);
   let deadline: string | null = null;
   let deadlineTime: string | null = null;
-  if (dateMatch) {
-    const year=Number(dateMatch[1]||dateMatch[6]), month=Number(dateMatch[2]||dateMatch[5]), day=Number(dateMatch[3]||dateMatch[4]);
-    const d=new Date(Date.UTC(year,month-1,day));
-    if(d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day)
-      deadline=`${year}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
-  } else if (deadlineLine) {
-    const arabic=parseArabicDeadline(deadlineLine);
-    if(arabic){deadline=arabic.date;deadlineTime=arabic.time;}
+  const dateLimiteFrancaise = deadlineLine ? extraireDateLimiteFrancaise(deadlineLine) : null;
+  const dateLimiteArabe = deadlineLine ? extraireDateLimiteArabe(deadlineLine) : null;
+  const dateLimiteEnTexte = dateLimiteFrancaise || dateLimiteArabe;
+  if (dateLimiteEnTexte) {
+    deadline = dateLimiteEnTexte.date;
+    deadlineTime = dateLimiteEnTexte.heure;
+  } else if (dateMatch) {
+    const annee = Number(dateMatch[1] || dateMatch[6]);
+    const mois = Number(dateMatch[2] || dateMatch[5]);
+    const jour = Number(dateMatch[3] || dateMatch[4]);
+    const date = new Date(Date.UTC(annee, mois - 1, jour));
+    if (date.getUTCFullYear() === annee && date.getUTCMonth() === mois - 1 && date.getUTCDate() === jour) {
+      deadline = `${annee}-${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
+    }
   }
 
   const risks: Array<Record<string, unknown>> = [];
