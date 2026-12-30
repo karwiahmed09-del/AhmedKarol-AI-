@@ -38,8 +38,8 @@ SUPABASE_PUBLISHABLE_KEY = "sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA"
 
 [[previews.d1_databases]]
 binding = "DB"
-database_name = "bidlens-ai-dev"
-database_id = "5b23ed99-d4c2-4f96-a949-9d964e66c25f"
+database_name = "bidlens-ai-preview"
+database_id = "3dd19c7b-af7a-4185-9beb-7180f8313e53"
 
 [previews.ai]
 binding = "AI"
