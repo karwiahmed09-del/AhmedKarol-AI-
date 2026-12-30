@@ -5,7 +5,7 @@ import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
-import { syncTedOpportunities } from "./ted-ingestion.ts";
+import { syncTedOpportunities, syncTedRecentOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
@@ -648,23 +648,23 @@ export default {
   },
   scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     ctx.waitUntil(
-      syncTedOpportunities(env.DB, new Date(), fetch, 20)
-        .then(async (sync) => {
-          // Expiry runs only after a complete TED refresh cycle, so stale snapshot
-          // deadlines cannot close notices before their current source record is refreshed.
-          const closed = sync.cycle_completed
-            ? await closeExpiredOpportunities(env.DB, new Date(), "TED")
-            : 0;
-          console.log(JSON.stringify({
-            event: "ted_opportunity_sync",
-            ...sync,
-            expired_opportunities_closed: closed,
-          }));
-        })
-        .catch((error) => {
-          console.error("TED opportunity sync failed", error);
-          throw error;
-        }),
+      (async () => {
+        const recent = await syncTedRecentOpportunities(env.DB, new Date(), fetch, 20);
+        console.log(JSON.stringify({ event: "ted_recent_refresh", ...recent }));
+        const sync = await syncTedOpportunities(env.DB, new Date(), fetch, 20);
+        // Expiry runs only after the full historical TED cursor completes.
+        const closed = sync.cycle_completed
+          ? await closeExpiredOpportunities(env.DB, new Date(), "TED")
+          : 0;
+        console.log(JSON.stringify({
+          event: "ted_opportunity_backfill",
+          ...sync,
+          expired_opportunities_closed: closed,
+        }));
+      })().catch((error) => {
+        console.error("TED opportunity sync failed", error);
+        throw error;
+      }),
     );
     ctx.waitUntil(
       syncHaicopOpportunities(env.DB)
