@@ -12,7 +12,10 @@ test("tender analysis mini-app is served with a restrictive CSP", async () => {
   const html = await response.text();
   assert.match(html, /فاحص كراس الشروط/);
   assert.match(html, /api\/tools\/tender-analysis/);
-  assert.match(html, /تنزيل تقرير JSON/);
+  assert.match(html, /طباعة \/ حفظ PDF/);
+  assert.match(html, /تنزيل Word/);
+  assert.match(html, /تنزيل Excel/);
+  assert.match(html, /تنزيل JSON التقني/);
 });
 
 test("public tender text analysis extracts deadline and evidence without AI", async () => {
@@ -75,5 +78,6 @@ test("tender text endpoint parses Tunisian Arabic month names when the date is o
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.equal(payload.data.deadline, "2027-02-15");
+  assert.equal(payload.data.deadline_time, "10:00");
   assert.equal(payload.data.risks.some((risk) => risk.code === "DEADLINE_NOT_FOUND"), false);
 });
