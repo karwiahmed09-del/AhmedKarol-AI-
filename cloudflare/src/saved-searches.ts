@@ -29,7 +29,7 @@ export async function handleSavedSearches(request: Request, db: D1Database, sess
 
   if (request.method === "GET") {
     const rows = await db.prepare(
-      `SELECT id, name, query, region, filters, is_active, created_at, updated_at
+      `SELECT id, created_by, name, query, region, filters, is_active, created_at, updated_at
        FROM saved_searches WHERE organization_id = ? ORDER BY updated_at DESC LIMIT 100`,
     ).bind(organizationId).all();
     return json({ data: rows.results });
