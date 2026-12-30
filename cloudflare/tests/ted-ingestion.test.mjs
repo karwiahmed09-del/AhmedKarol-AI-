@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   normalizeTedDeadline,
   syncTedOpportunities,
+  syncTedRecentOpportunities,
   tedDeadlineTimestamp,
 } from "../src/ted-ingestion.ts";
 
@@ -125,10 +126,10 @@ test("TED sync calls the public Search API and refreshes stale source records", 
     assert.equal(requestedInit.headers["Content-Type"], "application/json");
     assert.equal("apikey" in requestedInit.headers, false);
     const requestBody = JSON.parse(requestedInit.body);
-    assert.equal(requestBody.query, "publication-date>=20161001");
+    assert.equal(requestBody.query, "publication-date>=20161001 SORT BY publication-date DESC");
     assert.equal(requestBody.scope, "ACTIVE");
     assert.equal(requestBody.paginationMode, "ITERATION");
-    assert.equal(requestBody.limit, 100);
+    assert.equal(requestBody.limit, 250);
     assert.equal(requestBody.onlyLatestVersions, true);
     assert.equal("iterationNextToken" in requestBody, false);
     assert.equal(row.deadline, "2027-01-08");
@@ -167,6 +168,33 @@ test("TED iteration token persists across scheduled runs and completes only at t
     assert.equal(requests[1].iterationNextToken, "opaque-next-token");
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED'").get().count, 2);
     assert.equal(sqlite.prepare("SELECT windows_json FROM ted_sync_state WHERE id=1").get().windows_json, null);
+  } finally {
+    sqlite.close();
+  }
+});
+
+
+test("TED newest-notice refresh restarts from the first page while archive backfill keeps its cursor", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const requests = [];
+    const fetcher = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      requests.push(body);
+      if (requests.length === 1) return Response.json(tedPayload([notice("recent-first")], 2, "recent-next"));
+      return Response.json(tedPayload([notice("recent-second")], 2, null));
+    };
+    const first = await syncTedRecentOpportunities(db, new Date("2026-12-30T12:00:00Z"), fetcher, 1);
+    assert.equal(first.cycle_completed, false);
+    const second = await syncTedRecentOpportunities(db, new Date("2026-12-30T12:04:00Z"), fetcher, 1);
+    assert.equal(second.cycle_completed, true);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].query, "publication-date>=today(-2) SORT BY publication-date DESC");
+    assert.equal(requests[1].query, requests[0].query);
+    assert.equal("iterationNextToken" in requests[0], false);
+    assert.equal("iterationNextToken" in requests[1], false);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED'").get().count, 2);
+    assert.equal(sqlite.prepare("SELECT windows_json FROM ted_sync_state WHERE id=2").get().windows_json, null);
   } finally {
     sqlite.close();
   }
