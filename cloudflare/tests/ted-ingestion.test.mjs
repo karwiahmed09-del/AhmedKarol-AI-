@@ -205,7 +205,7 @@ test("TED sync marks missing or invalid lot deadlines for manual review", async 
     const rows = sqlite.prepare(
       "SELECT source_id,status FROM opportunities WHERE source='TED' ORDER BY source_id"
     ).all();
-    assert.deepEqual(rows, [
+    assert.deepEqual(rows.map((row) => ({ source_id: row.source_id, status: row.status })), [
       { source_id: "invalid-deadline", status: "review_required" },
       { source_id: "missing-deadline", status: "review_required" },
     ]);
