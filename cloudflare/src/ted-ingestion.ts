@@ -390,12 +390,12 @@ export async function syncTedRecentOpportunities(
   cycle_completed: boolean;
   expected_notices: number;
 }> {
-  await db.prepare("INSERT OR IGNORE INTO ted_sync_state (id) VALUES (2)").run();
+  await db.prepare("INSERT OR IGNORE INTO ted_recent_sync_state (id) VALUES (1)").run();
   const startedAt = now.toISOString();
   const lockUntil = new Date(now.getTime() + 12 * 60 * 1000).toISOString();
   const lock = await db.prepare(
-    "UPDATE ted_sync_state SET lock_until = ?, last_started_at = ? " +
-    "WHERE id = 2 AND (lock_until IS NULL OR lock_until < ?)",
+    "UPDATE ted_recent_sync_state SET lock_until = ?, last_started_at = ? " +
+    "WHERE id = 1 AND (lock_until IS NULL OR lock_until < ?)",
   ).bind(lockUntil, startedAt, startedAt).run();
   if (Number(lock.meta?.changes ?? 0) !== 1) {
     return { status: "locked", pages_processed: 0, notices_processed: 0, cycle_completed: false, expected_notices: 0 };
@@ -412,7 +412,7 @@ export async function syncTedRecentOpportunities(
   try {
     for (let count = 0; count < pageLimit; count += 1) {
       const extended = await db.prepare(
-        "UPDATE ted_sync_state SET lock_until = ? WHERE id = 2 AND last_started_at = ?",
+        "UPDATE ted_recent_sync_state SET lock_until = ? WHERE id = 1 AND last_started_at = ?",
       ).bind(new Date(Date.now() + 12 * 60 * 1000).toISOString(), startedAt).run();
       if (Number(extended.meta?.changes ?? 0) !== 1) throw new Error("TED recent refresh lease was lost.");
 
@@ -460,10 +460,10 @@ export async function syncTedRecentOpportunities(
 
     const finishedAt = new Date().toISOString();
     await db.prepare(
-      "UPDATE ted_sync_state SET windows_json = ?, page_number = ?, cycle_started_at = ?, " +
+      "UPDATE ted_recent_sync_state SET windows_json = ?, page_number = ?, cycle_started_at = ?, " +
       "pages_processed = ?, notices_processed = ?, expected_notices = ?, last_finished_at = ?, " +
       "last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), last_status = ?, " +
-      "last_error = NULL, lock_until = NULL WHERE id = 2 AND last_started_at = ?",
+      "last_error = NULL, lock_until = NULL WHERE id = 1 AND last_started_at = ?",
     ).bind(
       nextToken ? JSON.stringify({ iterationNextToken: nextToken, query: TED_RECENT_QUERY }) : null,
       pagesProcessed + 1,
@@ -481,8 +481,8 @@ export async function syncTedRecentOpportunities(
       cycle_completed: cycleCompleted, expected_notices: expectedNotices };
   } catch (error) {
     await db.prepare(
-      "UPDATE ted_sync_state SET last_finished_at = ?, last_status = 'error', " +
-      "last_error = ?, lock_until = NULL WHERE id = 2 AND last_started_at = ?",
+      "UPDATE ted_recent_sync_state SET last_finished_at = ?, last_status = 'error', " +
+      "last_error = ?, lock_until = NULL WHERE id = 1 AND last_started_at = ?",
     ).bind(new Date().toISOString(), String(error).slice(0, 1000), startedAt).run();
     throw error;
   }
