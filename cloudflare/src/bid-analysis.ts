@@ -19,7 +19,8 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["submission_deadline", /deadline|closing date|submission date|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم/i],
   ["contractor_authorization", /contractor accreditation|contractor authorization|agrément (?:de l'entreprise|des entreprises)|ممارسة نشاط مقاول|كرّاس الشروط المتعلق بممارسة نشاط مقاول|كراس الشروط المتعلق بممارسة نشاط مقاول|المصادقة على المقاولات|الترخيص بممارسة النشاط/i],
   ["required_documents", /required documents|supporting documents|documents? à fournir|الوثائق التالية|نسخة من القانون الأساسي|نسخة من مضمون السجل التجاري|نسخة من إشهار الشركة|نسخة من الميزانية المالية/i],
-  ["company_registration", /company registration|commercial register|registre de commerce|registre commercial|المعرف الجبائي|السجل التجاري|مضمون السجل التجاري|القانون الأساسي|إشهار الشركة|تأسيس شركة|المقر الاجتماعي/i],
+  ["tax_compliance", /tax clearance|tax certificate|attestation fiscale|situation fiscale|شهادة جبائية|شهادة في الوضعية الجبائية|المعرف الجبائي|الأداءات|الضرائب/i],
+  ["company_registration", /company registration|commercial register|registre de commerce|registre commercial|السجل التجاري|مضمون السجل التجاري|القانون الأساسي|إشهار الشركة|تأسيس شركة|المقر الاجتماعي/i],
   ["social_security_compliance", /social security registration|social security clearance|CNSS|الصندوق الوطني للضمان الاجتماعي|الانخراط بالصندوق|شهادة الانخراط/i],
   ["human_resources", /human resources|qualified personnel|staff qualifications|الإمكانيات البشرية|الإمكانات البشرية|الأعوان|الشهادات.{0,40}الاختصاص|سنة التخرج|الموارد البشرية/i],
   ["equipment_and_assets", /equipment and assets|available equipment|proof of ownership|الإمكانيات المادية|الإمكانات المادية|المعدات|وثيقة ثبوت الملكية|عقود الإيجار المالي/i],
@@ -35,7 +36,9 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["experience", /relevant experience|similar contracts|références techniques|marchés similaires|الخبرة السابقة|الصفقات المماثلة/i],
   ["certifications", /certificate|certification|ISO\s*9001|attestation fiscale|registre national|شهادة|السجل الوطني للمؤسسات/i],
   ["payment_terms", /payment terms|payment conditions|conditions de paiement|modalités de paiement|شروط الدفع|آجال الخلاص/i],
-  ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|مدة الضمان|الضمان الفني/i],
+  ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|مدة الضمان|الضمان الفني|ضمان لمدة|ضمان لمدة|ضمان سنتين|ضمان لمدة سنتين/i],
+  ["spare_parts", /spare parts|pièces de rechange|قطع الغيار|قطع غيار/i],
+  ["pricing", /unit price|total price|price schedule|currency|prix unitaire|montant total|الدينار|الأسعار|الثمن|السعر|النقل والتركيب|العرض المالي/i],
   ["training_support", /training|maintenance|technical support|formation|assistance technique|الصيانة|التكوين|الدعم الفني/i],
 ];
 const MANDATORY = /\b(must|required|shall|mandatory|obligatoire|doit|devra|exigé|exigée|impératif)\b|يجب|يتعين|يلتزم|يلزم|يشترط|تتوفر|إجباري|إلزامي/i;
