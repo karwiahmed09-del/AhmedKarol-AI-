@@ -563,7 +563,7 @@ export default {
           ).first(),
           env.DB.prepare(
             "SELECT last_status, last_started_at, last_finished_at, last_cycle_completed_at, " +
-            "pages_processed, notices_processed, expected_notices FROM ted_sync_state WHERE id = 2"
+            "pages_processed, notices_processed, expected_notices FROM ted_recent_sync_state WHERE id = 1"
           ).first(),
         ]);
         const haicopSync = await env.DB.prepare(
