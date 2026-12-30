@@ -648,7 +648,7 @@ export default {
   },
   scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     ctx.waitUntil(
-      syncTedOpportunities(env.DB)
+      syncTedOpportunities(env.DB, new Date(), fetch, 20)
         .then(async (sync) => {
           // Expiry runs only after a complete TED refresh cycle, so stale snapshot
           // deadlines cannot close notices before their current source record is refreshed.
