@@ -174,6 +174,28 @@ test("TED iteration token persists across scheduled runs and completes only at t
 });
 
 
+
+test("TED backfill discards a saved cursor created for a different query", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    sqlite.prepare(
+      "INSERT INTO ted_sync_state (id, windows_json, page_number, pages_processed, notices_processed, expected_notices) " +
+      "VALUES (1, ?, 9, 8, 800, 1000)",
+    ).run(JSON.stringify({ iterationNextToken: "old-query-token" }));
+    let requested;
+    const fetcher = async (_url, init) => {
+      requested = JSON.parse(init.body);
+      return Response.json(tedPayload([notice("fresh-query")], 1, null));
+    };
+    const result = await syncTedOpportunities(db, new Date("2026-12-30T12:00:00Z"), fetcher, 1);
+    assert.equal(result.cycle_completed, true);
+    assert.equal("iterationNextToken" in requested, false);
+    assert.equal(requested.query, "publication-date>=20161001 SORT BY publication-date DESC");
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("TED newest-notice refresh restarts from the first page while archive backfill keeps its cursor", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
