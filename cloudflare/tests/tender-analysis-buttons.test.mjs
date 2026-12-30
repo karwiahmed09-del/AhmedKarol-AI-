@@ -70,6 +70,13 @@ test("all tender-analysis buttons execute their real click handlers", async () =
     setTimeout: (fn) => { fn(); return 1; },
     console,
   };
+  try {
+    new vm.Script(script, { filename: "tender-analysis-inline.js" });
+  } catch (error) {
+    const line = Number(error.stack?.match(/tender-analysis-inline\\.js:(\\d+)/)?.[1] || error.lineNumber || 0);
+    const excerpt = line ? script.split("\\n").slice(Math.max(0, line - 3), line + 2).join("\\n") : script.slice(0, 1200);
+    assert.fail("Inline tender-analysis script is invalid: " + error.message + "\\n" + excerpt);
+  }
   vm.runInNewContext(script, sandbox, { timeout: 1000 });
 
   await elements.get("sample").dispatch("click");
