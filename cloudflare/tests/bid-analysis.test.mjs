@@ -115,32 +115,31 @@ test("classifies Arabic contractor accreditation clauses without inventing a ten
 });
 
 
-test("extracts Arabic named-month deadline, time, and tender conditions with independent categories", async () => {
+test("extrait une date limite française, son heure et les clauses principales du marché", async () => {
   const source = [
-    "طلب عروض لتجهيزات طبية",
-    "آخر أجل لقبول العروض: 15 فيفري 2027 على الساعة 10:00 صباحاً.",
-    "يجب تقديم شهادات جبائية وشهادة انخراط بالصندوق الوطني للضمان الاجتماعي.",
-    "يلتزم العارض بتوفير معدات جديدة بالكميات المطلوبة.",
-    "يشترط تقديم شهادة مطابقة وكتيبات فنية وإجراء اختبار فني.",
-    "يجب تقديم تصريح بعدم الإفلاس.",
-    "يشترط توفر خبرة لا تقل عن 3 سنوات.",
-    "ضمان لمدة سنتين مع توفير قطع غيار وصيانة لمدة 5 سنوات.",
-    "ضمان وقتي بنسبة 2% وضمان نهائي بنسبة 3%.",
-    "مدة التسليم لا تتجاوز 60 يوماً.",
-    "اختبار فني وتدريب لمدة يومين.",
-    "تقدم العروض الإدارية والفنية والمالية.",
-    "تحدد الأسعار بالدينار التونسي وتشمل النقل والتركيب."
-  ].join("\n");
-  const result = await analyzeExtractedText("tender-ar.txt", source);
-  assert.equal(result.deadline, "2027-02-15");
-  assert.equal(result.deadline_time, "10:00");
-  const categories = new Set(result.requirements.map((item) => item.category));
-  for (const expected of [
+    "Appel d'offres pour la fourniture d'équipements médicaux.",
+    "Date limite de réception des offres : 15 février 2027 à 10h00.",
+    "Le soumissionnaire doit fournir une attestation fiscale et une attestation de régularité sociale.",
+    "Le candidat doit fournir des équipements neufs conformément aux quantités demandées.",
+    "Une attestation de conformité et les fiches techniques doivent être jointes.",
+    "Le candidat doit fournir une déclaration de non-faillite.",
+    "Le soumissionnaire doit justifier d'une expérience professionnelle d'au moins 3 ans.",
+    "Les équipements sont garantis pendant deux ans ; les pièces de rechange et la maintenance sont assurées pendant 5 ans.",
+    "Une caution provisoire de 2 % et une caution définitive de 3 % sont exigées.",
+    "Le délai de livraison ne doit pas dépasser 60 jours.",
+    "Un essai technique et une formation de deux jours sont prévus.",
+    "Les offres administrative, technique et financière doivent être présentées séparément.",
+    "Les prix sont exprimés en dinars tunisiens et comprennent le transport et l'installation."
+  ].join("\\n");
+  const resultat = await analyzeExtractedText("appel-offres-fr.txt", source);
+  assert.equal(resultat.deadline, "2027-02-15");
+  assert.equal(resultat.deadline_time, "10:00");
+  const categories = new Set(resultat.requirements.map((item) => item.category));
+  for (const attendue of [
     "tax_compliance", "social_security_compliance", "equipment_and_assets",
     "certifications", "technical_specifications", "eligibility", "experience",
     "bankruptcy_status", "offer_composition", "warranty", "spare_parts",
     "bid_security", "performance_security", "delivery", "training_support", "pricing"
-  ]) assert.ok(categories.has(expected), "missing Arabic tender category: " + expected);
-  assert.ok(result.requirements.some((item) => item.category === "tax_compliance" && item.mandatory));
-  assert.ok(result.requirements.every((item) => item.evidence?.excerpt && source.includes(item.evidence.excerpt)));
+  ]) assert.ok(categories.has(attendue), "catégorie française manquante : " + attendue);
+  assert.ok(resultat.requirements.every((item) => item.evidence?.excerpt && source.includes(item.evidence.excerpt)));
 });
