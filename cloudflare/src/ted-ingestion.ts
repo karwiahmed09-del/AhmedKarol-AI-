@@ -366,3 +366,117 @@ export async function syncTedOpportunities(
     throw error;
   }
 }
+
+
+/**
+ * Refreshes the newest two days from the first page on every scheduled run.
+ * The historical backfill has its own resumable cursor in state row 1.
+ * This pass uses state row 2 only for a lease and health telemetry; it never
+ * resumes an old cursor, so newly published notices are not starved by backfill.
+ */
+export async function syncTedRecentOpportunities(
+  db: D1Database,
+  now = new Date(),
+  fetcher: typeof fetch = fetch,
+  maxPagesPerRun = 20,
+): Promise<{
+  status: "success" | "locked";
+  pages_processed: number;
+  notices_processed: number;
+  cycle_completed: boolean;
+  expected_notices: number;
+}> {
+  await db.prepare("INSERT OR IGNORE INTO ted_sync_state (id) VALUES (2)").run();
+  const startedAt = now.toISOString();
+  const lockUntil = new Date(now.getTime() + 12 * 60 * 1000).toISOString();
+  const lock = await db.prepare(
+    "UPDATE ted_sync_state SET lock_until = ?, last_started_at = ? " +
+    "WHERE id = 2 AND (lock_until IS NULL OR lock_until < ?)",
+  ).bind(lockUntil, startedAt, startedAt).run();
+  if (Number(lock.meta?.changes ?? 0) !== 1) {
+    return { status: "locked", pages_processed: 0, notices_processed: 0, cycle_completed: false, expected_notices: 0 };
+  }
+
+  let pagesProcessed = 0;
+  let noticesProcessed = 0;
+  let expectedNotices = 0;
+  let nextToken: string | null = null;
+  let cycleCompleted = false;
+  const seenTokens = new Set<string>();
+  const pageLimit = Math.max(1, Math.min(Number.isFinite(maxPagesPerRun) ? Math.floor(maxPagesPerRun) : 20, 20));
+
+  try {
+    for (let count = 0; count < pageLimit; count += 1) {
+      const extended = await db.prepare(
+        "UPDATE ted_sync_state SET lock_until = ? WHERE id = 2 AND last_started_at = ?",
+      ).bind(new Date(Date.now() + 12 * 60 * 1000).toISOString(), startedAt).run();
+      if (Number(extended.meta?.changes ?? 0) !== 1) throw new Error("TED recent refresh lease was lost.");
+
+      const page = await fetchTedPage(fetcher, nextToken, TED_RECENT_QUERY);
+      if (pagesProcessed === 0) expectedNotices = page.totalNoticeCount;
+      const next = page.iterationNextToken;
+      if (next && (next === nextToken || seenTokens.has(next))) throw new Error("TED recent refresh returned a repeated iteration token.");
+
+      const normalized = page.notices
+        .map((item) => normalizeTedNotice(item, now))
+        .filter((item): item is TedNotice => item !== null);
+      if (normalized.length) {
+        await db.batch(normalized.map((item) => db.prepare(
+          "INSERT INTO opportunities " +
+          "(source, source_id, title, buyer, category, region, published_at, deadline, estimated_value, url, summary, status) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT(source, source_id) DO UPDATE SET title = excluded.title, buyer = excluded.buyer, " +
+          "category = excluded.category, region = excluded.region, published_at = excluded.published_at, " +
+          "deadline = excluded.deadline, estimated_value = excluded.estimated_value, url = excluded.url, " +
+          "summary = excluded.summary, status = excluded.status " +
+          "WHERE opportunities.title IS NOT excluded.title OR opportunities.buyer IS NOT excluded.buyer " +
+          "OR opportunities.category IS NOT excluded.category OR opportunities.region IS NOT excluded.region " +
+          "OR opportunities.published_at IS NOT excluded.published_at OR opportunities.deadline IS NOT excluded.deadline " +
+          "OR opportunities.estimated_value IS NOT excluded.estimated_value OR opportunities.url IS NOT excluded.url " +
+          "OR opportunities.summary IS NOT excluded.summary OR opportunities.status IS NOT excluded.status",
+        ).bind(
+          item.source, item.source_id, item.title, item.buyer, item.category, item.region,
+          item.published_at, item.deadline, item.estimated_value, item.url, item.summary, item.status,
+        )));
+        noticesProcessed += normalized.length;
+      }
+
+      pagesProcessed += 1;
+      if (page.notices.length === 0 || !next) {
+        cycleCompleted = true;
+        nextToken = null;
+        break;
+      }
+      seenTokens.add(next);
+      nextToken = next;
+    }
+
+    const finishedAt = new Date().toISOString();
+    await db.prepare(
+      "UPDATE ted_sync_state SET windows_json = ?, page_number = ?, cycle_started_at = ?, " +
+      "pages_processed = ?, notices_processed = ?, expected_notices = ?, last_finished_at = ?, " +
+      "last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), last_status = ?, " +
+      "last_error = NULL, lock_until = NULL WHERE id = 2 AND last_started_at = ?",
+    ).bind(
+      nextToken ? JSON.stringify({ iterationNextToken: nextToken }) : null,
+      pagesProcessed + 1,
+      cycleCompleted ? null : startedAt,
+      pagesProcessed,
+      noticesProcessed,
+      expectedNotices,
+      finishedAt,
+      cycleCompleted ? finishedAt : null,
+      cycleCompleted ? "success" : "partial",
+      startedAt,
+    ).run();
+
+    return { status: "success", pages_processed: pagesProcessed, notices_processed: noticesProcessed,
+      cycle_completed: cycleCompleted, expected_notices: expectedNotices };
+  } catch (error) {
+    await db.prepare(
+      "UPDATE ted_sync_state SET last_finished_at = ?, last_status = 'error', " +
+      "last_error = ?, lock_until = NULL WHERE id = 2 AND last_started_at = ?",
+    ).bind(new Date().toISOString(), String(error).slice(0, 1000), startedAt).run();
+    throw error;
+  }
+}
