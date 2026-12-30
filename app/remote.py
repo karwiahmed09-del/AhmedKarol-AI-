@@ -6,17 +6,15 @@ import os
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
-WORKER_ORIGIN = os.getenv(
-    "BIDLENS_CLOUDFLARE_API_URL",
-    "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev",
-).strip().rstrip("/")
-
-
 def _worker_url(path: str, params: dict | None = None) -> str:
-    parsed = urlsplit(WORKER_ORIGIN)
+    origin = os.getenv(
+        "BIDLENS_CLOUDFLARE_API_URL",
+        "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev",
+    ).strip().rstrip("/")
+    parsed = urlsplit(origin)
     if parsed.scheme != "https" or not parsed.netloc or parsed.query or parsed.fragment:
         raise RuntimeError("BIDLENS_CLOUDFLARE_API_URL must be an HTTPS Worker origin")
-    return WORKER_ORIGIN + path + (("?" + urlencode(params)) if params else "")
+    return origin + path + (("?" + urlencode(params)) if params else "")
 
 
 def _request(path: str, params: dict | None = None) -> dict:
