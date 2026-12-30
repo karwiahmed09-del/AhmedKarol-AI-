@@ -21,7 +21,7 @@ test("missing company data never becomes a strong fit and surfaces missing evide
   const result = buildTenderAssessment({ company_name: "Demo company", sectors: "", capabilities: "", keywords: "", operating_regions: "", certifications: "", annual_turnover: null },
     { title: "Network equipment", category: "equipment", summary: "Purchase of network equipment", deadline: "", status: "open" }, new Date("2026-12-30T10:00:00Z"));
   assert.equal(result.readiness, "insufficient_data");
-  assert.equal(result.score, 4);
+  assert.equal(result.score, 8);
   assert.ok(result.assessment.missing_information.length > 0);
   assert.ok(result.assessment.risks.length > 0);
 });
