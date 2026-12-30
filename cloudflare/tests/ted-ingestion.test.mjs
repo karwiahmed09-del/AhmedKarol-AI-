@@ -161,7 +161,8 @@ test("TED iteration token persists across scheduled runs and completes only at t
     assert.equal(JSON.parse(cursor.windows_json).iterationNextToken, "opaque-next-token");
     assert.equal(cursor.page_number, 2);
 
-    const second = await syncTedOpportunities(db, new Date("2026-12-27T12:01:00Z"), fetcher, 1);
+    const second = await syncTedOpportunities(db, new Date(Date.now() + 13 * 60 * 1000), fetcher, 1);
+    assert.equal(second.status, "success");
     assert.equal(second.cycle_completed, true);
     assert.equal(requests.length, 2);
     assert.equal("iterationNextToken" in requests[0], false);
