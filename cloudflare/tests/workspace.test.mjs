@@ -10,6 +10,8 @@ function database({ membership = null, profile = null } = {}) {
       return {
         bind(...values) {
           return {
+            sql,
+            values,
             async all() { calls.push({ sql, values }); return { results: [{ id: "org-a", name: "Acme", role: "owner" }] }; },
             async first() { calls.push({ sql, values }); return sql.includes("organization_members") ? membership : profile; },
             async run() { calls.push({ sql, values }); return { success: true }; },
@@ -18,7 +20,7 @@ function database({ membership = null, profile = null } = {}) {
       };
     },
     async batch(statements) {
-      calls.push({ batch: statements.length });
+      calls.push({ batch: statements.length, statements });
       return statements.map(() => ({ success: true }));
     },
   };
@@ -42,8 +44,11 @@ test("organization creation atomically creates owner membership", async () => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Acme Medical" }),
   }), db, session());
   assert.equal(response.status, 201);
-  assert.equal((await response.json()).data.role, "owner");
-  assert.equal(db.calls[0].batch, 2);
+  const data = (await response.json()).data;
+  assert.equal(data.role, "owner");
+  assert.equal(db.calls[0].batch, 3);
+  assert.match(db.calls[0].statements[2].sql, /INSERT INTO subscriptions/);
+  assert.deepEqual(db.calls[0].statements[2].values, [data.id]);
 });
 
 test("unauthenticated organization creation is rejected", async () => {
