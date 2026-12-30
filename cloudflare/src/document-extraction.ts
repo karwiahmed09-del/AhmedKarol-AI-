@@ -1,7 +1,7 @@
 import mammoth from "mammoth";
 import * as XLSX from "@stackline/xlsx";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { pdfTextLines } from "../../supabase/functions/document-intelligence/requirement-parser.ts";
+import { pdfTextLines } from "./pdf-text.ts";
 
 export const MAX_DOCUMENT_PROCESS_BYTES = 25 * 1024 * 1024;
 export const MAX_EXTRACTED_TEXT_CHARS = 1_200_000;
