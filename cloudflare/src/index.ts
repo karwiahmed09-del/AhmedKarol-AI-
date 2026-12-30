@@ -357,7 +357,7 @@ export default {
       catch { return json({ error: "Invitation service unavailable" }, 503); }
     }
 
-    const teamMatch = url.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/(?:team(?:\\/([^/]+))?|invitations(?:\\/([^/]+))?)$/);
+    const teamMatch = url.pathname.match(/^\/api\/organizations\/([^/]+)\/(?:team(?:\/([^/]+))?|invitations(?:\/([^/]+))?)$/);
     if (teamMatch) {
       let organizationId: string;
       try { organizationId = decodeURIComponent(teamMatch[1]); }
