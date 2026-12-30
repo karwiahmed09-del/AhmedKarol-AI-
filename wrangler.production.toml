@@ -1,0 +1,29 @@
+name = "bidlens-ai-edge"
+main = "cloudflare/src/index.ts"
+compatibility_date = "2026-12-26"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+APP_URL = "https://bidlens-ai-edge.bidlens-ai.workers.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bidlens-ai-production"
+database_id = "461cae1c-4f3e-4df7-aaf3-f107318c2417"
+migrations_dir = "cloudflare/migrations"
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+redact_query_string = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[triggers]
+crons = ["0 4 * * *"]
+
+# BETTER_AUTH_SECRET doit être défini séparément comme secret Worker.
+# L'inscription reste désactivée tant que la vérification e-mail n'est pas opérationnelle.
