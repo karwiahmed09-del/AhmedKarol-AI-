@@ -178,14 +178,21 @@ async function loadSaved(){
 async function loadTeam(){
  const data=await request("/api/organizations/"+encodeURIComponent(state.org.id)+"/team");
  const members=$("team-members"),invitations=$("team-invitations");members.replaceChildren();invitations.replaceChildren();
- (data.data.members||[]).forEach(m=>{const row=item(members,m.name||m.email||m.user_id,m.email||"",m.role||"member")});
+ const admin=["owner","admin","organization_admin"].includes(String(state.org.role||"").toLowerCase());
+ (data.data.members||[]).forEach(m=>{
+  const row=item(members,m.name||m.email||m.user_id,m.email||"",m.role||"member");
+  if(admin&&m.role!=="owner"&&m.user_id!==state.user.id){
+   const remove=node("button",tr("delete"),"danger");
+   remove.onclick=async()=>{if(!confirm("Remove this member from the workspace?"))return;try{await request("/api/organizations/"+encodeURIComponent(state.org.id)+"/team/"+encodeURIComponent(m.user_id),{method:"DELETE"});await loadTeam()}catch(err){status("global-status",err.message,true)}};
+   row.append(remove);
+  }
+ });
  (data.data.invitations||[]).forEach(inv=>{
   const row=item(invitations,inv.email, "Expires: "+inv.expires_at, inv.role);
   const cancel=node("button",tr("delete"),"danger");
   cancel.onclick=async()=>{try{await request("/api/organizations/"+encodeURIComponent(state.org.id)+"/invitations/"+encodeURIComponent(inv.id),{method:"DELETE"});await loadTeam()}catch(err){status("global-status",err.message,true)}};
   row.append(cancel);
  });
- const admin=["owner","admin","organization_admin"].includes(String(state.org.role||"").toLowerCase());
  $("invite-form").classList.toggle("hidden",!admin);
  if(!(data.data.members||[]).length)members.append(node("p",tr("noData"),"empty"));
  if(!(data.data.invitations||[]).length)invitations.append(node("p",tr("noData"),"empty"));
