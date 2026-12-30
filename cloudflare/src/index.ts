@@ -11,6 +11,8 @@ import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
 import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
+import { handlePublicTenderTextAnalysis } from "./public-tender-analysis.ts";
+import { tenderAnalysisPage } from "./tender-analysis-page.ts";
 
 export interface Env {
   DB: D1Database;
@@ -331,6 +333,14 @@ export default {
         }
         return json({ error: "Authentication service unavailable" }, 503);
       }
+    }
+
+    if (request.method === "GET" && url.pathname === "/tools/tender-analysis") {
+      return tenderAnalysisPage();
+    }
+
+    if (url.pathname === "/api/tools/tender-analysis") {
+      return handlePublicTenderTextAnalysis(request);
     }
 
     if (request.method === "GET" && url.pathname === "/") {
