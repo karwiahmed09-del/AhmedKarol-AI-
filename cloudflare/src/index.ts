@@ -10,6 +10,8 @@ import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
+import { handleTenderAnalysisRequest } from "./tender-analysis.ts";
+import { tenderAnalysisPage } from "./tender-analysis-page.ts";
 import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
 
 export interface Env {
@@ -331,6 +333,13 @@ export default {
         }
         return json({ error: "Authentication service unavailable" }, 503);
       }
+    }
+
+    if (request.method === "GET" && url.pathname === "/tools/tender-analysis") {
+      return tenderAnalysisPage();
+    }
+    if (url.pathname === "/api/tools/tender-analysis") {
+      return handleTenderAnalysisRequest(request, env.AI);
     }
 
     if (request.method === "GET" && url.pathname === "/") {
