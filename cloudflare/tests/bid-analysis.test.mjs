@@ -151,7 +151,7 @@ test("extrait une échéance arabe tunisienne sans modifier la langue du code", 
     "آخر أجل لقبول العروض: 15 فيفري 2027 على الساعة 10:00 صباحاً.",
     "يجب على المشارك تقديم شهادة في الوضعية الجبائية.",
     "يجب تقديم شهادة الانخراط بالصندوق الوطني للضمان الاجتماعي."
-  ].join("\\n");
+  ].join("\n");
   const resultat = await analyzeExtractedText("appel-offres-ar.txt", source);
   assert.equal(resultat.deadline, "2027-02-15");
   assert.equal(resultat.deadline_time, "10:00");
