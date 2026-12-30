@@ -5,10 +5,30 @@ const json = (data: unknown, status = 200) => Response.json(data, {
 });
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && (!/^\\d+$/.test(declared) || Number(declared) > 4_096)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 4_096) return null;
-    const value = JSON.parse(raw);
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 4_096) {
+        try { await reader.cancel(); } catch { /* size bound remains enforced */ }
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch { return null; }
+  finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try {
+    const value = JSON.parse(new TextDecoder().decode(bytes));
     return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch { return null; }
 }
