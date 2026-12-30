@@ -28,7 +28,7 @@ test("all tender-analysis buttons execute their real click handlers", async () =
   const response = await worker.fetch(new Request("https://worker.test/tools/tender-analysis"), {}, context);
   assert.equal(response.status, 200);
   const html = await response.text();
-  const script = html.match(/<script[^>]*>([\\s\\S]*?)<\\/script>/i)?.[1];
+  const script = html.match(/<script[^>]*>([\s\S]*?)<\/script>/i)?.[1];
   assert.ok(script, "inline application script exists");
 
   const ids = ["analyze", "sample", "clear", "printReport", "wordReport", "csvReport", "download",
