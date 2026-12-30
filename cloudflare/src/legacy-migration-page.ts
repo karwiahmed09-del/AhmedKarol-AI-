@@ -44,7 +44,7 @@ function onCaptchaError(){captchaToken="";button.disabled=true;status.textConten
 function renderTurnstile(){
   if(!window.turnstile){onCaptchaError();return;}
   try{
-    captchaWidget=window.turnstile.render("#turnstile",{sitekey:"0x4AAAAAAHCZ_9tAMkEk-xsi",callback:onCaptchaSuccess,"expired-callback":onCaptchaExpired,"error-callback":onCaptchaError,theme:"light"});
+    captchaWidget=window.turnstile.render("#turnstile",{sitekey:"0x4AAAAAAHCZ_9tAMkEk-xsi",action:"account_migration",callback:onCaptchaSuccess,"expired-callback":onCaptchaExpired,"error-callback":onCaptchaError,theme:"light"});
   }catch{onCaptchaError();}
 }
 button.disabled=true;
