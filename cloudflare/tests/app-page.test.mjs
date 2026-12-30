@@ -31,7 +31,15 @@ test("Cloudflare workspace page is same-origin, no-store, nonce protected, and c
   assert.ok(html.includes("fr"));
   assert.ok(html.includes("en"));
   assert.ok(!html.includes("supabase"));
-  assert.ok(!html.includes("cdn.jsdelivr.net"));
-  assert.ok(!html.includes("challenges.cloudflare.com"));
+  const externalResourceUrls = [...html.matchAll(/\\b(?:src|href)\\s*=\\s*["']([^"']+)["']/gi)]
+    .map((match) => match[1])
+    .filter((value) => {
+      try {
+        return new URL(value, "https://bidlens.test").origin !== "https://bidlens.test";
+      } catch {
+        return true;
+      }
+    });
+  assert.deepEqual(externalResourceUrls, []);
   assert.equal(response.headers.get("x-frame-options"), "DENY");
 });
