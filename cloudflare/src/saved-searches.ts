@@ -53,9 +53,10 @@ export async function handleSavedSearches(request: Request, db: D1Database, sess
   if (request.method === "DELETE") {
     const id = str(url.searchParams.get("id"), 160);
     if (!id) return json({ error: "id is required" }, 400);
+    const isAdmin = ["owner", "admin", "organization_admin"].includes(membership.role.toLowerCase());
     const result = await db.prepare(
-      "DELETE FROM saved_searches WHERE id = ? AND organization_id = ?",
-    ).bind(id, organizationId).run();
+      "DELETE FROM saved_searches WHERE id = ? AND organization_id = ? AND (created_by = ? OR ? = 1)",
+    ).bind(id, organizationId, uid, isAdmin ? 1 : 0).run();
     return json({ success: (result.meta?.changes ?? 0) > 0 });
   }
   return json({ error: "Method not allowed" }, 405);
