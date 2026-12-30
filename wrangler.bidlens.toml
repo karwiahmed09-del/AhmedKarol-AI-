@@ -32,7 +32,9 @@ head_sampling_rate = 1
 # not receive BETTER_AUTH_SECRET, so Better Auth endpoints intentionally remain
 # unavailable until a dedicated preview secret and mail flow are configured.
 [previews.vars]
-APP_URL = "https://bidlens-ai-preview.invalid"
+# Public, non-production secret for isolated preview deployments only.
+BETTER_AUTH_SECRET = "bidlens-ai-preview-only-not-a-production-secret-2026-12"
+APP_URL = "https://feature-cloudflare-native-workspace-bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev"
 SUPABASE_URL = "https://kqnlpbqmlxwcjvaqujic.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_-3zRygb7xSJwmWaqfdh4wA_Q3sRF-LA"
 
