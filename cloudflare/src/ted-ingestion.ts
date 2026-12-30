@@ -407,7 +407,7 @@ export async function syncTedRecentOpportunities(
   let nextToken: string | null = null;
   let cycleCompleted = false;
   const seenTokens = new Set<string>();
-  const pageLimit = Math.max(1, Math.min(Number.isFinite(maxPagesPerRun) ? Math.floor(maxPagesPerRun) : 20, 20));
+  const pageLimit = Math.max(1, Math.min(Number.isFinite(maxPagesPerRun) ? Math.floor(maxPagesPerRun) : 30, 30));
 
   try {
     for (let count = 0; count < pageLimit; count += 1) {
