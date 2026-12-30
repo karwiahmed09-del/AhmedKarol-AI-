@@ -179,8 +179,7 @@ test("TED backfill discards a saved cursor created for a different query", async
   const { db, sqlite } = realSqliteD1();
   try {
     sqlite.prepare(
-      "INSERT INTO ted_sync_state (id, windows_json, page_number, pages_processed, notices_processed, expected_notices) " +
-      "VALUES (1, ?, 9, 8, 800, 1000)",
+      "UPDATE ted_sync_state SET windows_json = ?, page_number = 9, pages_processed = 8, notices_processed = 800, expected_notices = 1000 WHERE id = 1",
     ).run(JSON.stringify({ iterationNextToken: "old-query-token" }));
     let requested;
     const fetcher = async (_url, init) => {
@@ -196,26 +195,27 @@ test("TED backfill discards a saved cursor created for a different query", async
   }
 });
 
-test("TED newest-notice refresh restarts from the first page while archive backfill keeps its cursor", async () => {
+test("TED newest-notice refresh ignores any saved backfill cursor", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
-    const requests = [];
+    sqlite.prepare(
+      "UPDATE ted_sync_state SET windows_json = ?, page_number = 9, pages_processed = 8, notices_processed = 800, expected_notices = 1000 WHERE id = 1",
+    ).run(JSON.stringify({ iterationNextToken: "old-backfill-token", query: "publication-date>=20161001 SORT BY publication-date DESC" }));
+    sqlite.prepare(
+      "INSERT INTO ted_sync_state (id, windows_json, page_number, pages_processed, notices_processed, expected_notices) " +
+      "VALUES (2, ?, 9, 8, 800, 1000)",
+    ).run(JSON.stringify({ iterationNextToken: "old-backfill-token", query: "publication-date>=20161001 SORT BY publication-date DESC" }));
+    let requested;
     const fetcher = async (_url, init) => {
-      const body = JSON.parse(init.body);
-      requests.push(body);
-      if (requests.length === 1) return Response.json(tedPayload([notice("recent-first")], 2, "recent-next"));
-      return Response.json(tedPayload([notice("recent-second")], 2, null));
+      requested = JSON.parse(init.body);
+      return Response.json(tedPayload([notice("recent-first")], 1, null));
     };
-    const first = await syncTedRecentOpportunities(db, new Date("2026-12-30T12:00:00Z"), fetcher, 1);
-    assert.equal(first.cycle_completed, false);
-    const second = await syncTedRecentOpportunities(db, new Date("2026-12-30T12:04:00Z"), fetcher, 1);
-    assert.equal(second.cycle_completed, true);
-    assert.equal(requests.length, 2);
-    assert.equal(requests[0].query, "publication-date>=today(-2) SORT BY publication-date DESC");
-    assert.equal(requests[1].query, requests[0].query);
-    assert.equal("iterationNextToken" in requests[0], false);
-    assert.equal("iterationNextToken" in requests[1], false);
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED'").get().count, 2);
+    const result = await syncTedRecentOpportunities(db, new Date("2026-12-30T12:00:00Z"), fetcher, 1);
+    assert.equal(result.status, "success");
+    assert.equal(result.cycle_completed, true);
+    assert.equal(requested.query, "publication-date>=today(-2) SORT BY publication-date DESC");
+    assert.equal("iterationNextToken" in requested, false);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED'").get().count, 1);
     assert.equal(sqlite.prepare("SELECT windows_json FROM ted_sync_state WHERE id=2").get().windows_json, null);
   } finally {
     sqlite.close();
