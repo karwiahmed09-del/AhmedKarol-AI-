@@ -131,7 +131,25 @@ async function loadDocuments(){
   const actions=node("div",undefined,"row");
   const download=node("button",tr("download"),"secondary");download.onclick=async()=>{try{const response=await fetch("/api/organizations/"+encodeURIComponent(state.org.id)+"/documents/"+encodeURIComponent(d.id),{credentials:"same-origin"});if(!response.ok)throw new Error("Download failed");const blob=await response.blob();const href=URL.createObjectURL(blob);const a=node("a",tr("download"));a.href=href;a.download=d.file_name;a.click();setTimeout(()=>URL.revokeObjectURL(href),1000)}catch(e){status("global-status",e.message,true)}};
   const del=node("button",tr("delete"),"danger");del.onclick=async()=>{if(!confirm(tr("confirmDelete")))return;try{await request("/api/organizations/"+encodeURIComponent(state.org.id)+"/documents/"+encodeURIComponent(d.id),{method:"DELETE"});await loadDocuments()}catch(e){status("global-status",e.message,true)}};
-  actions.append(download,del);row.append(actions);box.append(row);
+  const analyze=node("button","Analyze","secondary");
+  analyze.onclick=async()=>{
+   analyze.disabled=true;analyze.textContent="Analyzing…";
+   try{
+    const result=await request("/api/bid-analysis/analyze",{method:"POST",body:JSON.stringify({organization_id:state.org.id,document_id:d.id})});
+    const report=result.data||{};
+    const panel=node("div",undefined,"item");
+    panel.append(node("strong",report.document_type||"Document analysis"));
+    panel.append(node("p","Deadline: "+(report.deadline||"Not reliably identified")+" · AI: "+(report.ai_status||"unknown")));
+    (report.requirements||[]).slice(0,30).forEach(req=>{
+     const evidence=req.evidence&&req.evidence.excerpt?req.evidence.excerpt:"";
+     panel.append(node("p",(req.category||"requirement")+" — "+(req.description||"")+(evidence?" | Evidence: "+evidence:"")));
+    });
+    (report.risks||[]).forEach(risk=>panel.append(node("p",(risk.severity||"review")+" — "+(risk.detail||risk.code||""))));
+    box.insertBefore(panel,row.nextSibling);
+   }catch(err){status("global-status",err.message,true)}
+   finally{analyze.disabled=false;analyze.textContent="Analyze document"}
+  };
+  actions.append(analyze,download,del);row.append(actions);box.append(row);
  });
  if(!(data.data||[]).length)box.append(node("p",tr("noData"),"empty"));
 }
