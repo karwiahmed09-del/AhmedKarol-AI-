@@ -23,7 +23,7 @@ function fakeRateLimitDb() {
 }
 
 function migrationRequest(password) {
-  return new Request("https://worker.test/api/auth/migrate-legacy-password", {
+  return new Request("https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/auth/migrate-legacy-password", {
     method: "POST",
     headers: {
       Origin: "https://app.example.test",
@@ -43,6 +43,7 @@ const env = (DB) => ({
   APP_URL: "https://app.example.test",
   SUPABASE_URL: "https://kqnlpbqmlxwcjvaqujic.supabase.co",
   SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
+  TURNSTILE_SECRET: "test-turnstile-secret",
 });
 
 test("legacy password migration rejects breached passwords before Supabase authentication", async () => {
@@ -71,7 +72,9 @@ test("legacy password migration rejects breached passwords before Supabase authe
 
 test("legacy password migration fails closed when HIBP cannot be reached", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("", { status: 503 });
+  globalThis.fetch = async (url) => String(url).includes("/turnstile/v0/siteverify")
+    ? Response.json({ success: true, action: "account_migration", hostname: "bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev" })
+    : new Response("", { status: 503 });
   const DB = fakeRateLimitDb();
   try {
     const response = await worker.fetch(migrationRequest("Example-Strong-Password-2026!"), env(DB));
