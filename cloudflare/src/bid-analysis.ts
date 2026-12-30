@@ -100,23 +100,28 @@ function categoriesForEvidence(excerpt: string): string[] {
 function categoryForEvidence(excerpt: string): string | null {
   return categoriesForEvidence(excerpt)[0] ?? null;
 }
-function parseArabicDeadline(text: string): { date: string; time: string | null } | null {
-  const months: Record<string, number> = {
-    "جانفي":1,"يناير":1,"فيفري":2,"فبراير":2,"مارس":3,"أفريل":4,"ابريل":4,"أبريل":4,
-    "ماي":5,"مايو":5,"جوان":6,"يونيو":6,"جويلية":7,"يوليو":7,"أوت":8,"اغسطس":8,"أغسطس":8,
-    "سبتمبر":9,"أكتوبر":10,"اكتوبر":10,"نوفمبر":11,"ديسمبر":12
+function parseFrenchDeadline(text: string): { date: string; time: string | null } | null {
+  const mois: Record<string, number> = {
+    janvier: 1, février: 2, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6,
+    juillet: 7, août: 8, aout: 8, septembre: 9, octobre: 10, novembre: 11, décembre: 12, decembre: 12,
   };
-  const m = text.match(/(?:آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|deadline|date limite|closing date)[^\n]{0,100}?([0-3]?\d)\s+(جانفي|يناير|فيفري|فبراير|مارس|أفريل|ابريل|أبريل|ماي|مايو|جوان|يونيو|جويلية|يوليو|أوت|اغسطس|أغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\s+(20\d{2})/i);
-  if (!m) return null;
-  const day=Number(m[1]), month=months[m[2]], year=Number(m[3]);
-  const d=new Date(Date.UTC(year,month-1,day));
-  if(d.getUTCFullYear()!==year||d.getUTCMonth()!==month-1||d.getUTCDate()!==day)return null;
-  const tm=text.match(/(?:الساعة|على الساعة)\s*(\d{1,2})(?:[:h.](\d{2}))?\s*(صباحاً|صباحا|مساءً|مساء)?/i);
-  let hour=tm?Number(tm[1]):NaN; const minute=tm?Number(tm[2]||0):0;
-  if(tm&&/مساء/.test(tm[3]||"")&&hour<12)hour+=12;
-  if(tm&&/صباح/.test(tm[3]||"")&&hour===12)hour=0;
-  const time=tm&&hour<=23&&minute<=59?String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0"):null;
-  return {date:year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0"),time};
+  const correspondance = text.match(/(?:date limite|dernier délai|date de clôture|clôture des offres|remise des offres|réception des offres)[^\n]{0,100}?(\d{1,2})\s+(janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\s+(20\d{2})/i);
+  if (!correspondance) return null;
+  const jour = Number(correspondance[1]);
+  const moisNumero = mois[correspondance[2].toLocaleLowerCase("fr")];
+  const annee = Number(correspondance[3]);
+  const date = new Date(Date.UTC(annee, moisNumero - 1, jour));
+  if (date.getUTCFullYear() !== annee || date.getUTCMonth() !== moisNumero - 1 || date.getUTCDate() !== jour) return null;
+  const heureCorrespondance = text.match(/(?:à|a)\s*(\d{1,2})(?:\s*h\s*(\d{2})|:(\d{2}))?\s*(?:\s*(?:du matin|de l’après-midi|de l'apres-midi|du soir))?/i);
+  const heure = heureCorrespondance ? Number(heureCorrespondance[1]) : NaN;
+  const minute = heureCorrespondance ? Number(heureCorrespondance[2] || heureCorrespondance[3] || 0) : 0;
+  const heureFormatee = heureCorrespondance && heure <= 23 && minute <= 59
+    ? String(heure).padStart(2, "0") + ":" + String(minute).padStart(2, "0")
+    : null;
+  return {
+    date: annee + "-" + String(moisNumero).padStart(2, "0") + "-" + String(jour).padStart(2, "0"),
+    time: heureFormatee,
+  };
 }
 
 function validateAiRows(value: unknown, source: string, fileName: string): Array<Record<string, unknown>> {
