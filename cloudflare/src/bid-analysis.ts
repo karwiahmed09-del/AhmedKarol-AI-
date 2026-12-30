@@ -191,15 +191,25 @@ export async function analyzeExtractedText(
     : /appel\s+d'offres|طلب\s+عروض|tender\s+notice|invitation\s+to\s+bid/i.test(text)
       ? "tender_notice"
       : "procurement_document";
-  const deadlineLine = lines.find((line) => /deadline|closing|submission|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|réception des offres|remise des offres/i.test(line));
-  const dateMatch = deadlineLine?.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b|\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/);
+  // Arabic tender notices often put the date on the line after the deadline label.
+  const deadlineLabel = /deadline|closing|submission|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|réception des offres|remise des offres/i;
+  const deadlineIndex = lines.findIndex((line) => deadlineLabel.test(line));
+  const deadlineContext = deadlineIndex >= 0 ? lines.slice(deadlineIndex, deadlineIndex + 3).join(" ") : "";
+  const dateMatch = deadlineContext.match(/\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b|\\b(\\d{1,2})[./-](\\d{1,2})[./-](20\\d{2})\\b|(\\d{1,2})\\s+(جانفي|يناير|فيفري|فبراير|مارس|أفريل|ابريل|أبريل|ماي|مايو|جوان|يونيو|جويلية|يوليو|أوت|اغسطس|أغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\\s+(20\\d{2})/i);
   let deadline: string | null = null;
   if (dateMatch) {
-    const year = Number(dateMatch[1] || dateMatch[6]);
-    const month = Number(dateMatch[2] || dateMatch[5]);
-    const day = Number(dateMatch[3] || dateMatch[4]);
+    const monthNames: Record<string, number> = {
+      "جانفي": 1, "يناير": 1, "فيفري": 2, "فبراير": 2, "مارس": 3,
+      "أفريل": 4, "ابريل": 4, "أبريل": 4, "ماي": 5, "مايو": 5,
+      "جوان": 6, "يونيو": 6, "جويلية": 7, "يوليو": 7, "أوت": 8,
+      "اغسطس": 8, "أغسطس": 8, "سبتمبر": 9, "أكتوبر": 10, "اكتوبر": 10,
+      "نوفمبر": 11, "ديسمبر": 12,
+    };
+    const year = Number(dateMatch[1] || dateMatch[6] || dateMatch[9]);
+    const month = dateMatch[8] ? (monthNames[dateMatch[8]] || 0) : Number(dateMatch[2] || dateMatch[5]);
+    const day = Number(dateMatch[3] || dateMatch[4] || dateMatch[7]);
     const candidate = new Date(Date.UTC(year, month - 1, day));
-    if (candidate.getUTCFullYear() === year && candidate.getUTCMonth() === month - 1 && candidate.getUTCDate() === day) {
+    if (month >= 1 && month <= 12 && candidate.getUTCFullYear() === year && candidate.getUTCMonth() === month - 1 && candidate.getUTCDate() === day) {
       deadline = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     }
   }
