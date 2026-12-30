@@ -130,7 +130,7 @@ test("extrait une date limite française, son heure et les clauses principales d
     "Un essai technique et une formation de deux jours sont prévus.",
     "Les offres administrative, technique et financière doivent être présentées séparément.",
     "Les prix sont exprimés en dinars tunisiens et comprennent le transport et l'installation."
-  ].join("\\n");
+  ].join("\n");
   const resultat = await analyzeExtractedText("appel-offres-fr.txt", source);
   assert.equal(resultat.deadline, "2027-02-15");
   assert.equal(resultat.deadline_time, "10:00");
@@ -142,4 +142,20 @@ test("extrait une date limite française, son heure et les clauses principales d
     "bid_security", "performance_security", "delivery", "training_support", "pricing"
   ]) assert.ok(categories.has(attendue), "catégorie française manquante : " + attendue);
   assert.ok(resultat.requirements.every((item) => item.evidence?.excerpt && source.includes(item.evidence.excerpt)));
+});
+
+
+test("extrait une échéance arabe tunisienne sans modifier la langue du code", async () => {
+  const source = [
+    "طلب عروض لتجهيزات طبية.",
+    "آخر أجل لقبول العروض: 15 فيفري 2027 على الساعة 10:00 صباحاً.",
+    "يجب على المشارك تقديم شهادة في الوضعية الجبائية.",
+    "يجب تقديم شهادة الانخراط بالصندوق الوطني للضمان الاجتماعي."
+  ].join("\\n");
+  const resultat = await analyzeExtractedText("appel-offres-ar.txt", source);
+  assert.equal(resultat.deadline, "2027-02-15");
+  assert.equal(resultat.deadline_time, "10:00");
+  const categories = new Set(resultat.requirements.map((exigence) => exigence.category));
+  assert.ok(categories.has("tax_compliance"));
+  assert.ok(categories.has("social_security_compliance"));
 });
