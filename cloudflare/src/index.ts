@@ -13,6 +13,7 @@ import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
 import { legacyMigrationPage } from "./legacy-migration-page.ts";
 import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
+import { handleOrganizations, handleCompanyCapabilityProfile } from "./workspace.ts";
 
 export interface Env {
   DB: D1Database;
@@ -317,6 +318,31 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health/live") {
       return json({ status: "ok", service: "bidlens-ai-cloudflare-dev", runtime: "cloudflare-workers" });
+    }
+
+    if (url.pathname === "/api/organizations") {
+      try {
+        return await handleOrganizations(request, env.DB, (headers) => getRequestSession(headers, env));
+      } catch {
+        return json({ error: "Organization workspace unavailable" }, 503);
+      }
+    }
+
+    const companyProfileMatch = url.pathname.match(/^\/api\/organizations\/([^/]+)\/company-profile$/);
+    if (companyProfileMatch) {
+      let organizationId: string;
+      try {
+        organizationId = decodeURIComponent(companyProfileMatch[1]);
+      } catch {
+        return json({ error: "Not found" }, 404);
+      }
+      try {
+        return await handleCompanyCapabilityProfile(
+          request, env.DB, organizationId, (headers) => getRequestSession(headers, env),
+        );
+      } catch {
+        return json({ error: "Company profile service unavailable" }, 503);
+      }
     }
 
     if (url.pathname === "/api/bid-analysis/analyze" && request.method === "OPTIONS") {
