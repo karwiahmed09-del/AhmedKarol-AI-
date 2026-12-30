@@ -7,7 +7,9 @@
     "typecheck": "tsc --noEmit",
     "deploy:dev": "wrangler deploy --config ../wrangler.bidlens.toml",
     "d1:tables": "wrangler d1 execute bidlens-ai-dev --config ../wrangler.bidlens.toml --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\"",
-    "test:worker": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test:worker": "node --experimental-strip-types --test tests/*.test.mjs",
+    "deploy:production": "wrangler deploy --config ../wrangler.production.toml",
+    "d1:migrations:production": "wrangler d1 migrations apply bidlens-ai-production --remote --config ../wrangler.production.toml"
   },
   "dependencies": {
     "better-auth": "1.7.32",
