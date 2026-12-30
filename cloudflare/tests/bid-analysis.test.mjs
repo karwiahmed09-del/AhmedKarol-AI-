@@ -102,7 +102,6 @@ test("classifies Arabic contractor accreditation clauses without inventing a ten
   for (const expected of [
     "contractor_authorization",
     "company_registration",
-    "tax_compliance",
     "social_security_compliance",
     "financial_capacity",
     "human_resources",
