@@ -52,7 +52,7 @@ function first(value: unknown): string {
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
     for (const key of ["eng", "en", "fra", "fre", "deu", "ita", "spa", "ara", "English"]) {
-      if (record[key] != null) return first(record[key]);
+      if (record[key]) return first(record[key]);
     }
     const values = Object.values(record);
     return values.length ? first(values[0]) : "";
