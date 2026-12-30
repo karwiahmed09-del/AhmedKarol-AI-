@@ -113,3 +113,33 @@ test("classifies Arabic contractor accreditation clauses without inventing a ten
   assert.ok(!result.risks.some((risk) => risk.code === "DEADLINE_NOT_FOUND"));
   assert.ok(result.requirements.some((item) => item.category === "professional_insurance" && item.mandatory));
 });
+
+
+test("extracts Arabic named-month deadline, time, and tender conditions with independent categories", async () => {
+  const source = [
+    "طلب عروض لتجهيزات طبية",
+    "آخر أجل لقبول العروض: 15 فيفري 2027 على الساعة 10:00 صباحاً.",
+    "يجب تقديم شهادات جبائية واجتماعية.",
+    "يلتزم العارض بتوفير معدات جديدة بالكميات المطلوبة.",
+    "يشترط تقديم شهادة مطابقة وكتيبات فنية.",
+    "يجب تقديم تصريح بعدم الإفلاس.",
+    "يشترط توفر خبرة لا تقل عن 3 سنوات.",
+    "ضمان لمدة سنتين مع توفير قطع غيار وصيانة لمدة 5 سنوات.",
+    "ضمان وقتي بنسبة 2% وضمان نهائي بنسبة 3%.",
+    "مدة التسليم لا تتجاوز 60 يوماً.",
+    "اختبار فني وتدريب لمدة يومين.",
+    "تقدم العروض الإدارية والفنية والمالية.",
+    "تحدد الأسعار بالدينار التونسي وتشمل النقل والتركيب."
+  ].join("\\n");
+  const result = await analyzeExtractedText("tender-ar.txt", source);
+  assert.equal(result.deadline, "2027-02-15");
+  assert.equal(result.deadline_time, "10:00");
+  const categories = new Set(result.requirements.map((item) => item.category));
+  for (const expected of [
+    "tax_compliance", "social_security_compliance", "equipment_and_assets",
+    "certifications", "eligibility", "experience", "warranty", "spare_parts",
+    "bid_security", "performance_security", "delivery", "training_support", "pricing"
+  ]) assert.ok(categories.has(expected), "missing Arabic tender category: " + expected);
+  assert.ok(result.requirements.some((item) => item.category === "tax_compliance" && item.mandatory));
+  assert.ok(result.requirements.every((item) => item.evidence?.excerpt && source.includes(item.evidence.excerpt)));
+});
