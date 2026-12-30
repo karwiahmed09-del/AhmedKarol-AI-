@@ -89,8 +89,29 @@ export function extractSupportedText(fileName: string, bytes: Uint8Array): { tex
   };
 }
 
+function categoriesForEvidence(excerpt: string): string[] {
+  return CATEGORY_RULES.filter(([, pattern]) => pattern.test(excerpt)).map(([category]) => category);
+}
 function categoryForEvidence(excerpt: string): string | null {
-  return CATEGORY_RULES.find(([, pattern]) => pattern.test(excerpt))?.[0] ?? null;
+  return categoriesForEvidence(excerpt)[0] ?? null;
+}
+function parseArabicDeadline(text: string): { date: string; time: string | null } | null {
+  const months: Record<string, number> = {
+    "جانفي":1,"يناير":1,"فيفري":2,"فبراير":2,"مارس":3,"أفريل":4,"ابريل":4,"أبريل":4,
+    "ماي":5,"مايو":5,"جوان":6,"يونيو":6,"جويلية":7,"يوليو":7,"أوت":8,"اغسطس":8,"أغسطس":8,
+    "سبتمبر":9,"أكتوبر":10,"اكتوبر":10,"نوفمبر":11,"ديسمبر":12
+  };
+  const m = text.match(/(?:آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|deadline|date limite|closing date)[^\\n]{0,100}?([0-3]?\\d)\\s+(جانفي|يناير|فيفري|فبراير|مارس|أفريل|ابريل|أبريل|ماي|مايو|جوان|يونيو|جويلية|يوليو|أوت|اغسطس|أغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\\s+(20\\d{2})/i);
+  if (!m) return null;
+  const day=Number(m[1]), month=months[m[2]], year=Number(m[3]);
+  const d=new Date(Date.UTC(year,month-1,day));
+  if(d.getUTCFullYear()!==year||d.getUTCMonth()!==month-1||d.getUTCDate()!==day)return null;
+  const tm=text.match(/(?:الساعة|على الساعة)\\s*(\\d{1,2})(?:[:h.](\\d{2}))?\\s*(صباحاً|صباحا|مساءً|مساء)?/i);
+  let hour=tm?Number(tm[1]):NaN; const minute=tm?Number(tm[2]||0):0;
+  if(tm&&/مساء/.test(tm[3]||"")&&hour<12)hour+=12;
+  if(tm&&/صباح/.test(tm[3]||"")&&hour===12)hour=0;
+  const time=tm&&hour<=23&&minute<=59?String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0"):null;
+  return {date:year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0"),time};
 }
 
 function validateAiRows(value: unknown, source: string, fileName: string): Array<Record<string, unknown>> {
@@ -135,17 +156,19 @@ export async function analyzeExtractedText(
   for (const raw of lines) {
     const line = normalize(raw);
     if (line.length < 12) continue;
-    const category = categoryForEvidence(line);
-    if (!category || seen.has(`${category}:${line.toLocaleLowerCase()}`)) continue;
-    seen.add(`${category}:${line.toLocaleLowerCase()}`);
-    requirements.push({
-      id: `REQ-${String(requirements.length + 1).padStart(3, "0")}`,
-      category,
-      description: line.slice(0, 500),
-      mandatory: MANDATORY.test(line),
-      evidence: { document: fileName, page: null, excerpt: line.slice(0, 700) },
-      status: "unverified",
-    });
+    const categories = categoriesForEvidence(line);
+    for (const category of categories) {
+      if (seen.has(`${category}:${line.toLocaleLowerCase()}`)) continue;
+      seen.add(`${category}:${line.toLocaleLowerCase()}`);
+      requirements.push({
+        id: `REQ-${String(requirements.length + 1).padStart(3, "0")}`,
+        category,
+        description: line.slice(0, 500),
+        mandatory: MANDATORY.test(line),
+        evidence: { document: fileName, page: null, excerpt: line.slice(0, 700) },
+        status: "unverified",
+      });
+    }
   }
 
   let aiStatus = "not_configured";
@@ -192,16 +215,17 @@ export async function analyzeExtractedText(
       ? "tender_notice"
       : "procurement_document";
   const deadlineLine = lines.find((line) => /deadline|closing|submission|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|réception des offres|remise des offres/i.test(line));
-  const dateMatch = deadlineLine?.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b|\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/);
+  const dateMatch = deadlineLine?.match(/\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b|\\b(\\d{1,2})[./-](\\d{1,2})[./-](20\\d{2})\\b/);
   let deadline: string | null = null;
+  let deadlineTime: string | null = null;
   if (dateMatch) {
-    const year = Number(dateMatch[1] || dateMatch[6]);
-    const month = Number(dateMatch[2] || dateMatch[5]);
-    const day = Number(dateMatch[3] || dateMatch[4]);
-    const candidate = new Date(Date.UTC(year, month - 1, day));
-    if (candidate.getUTCFullYear() === year && candidate.getUTCMonth() === month - 1 && candidate.getUTCDate() === day) {
-      deadline = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    }
+    const year=Number(dateMatch[1]||dateMatch[6]), month=Number(dateMatch[2]||dateMatch[5]), day=Number(dateMatch[3]||dateMatch[4]);
+    const d=new Date(Date.UTC(year,month-1,day));
+    if(d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day)
+      deadline=`${year}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+  } else if (deadlineLine) {
+    const arabic=parseArabicDeadline(deadlineLine);
+    if(arabic){deadline=arabic.date;deadlineTime=arabic.time;}
   }
 
   const risks: Array<Record<string, unknown>> = [];
@@ -214,6 +238,7 @@ export async function analyzeExtractedText(
     extracted_characters: text.length,
     truncated,
     deadline,
+    deadline_time: deadlineTime,
     requirements: requirements.slice(0, 300),
     risks,
     ai_status: aiStatus,
