@@ -18,6 +18,7 @@ export interface Env {
   DB: D1Database;
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   BETTER_AUTH_SECRET?: string;
+  TURNSTILE_SECRET?: string;
   APP_URL?: string;
   SUPABASE_URL?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;
@@ -201,8 +202,24 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
   const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256 || captchaToken.length < 20 || captchaToken.length > 4096) {
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256 || captchaToken.length < 20 || captchaToken.length > 2048) {
     return json({ error: "Invalid email or password" }, 400);
+  }
+  if (!env.TURNSTILE_SECRET) return json({ error: "Security verification is not configured" }, 503);
+  try {
+    const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: captchaToken, remoteip: ip }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!verification.ok) return json({ error: "Security verification is temporarily unavailable." }, 503);
+    const result = await verification.json() as { success?: boolean; action?: string; hostname?: string };
+    if (result.success !== true || result.action !== "account_migration" || result.hostname !== "bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev") {
+      return json({ error: "Security verification failed. Refresh the page and try again." }, 403);
+    }
+  } catch {
+    return json({ error: "Security verification is temporarily unavailable." }, 503);
   }
 
   const now = Date.now();
@@ -250,7 +267,7 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
     legacyResponse = await fetch(new URL("/auth/v1/token?grant_type=password", supabaseUrl), {
       method: "POST",
       headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ email, password, gotrue_meta_security: { captcha_token: captchaToken } }),
+      body: JSON.stringify({ email, password }),
       signal: AbortSignal.timeout(8000),
     });
   } catch { return json({ error: "Legacy account verification is temporarily unavailable." }, 503); }
