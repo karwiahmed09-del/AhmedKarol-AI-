@@ -67,7 +67,7 @@ export async function handlePublicPlans(request: Request, db: D1Database): Promi
   if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
   const result = await db.prepare(
     "SELECT code, display_name, monthly_price_usd, features FROM plan_catalog WHERE is_public = 1 ORDER BY monthly_price_usd ASC, code ASC LIMIT 20",
-  ).all<{ code: string; display_name: string; monthly_price_usd: string | null; features: string }>();
+  ).bind().all<{ code: string; display_name: string; monthly_price_usd: string | null; features: string }>();
   const plans = result.results.map((plan) => {
     let features: unknown = [];
     try { features = JSON.parse(plan.features || "[]"); } catch { features = []; }
