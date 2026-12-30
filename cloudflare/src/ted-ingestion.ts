@@ -307,29 +307,28 @@ export async function syncTedOpportunities(
 
       pagesProcessed += 1;
       cyclePages += 1;
-      const done = page.notices.length === 0 || !nextToken;
-      if (!done) {
-        seenTokens.add(nextToken);
-        iterationNextToken = nextToken;
-        pageNumber += 1;
-        await db.prepare(
-          "UPDATE ted_sync_state SET windows_json = ?, page_number = ?, cycle_started_at = ?, " +
-          "pages_processed = ?, notices_processed = ?, expected_notices = ?, last_status = 'running', " +
-          "last_error = NULL WHERE id = 1 AND last_started_at = ?"
-        ).bind(
-          JSON.stringify({ iterationNextToken }),
-          pageNumber,
-          cycleStartedAt,
-          cyclePages,
-          cycleNotices,
-          expectedNotices,
-          startedAt,
-        ).run();
-      } else {
+      if (page.notices.length === 0 || !nextToken) {
         cycleCompleted = true;
         iterationNextToken = null;
         break;
       }
+
+      seenTokens.add(nextToken);
+      iterationNextToken = nextToken;
+      pageNumber += 1;
+      await db.prepare(
+        "UPDATE ted_sync_state SET windows_json = ?, page_number = ?, cycle_started_at = ?, " +
+        "pages_processed = ?, notices_processed = ?, expected_notices = ?, last_status = 'running', " +
+        "last_error = NULL WHERE id = 1 AND last_started_at = ?"
+      ).bind(
+        JSON.stringify({ iterationNextToken }),
+        pageNumber,
+        cycleStartedAt,
+        cyclePages,
+        cycleNotices,
+        expectedNotices,
+        startedAt,
+      ).run();
     }
 
     const finishedAt = new Date().toISOString();
