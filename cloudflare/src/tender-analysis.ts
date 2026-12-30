@@ -61,7 +61,7 @@ function errorResponse(error: unknown): Response {
   if (code === "REQUEST_TOO_LARGE" || code === "DOCUMENT_PROCESSING_LIMIT_EXCEEDED") {
     return json({ error: "حجم الملف يتجاوز الحد المسموح به (25 ميغابايت)." }, 413);
   }
-  if (code === "INVALID_LENGTH") return json({ error: "طول الطلب غير صالح." }, 400);
+  if (code === "INVALID_LENGTH" || code === "INVALID_JSON") return json({ error: "بيانات الطلب غير صالحة أو ليست JSON صحيحاً." }, 400);
   if (code === "DOCUMENT_EMPTY" || code === "DOCUMENT_HAS_NO_TEXT" || code === "DOCUMENT_EMPTY") {
     return json({ error: "لم يتم العثور على نص قابل للتحليل في الملف." }, 422);
   }
@@ -91,7 +91,6 @@ export async function handleTenderAnalysisRequest(request: Request, ai?: AiBindi
   catch (error) { return errorResponse(error); }
 
   let fileName = "pasted-tender.txt";
-  let sourceText = "";
   let extracted: { text: string; warnings: string[]; truncated: boolean; pageCount: number | null; ocrUsed: boolean; ocrProvider: string | null };
 
   try {
@@ -109,29 +108,32 @@ export async function handleTenderAnalysisRequest(request: Request, ai?: AiBindi
         const fileBytes = new Uint8Array(await (upload as File).arrayBuffer());
         extracted = await extractDocumentText(fileName, fileBytes, ai);
       } else if (typeof pasted === "string") {
-        sourceText = pasted.trim();
-        if (!sourceText) return json({ error: "أدخل نص المناقصة أو ارفع وثيقة أولاً." }, 400);
-        if (sourceText.length > MAX_EXTRACTED_TEXT_CHARS) return json({ error: "النص يتجاوز الحد الأقصى المسموح." }, 413);
-        extracted = { text: sourceText, warnings: [], truncated: false, pageCount: null, ocrUsed: false, ocrProvider: null };
+        const pastedText = pasted.trim();
+        if (!pastedText) return json({ error: "أدخل نص المناقصة أو ارفع وثيقة أولاً." }, 400);
+        if (pastedText.length > MAX_EXTRACTED_TEXT_CHARS) return json({ error: "النص يتجاوز الحد الأقصى المسموح." }, 413);
+        extracted = { text: pastedText, warnings: [], truncated: false, pageCount: null, ocrUsed: false, ocrProvider: null };
       } else {
         return json({ error: "أرفق وثيقة أو أدخل نص المناقصة." }, 400);
       }
     } else {
-      const body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as Record<string, unknown>;
+      let parsed: unknown;
+      try { parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+      catch { throw new Error("INVALID_JSON"); }
+      const body = parsed as Record<string, unknown>;
       if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.text !== "string") {
         return json({ error: "A JSON object with a text field is required." }, 400);
       }
-      sourceText = body.text.trim();
-      if (!sourceText) return json({ error: "أدخل نص المناقصة أولاً." }, 400);
-      if (sourceText.length > MAX_EXTRACTED_TEXT_CHARS) return json({ error: "النص يتجاوز الحد الأقصى المسموح." }, 413);
+      const pastedText = body.text.trim();
+      if (!pastedText) return json({ error: "أدخل نص المناقصة أولاً." }, 400);
+      if (pastedText.length > MAX_EXTRACTED_TEXT_CHARS) return json({ error: "النص يتجاوز الحد الأقصى المسموح." }, 413);
       fileName = safeFileName(body.file_name) || fileName;
-      extracted = { text: sourceText, warnings: [], truncated: false, pageCount: null, ocrUsed: false, ocrProvider: null };
+      extracted = { text: pastedText, warnings: [], truncated: false, pageCount: null, ocrUsed: false, ocrProvider: null };
     }
 
     if (!extracted.text.trim()) return json({ error: "لم يتم العثور على نص قابل للتحليل." }, 422);
     const data = await analyzeExtractedText(fileName, extracted.text, ai, extracted.truncated);
     return json({
-      mode: ai ? "cloudflare_ai_with_evidence_validation" : "deterministic",
+      mode: data.ai_status === "validated_cloudflare_ai" ? "cloudflare_ai_with_evidence_validation" : "deterministic",
       persistence: "not_stored",
       data,
       extraction: {
