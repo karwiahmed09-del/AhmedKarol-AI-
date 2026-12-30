@@ -24,6 +24,7 @@ test("Cloudflare workspace page is same-origin, no-store, nonce protected, and c
   assert.ok(html.includes("/api/organizations/"));
   assert.ok(html.includes("/__bidlens-ai/chat"));
   assert.ok(html.includes("/api/bid-analysis/analyze"));
+  assert.ok(html.includes("/api/tender-assessments"));
   assert.ok(html.includes("application/octet-stream"));
   assert.ok(html.includes("ar"));
   assert.ok(html.includes("fr"));
