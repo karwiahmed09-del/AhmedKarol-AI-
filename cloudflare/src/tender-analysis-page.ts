@@ -28,8 +28,8 @@ textarea{min-height:260px;resize:vertical;line-height:1.7}button{font:inherit;bo
 <section id="output" class="result hidden" aria-live="polite">
 <div class="stats"><div class="stat"><span>أجل تقديم العروض</span><strong id="deadline">—</strong></div><div class="stat"><span>المتطلبات المكتشفة</span><strong id="count">0</strong></div><div class="stat"><span>المخاطر والتنبيهات</span><strong id="risks">0</strong></div></div>
 <div class="report-head"><h2>تقرير فحص المناقصة</h2><div class="report-meta"><span id="reportName"></span><span id="reportDate"></span><span id="reportLanguage"></span></div></div><section class="report-section"><h2 class="section-title">قائمة المتطلبات والأدلة</h2><div id="requirements"></div></section>
-<h2 class="section-title">المخاطر والتنبيهات</h2><div id="warnings"></div>
-<div class="actions"><button class="primary" id="download">تنزيل تقرير JSON</button></div>
+<section class="report-section"><h2 class="section-title">المخاطر والتنبيهات</h2><div id="warnings"></div></section>
+<div class="export-actions"><button class="primary" id="printReport" type="button">طباعة / حفظ PDF</button><button class="secondary" id="wordReport" type="button">تنزيل Word</button><button class="secondary" id="csvReport" type="button">تنزيل Excel (CSV)</button><button class="secondary" id="download" type="button">تنزيل JSON التقني</button></div>
 <p class="muted" id="disclaimer"></p>
 </section></main><footer>BidLens AI — راجع دائماً الإعلان الأصلي وملاحقه قبل اتخاذ قرار المشاركة.</footer>
 <script nonce="__NONCE__">
