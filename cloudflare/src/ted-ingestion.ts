@@ -302,7 +302,9 @@ export async function syncTedOpportunities(
           item.source, item.source_id, item.title, item.buyer, item.category, item.region,
           item.published_at, item.deadline, item.estimated_value, item.url, item.summary, item.status,
         ));
-        await db.batch(statements);
+        for (let offset = 0; offset < statements.length; offset += 100) {
+          await db.batch(statements.slice(offset, offset + 100));
+        }
         noticesProcessed += normalized.length;
         cycleNotices += normalized.length;
       }
@@ -421,7 +423,7 @@ export async function syncTedRecentOpportunities(
         .map((item) => normalizeTedNotice(item, now))
         .filter((item): item is TedNotice => item !== null);
       if (normalized.length) {
-        await db.batch(normalized.map((item) => db.prepare(
+        const statements = normalized.map((item) => db.prepare(
           "INSERT INTO opportunities " +
           "(source, source_id, title, buyer, category, region, published_at, deadline, estimated_value, url, summary, status) " +
           "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
@@ -437,7 +439,10 @@ export async function syncTedRecentOpportunities(
         ).bind(
           item.source, item.source_id, item.title, item.buyer, item.category, item.region,
           item.published_at, item.deadline, item.estimated_value, item.url, item.summary, item.status,
-        )));
+        ));
+        for (let offset = 0; offset < statements.length; offset += 100) {
+          await db.batch(statements.slice(offset, offset + 100));
+        }
         noticesProcessed += normalized.length;
       }
 
