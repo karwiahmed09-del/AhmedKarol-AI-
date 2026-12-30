@@ -47,14 +47,25 @@ test("saved search creation validates and persists bounded filters", async () =>
   assert.equal(database.calls[1].values[2], "user-a");
 });
 
-test("saved search deletion is constrained to its organization", async () => {
-  const database = db({ changes: 0 });
+test("saved search deletion is constrained to its organization and creator unless admin", async () => {
+  const database = db({ membership: { role: "member" }, changes: 0 });
   const response = await handleSavedSearches(new Request("https://app.test/api/saved-searches?organization_id=org-a&id=saved-1", {
     method: "DELETE",
-  }), database, session());
+  }), database, session("user-a"));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).success, false);
-  assert.deepEqual(database.calls[1].values, ["saved-1", "org-a"]);
+  assert.match(database.calls[1].sql, /created_by = \?/);
+  assert.deepEqual(database.calls[1].values, ["saved-1", "org-a", "user-a", 0]);
+});
+
+test("organization admins can delete another member's saved search", async () => {
+  const database = db({ membership: { role: "admin" }, changes: 1 });
+  const response = await handleSavedSearches(new Request("https://app.test/api/saved-searches?organization_id=org-a&id=saved-1", {
+    method: "DELETE",
+  }), database, session("admin-user"));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).success, true);
+  assert.deepEqual(database.calls[1].values, ["saved-1", "org-a", "admin-user", 1]);
 });
 
 test("notification preferences default safely for a signed-in user", async () => {
