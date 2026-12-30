@@ -1,0 +1,8 @@
+name = "bidlens-ai-preview-migrations"
+compatibility_date = "2026-12-26"
+
+[[d1_databases]]
+binding = "PREVIEW_DB"
+database_name = "bidlens-ai-preview"
+database_id = "3dd19c7b-af7a-4185-9beb-7180f8313e53"
+migrations_dir = "cloudflare/migrations"
