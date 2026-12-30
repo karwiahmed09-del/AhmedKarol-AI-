@@ -17,7 +17,7 @@ const MAX_TEXT_CHARS = 1_200_000;
 const MAX_ANALYSIS_REQUEST_BYTES = 16 * 1024;
 const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["quantities_and_lots", /quantit(?:y|ies)|quantité|nombre d(?:es)? équipements|عدد المعدات|الكميات|الكمية|الحصة عدد/i],
-  ["tax_compliance", /tax clearance|tax certificate|attestation fiscale|situation fiscale|شهادة جبائية|شهادة في الوضعية الجبائية/i],
+  ["tax_compliance", /tax clearance|tax certificate|attestation fiscale|situation fiscale|شهادة جبائية|شهادة في الوضعية الجبائية|المعرف الجبائي/i],
   ["insolvency_status", /bankrupt|insolvency|liquidation|faillite|عدم الإفلاس|غير مفلس|في حالة إفلاس/i],
   ["technical_catalogues", /technical catalogue|technical datasheet|user manual|brochure technique|fiche technique|كتيب(?:ات)? فني|النشرات الفنية|دليل الاستعمال/i],
   ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|مدة الضمان|الضمان الفني|ضمان لمدة|ضمان لمدة سنتين|سنتين/i],
