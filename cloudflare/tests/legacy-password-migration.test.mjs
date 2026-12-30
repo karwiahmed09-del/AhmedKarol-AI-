@@ -52,8 +52,12 @@ test("legacy password migration rejects breached passwords before Supabase authe
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url) => {
-    calls.push(String(url));
-    return new Response(`${hash.slice(5)}:12\n`, { status: 200 });
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("/turnstile/v0/siteverify")) {
+      return Response.json({ success: true, action: "account_migration", hostname: "bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev" });
+    }
+    return new Response(`${hash.slice(5)}:12\\n`, { status: 200 });
   };
   const DB = fakeRateLimitDb();
   try {
