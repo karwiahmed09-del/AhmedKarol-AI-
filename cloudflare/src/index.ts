@@ -111,8 +111,19 @@ export async function handleAgentInference(
     }
     if (!response.trim()) return json({ success: false, error: "Workers AI returned an empty response" }, 502);
     return json({ success: true, result: { response: response.trim() } });
-  } catch {
-    return json({ success: false, error: "Workers AI inference failed" }, 502);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const safeReason = reason.replace(/[\\r\\n\\t]+/g, " ").slice(0, 240);
+    const quotaExceeded = /daily free allocation|used up.*neurons|quota exceeded|rate limit/i.test(reason);
+    console.error("Workers AI inference failed", {
+      name: error instanceof Error ? error.name : "UnknownError",
+      reason: safeReason,
+      quotaExceeded,
+    });
+    return json({
+      success: false,
+      error: quotaExceeded ? "Workers AI daily free allocation exhausted" : "Workers AI inference failed",
+    }, quotaExceeded ? 429 : 502);
   }
 }
 
