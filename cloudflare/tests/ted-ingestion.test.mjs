@@ -180,12 +180,15 @@ test("TED sync rejects repeated iteration tokens instead of looping over duplica
       calls += 1;
       return Response.json(tedPayload([notice("repeat-" + calls)], 3, "same-token"));
     };
-    const result = await syncTedOpportunities(db, new Date("2026-12-27T12:00:00Z"), fetcher, 3);
-    assert.equal(result.cycle_completed, false);
-    assert.equal(result.pages_processed, 1);
-    assert.equal(calls, 1);
-    const cursor = sqlite.prepare("SELECT windows_json FROM ted_sync_state WHERE id=1").get();
+    await assert.rejects(
+      () => syncTedOpportunities(db, new Date("2026-12-27T12:00:00Z"), fetcher, 3),
+      /repeated iteration token/,
+    );
+    assert.equal(calls, 2);
+    const cursor = sqlite.prepare("SELECT windows_json,pages_processed,last_status FROM ted_sync_state WHERE id=1").get();
     assert.equal(JSON.parse(cursor.windows_json).iterationNextToken, "same-token");
+    assert.equal(cursor.pages_processed, 1);
+    assert.equal(cursor.last_status, "error");
   } finally {
     sqlite.close();
   }
