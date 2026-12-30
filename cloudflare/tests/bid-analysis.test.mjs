@@ -119,9 +119,9 @@ test("extracts Arabic named-month deadline, time, and tender conditions with ind
   const source = [
     "طلب عروض لتجهيزات طبية",
     "آخر أجل لقبول العروض: 15 فيفري 2027 على الساعة 10:00 صباحاً.",
-    "يجب تقديم شهادات جبائية واجتماعية.",
+    "يجب تقديم شهادات جبائية وشهادة انخراط بالصندوق الوطني للضمان الاجتماعي.",
     "يلتزم العارض بتوفير معدات جديدة بالكميات المطلوبة.",
-    "يشترط تقديم شهادة مطابقة وكتيبات فنية.",
+    "يشترط تقديم شهادة مطابقة وكتيبات فنية وإجراء اختبار فني.",
     "يجب تقديم تصريح بعدم الإفلاس.",
     "يشترط توفر خبرة لا تقل عن 3 سنوات.",
     "ضمان لمدة سنتين مع توفير قطع غيار وصيانة لمدة 5 سنوات.",
@@ -137,7 +137,8 @@ test("extracts Arabic named-month deadline, time, and tender conditions with ind
   const categories = new Set(result.requirements.map((item) => item.category));
   for (const expected of [
     "tax_compliance", "social_security_compliance", "equipment_and_assets",
-    "certifications", "eligibility", "experience", "warranty", "spare_parts",
+    "certifications", "technical_specifications", "eligibility", "experience",
+    "bankruptcy_status", "offer_composition", "warranty", "spare_parts",
     "bid_security", "performance_security", "delivery", "training_support", "pricing"
   ]) assert.ok(categories.has(expected), "missing Arabic tender category: " + expected);
   assert.ok(result.requirements.some((item) => item.category === "tax_compliance" && item.mandatory));
