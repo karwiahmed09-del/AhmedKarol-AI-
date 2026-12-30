@@ -185,6 +185,45 @@ function createAuth(env: Env) {
   });
 }
 
+async function legacyMigrationRateKey(scope: "email" | "ip", value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(scope + "\0" + value),
+  );
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function consumeLegacyMigrationAttempt(
+  db: D1Database,
+  key: string,
+  limit: number,
+  now: number,
+): Promise<boolean> {
+  const windowMs = 15 * 60 * 1000;
+  const prior = await db.prepare(
+    "SELECT attempts, window_started_at, blocked_until FROM legacy_password_migration_attempts WHERE key = ?",
+  ).bind(key).first<{ attempts: number; window_started_at: number; blocked_until: number }>();
+
+  const windowStartedAt = Number(prior?.window_started_at || now);
+  const activeWindow = Boolean(prior && now - windowStartedAt < windowMs);
+  if (
+    Number(prior?.blocked_until || 0) > now ||
+    (activeWindow && Number(prior?.attempts || 0) >= limit)
+  ) {
+    return false;
+  }
+
+  const attempts = activeWindow ? Number(prior?.attempts || 0) + 1 : 1;
+  const blockedUntil = attempts >= limit ? now + windowMs : 0;
+  await db.prepare(
+    "INSERT INTO legacy_password_migration_attempts (key, attempts, window_started_at, blocked_until) " +
+    "VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET attempts = excluded.attempts, " +
+    "window_started_at = excluded.window_started_at, blocked_until = excluded.blocked_until",
+  ).bind(key, attempts, activeWindow ? windowStartedAt : now, blockedUntil).run();
+
+  return true;
+}
+
 async function handleLegacyPasswordMigration(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if (!env.APP_URL || !env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) return json({ error: "Legacy migration is not configured" }, 503);
@@ -203,25 +242,19 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
   const body = payload as Record<string, unknown>;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
-  const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256 || captchaToken.length < 20 || captchaToken.length > 4096) {
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256) {
     return json({ error: "Invalid email or password" }, 400);
   }
 
   const now = Date.now();
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email + "\0" + ip));
-  const rateKey = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const prior = await env.DB.prepare("SELECT attempts, window_started_at, blocked_until FROM legacy_password_migration_attempts WHERE key = ?")
-    .bind(rateKey).first<{ attempts: number; window_started_at: number; blocked_until: number }>();
-  if (Number(prior?.blocked_until || 0) > now ||
-      (Number(prior?.attempts || 0) >= 5 && now - Number(prior?.window_started_at || 0) < 15 * 60 * 1000)) {
+  const emailKey = await legacyMigrationRateKey("email", email);
+  const ipKey = await legacyMigrationRateKey("ip", ip);
+  const emailAllowed = await consumeLegacyMigrationAttempt(env.DB, emailKey, 5, now);
+  const ipAllowed = await consumeLegacyMigrationAttempt(env.DB, ipKey, 20, now);
+  if (!emailAllowed || !ipAllowed) {
     return json({ error: "Too many attempts. Try again later." }, 429);
   }
-  const activeWindow = Boolean(prior && now - Number(prior.window_started_at) < 15 * 60 * 1000);
-  const attempts = activeWindow ? Number(prior!.attempts) + 1 : 1;
-  await env.DB.prepare("INSERT INTO legacy_password_migration_attempts (key, attempts, window_started_at, blocked_until) VALUES (?, ?, ?, 0) ON CONFLICT(key) DO UPDATE SET attempts = excluded.attempts, window_started_at = excluded.window_started_at, blocked_until = 0")
-    .bind(rateKey, attempts, activeWindow ? Number(prior!.window_started_at) : now).run();
 
   // Supabase's built-in leaked-password protection is plan-gated. Apply the
   // same HIBP k-anonymity check before copying a legacy credential into D1.
@@ -253,7 +286,7 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
     legacyResponse = await fetch(new URL("/auth/v1/token?grant_type=password", supabaseUrl), {
       method: "POST",
       headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ email, password, gotrue_meta_security: { captcha_token: captchaToken } }),
+      body: JSON.stringify({ email, password }),
       signal: AbortSignal.timeout(8000),
     });
   } catch { return json({ error: "Legacy account verification is temporarily unavailable." }, 503); }
