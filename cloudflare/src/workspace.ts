@@ -59,6 +59,8 @@ export async function handleOrganizations(
       .bind(id, name, userId, now, now),
     db.prepare("INSERT INTO organization_members (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, 'owner', ?)")
       .bind(crypto.randomUUID(), id, userId, now),
+    db.prepare("INSERT INTO subscriptions (organization_id, plan_code, status) VALUES (?, 'free', 'active')")
+      .bind(id),
   ]);
   return json({ data: { id, name, role: "owner", created_at: now } }, 201);
 }
