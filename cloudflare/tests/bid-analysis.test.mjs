@@ -130,7 +130,7 @@ test("extracts Arabic named-month deadline, time, and tender conditions with ind
     "اختبار فني وتدريب لمدة يومين.",
     "تقدم العروض الإدارية والفنية والمالية.",
     "تحدد الأسعار بالدينار التونسي وتشمل النقل والتركيب."
-  ].join("\\n");
+  ].join("\n");
   const result = await analyzeExtractedText("tender-ar.txt", source);
   assert.equal(result.deadline, "2027-02-15");
   assert.equal(result.deadline_time, "10:00");
