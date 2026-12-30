@@ -556,10 +556,16 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       try {
         await env.DB.prepare("SELECT 1").first();
-        const sync = await env.DB.prepare(
-          "SELECT last_status, last_started_at, last_finished_at, last_cycle_completed_at, " +
-          "pages_processed, notices_processed, expected_notices FROM ted_sync_state WHERE id = 1"
-        ).first();
+        const [sync, recentTedSync] = await Promise.all([
+          env.DB.prepare(
+            "SELECT last_status, last_started_at, last_finished_at, last_cycle_completed_at, " +
+            "pages_processed, notices_processed, expected_notices FROM ted_sync_state WHERE id = 1"
+          ).first(),
+          env.DB.prepare(
+            "SELECT last_status, last_started_at, last_finished_at, last_cycle_completed_at, " +
+            "pages_processed, notices_processed, expected_notices FROM ted_sync_state WHERE id = 2"
+          ).first(),
+        ]);
         const haicopSync = await env.DB.prepare(
           "SELECT last_status, last_started_at, last_finished_at, last_sync_at, " +
           "pages_processed, notices_processed, total_available FROM haicop_sync_state WHERE id = 1"
@@ -574,6 +580,7 @@ export default {
           database: "connected",
           runtime: "cloudflare-workers",
           ted_sync: sync ?? { last_status: "not_initialized" },
+          ted_recent_refresh: recentTedSync ?? { last_status: "not_initialized" },
           haicop_sync: haicopSync ?? { last_status: "not_initialized" },
           worldbank_sync: worldBankSync ?? { last_status: "not_initialized" },
         });
