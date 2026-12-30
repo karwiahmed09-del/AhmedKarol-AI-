@@ -85,3 +85,11 @@ test("does not accept truncated or empty OCR output", async () => {
     /SCANNED_PDF_OCR_TRUNCATED/,
   );
 });
+
+test("rejects scanned PDF with empty OCR output", async () => {
+  const pdf = new Uint8Array([1, 2, 3]);
+  await assert.rejects(
+    () => transcribeScannedPdfWithCloudflare(pdf, "scan.pdf", 1, { async run() { return { answers: { transcription: { value: "" } }, truncated: false }; } }),
+    /SCANNED_PDF_OCR_EMPTY_OUTPUT/,
+  );
+});
