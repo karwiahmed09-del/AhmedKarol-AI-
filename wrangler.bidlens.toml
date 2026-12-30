@@ -29,8 +29,6 @@ head_sampling_rate = 1
 # PR previews use the isolated development D1 database only. The preview does
 # not receive BETTER_AUTH_SECRET, so Better Auth endpoints intentionally remain
 # unavailable until a dedicated preview secret and mail flow are configured.
-[previews]
-
 [previews.vars]
 APP_URL = "https://bidlens-ai-preview.invalid"
 
