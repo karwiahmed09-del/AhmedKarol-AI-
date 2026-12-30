@@ -242,7 +242,7 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
   const body = payload as Record<string, unknown>;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256) {
     return json({ error: "Invalid email or password" }, 400);
   }
 
