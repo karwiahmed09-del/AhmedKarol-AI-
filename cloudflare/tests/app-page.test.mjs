@@ -31,7 +31,7 @@ test("Cloudflare workspace page is same-origin, no-store, nonce protected, and c
   assert.ok(html.includes("fr"));
   assert.ok(html.includes("en"));
   assert.ok(!html.includes("supabase"));
-  const externalResourceUrls = [...html.matchAll(/\\b(?:src|href)\\s*=\\s*["']([^"']+)["']/gi)]
+  const externalResourceUrls = [...html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)]
     .map((match) => match[1])
     .filter((value) => {
       try {
