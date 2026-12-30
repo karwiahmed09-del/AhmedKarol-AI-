@@ -195,8 +195,15 @@ export async function analyzeExtractedText(
   const deadlineLabel = /deadline|closing|submission|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|réception des offres|remise des offres/i;
   const deadlineIndex = lines.findIndex((line) => deadlineLabel.test(line));
   const deadlineContext = deadlineIndex >= 0 ? lines.slice(deadlineIndex, deadlineIndex + 3).join(" ") : "";
-  const dateMatch = deadlineContext.match(/\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b|\\b(\\d{1,2})[./-](\\d{1,2})[./-](20\\d{2})\\b|(\\d{1,2})\\s+(جانفي|يناير|فيفري|فبراير|مارس|أفريل|ابريل|أبريل|ماي|مايو|جوان|يونيو|جويلية|يوليو|أوت|اغسطس|أغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\\s+(20\\d{2})/i);
+  const dateMatch = deadlineContext.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b|\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b|(\d{1,2})\s+(جانفي|يناير|فيفري|فبراير|مارس|أفريل|ابريل|أبريل|ماي|مايو|جوان|يونيو|جويلية|يوليو|أوت|اغسطس|أغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\s+(20\d{2})/i);
   let deadline: string | null = null;
+  let deadlineTime: string | null = null;
+  const timeMatch = deadlineContext.match(/(?:على الساعة|الساعة|à\s*)\s*(\d{1,2})[:h.](\d{2})|\b(\d{1,2})[:h.](\d{2})\s*(?:صباحاً|صباحا|مساءً|مساء|AM|PM)?/i);
+  if (timeMatch) {
+    const hour = Number(timeMatch[1] || timeMatch[3]);
+    const minute = Number(timeMatch[2] || timeMatch[4]);
+    if (hour <= 23 && minute <= 59) deadlineTime = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  }
   if (dateMatch) {
     const monthNames: Record<string, number> = {
       "جانفي": 1, "يناير": 1, "فيفري": 2, "فبراير": 2, "مارس": 3,
@@ -224,6 +231,8 @@ export async function analyzeExtractedText(
     extracted_characters: text.length,
     truncated,
     deadline,
+    deadline_time: deadlineTime,
+    deadline_evidence: deadline ? normalize(deadlineContext).slice(0, 300) : null,
     requirements: requirements.slice(0, 300),
     risks,
     ai_status: aiStatus,
