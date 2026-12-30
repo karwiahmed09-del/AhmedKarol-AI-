@@ -132,6 +132,8 @@ async function loadSubscription(){
  $("plan-status").textContent=(p.display_name||"Free")+" · "+(p.status||"active");
 }
 async function loadProfile(){
+ const admin=["owner","admin","organization_admin"].includes(String(state.org.role||"").toLowerCase());
+ ["company-name","sectors","regions","capabilities","certifications","turnover","currency","save-company"].forEach(id=>{$(id).disabled=!admin});
  const data=await request("/api/organizations/"+encodeURIComponent(state.org.id)+"/company-profile");
  const p=data.data||{};
  $("company-name").value=p.company_name||"";$("sectors").value=p.sectors||"";$("regions").value=p.operating_regions||"";
@@ -184,11 +186,14 @@ async function loadSaved(){
  const box=$("saved-list");box.replaceChildren();
  (data.data||[]).forEach(s=>{
   const row=item(box,s.name,s.query||"",s.region||"");
-  const edit=node("button",tr("update"),"secondary");
-  edit.onclick=async()=>{try{await request("/api/saved-searches?organization_id="+encodeURIComponent(state.org.id)+"&id="+encodeURIComponent(s.id),{method:"PUT",body:JSON.stringify({name:s.name,query:$("tender-query").value.trim()||s.query||"",region:s.region||"",filters:{}})});await loadSaved();status("global-status",tr("saved"))}catch(err){status("global-status",err.message,true)}};
-  const b=node("button",tr("delete"),"danger");
-  b.onclick=async()=>{await request("/api/saved-searches?organization_id="+encodeURIComponent(state.org.id)+"&id="+encodeURIComponent(s.id),{method:"DELETE"});await loadSaved()};
-  row.append(edit,b)
+  const admin=["owner","admin","organization_admin"].includes(String(state.org.role||"").toLowerCase());
+  if(admin||s.created_by===state.user.id){
+   const edit=node("button",tr("update"),"secondary");
+   edit.onclick=async()=>{try{await request("/api/saved-searches?organization_id="+encodeURIComponent(state.org.id)+"&id="+encodeURIComponent(s.id),{method:"PUT",body:JSON.stringify({name:s.name,query:$("tender-query").value.trim()||s.query||"",region:s.region||"",filters:{}})});await loadSaved();status("global-status",tr("saved"))}catch(err){status("global-status",err.message,true)}};
+   const b=node("button",tr("delete"),"danger");
+   b.onclick=async()=>{try{await request("/api/saved-searches?organization_id="+encodeURIComponent(state.org.id)+"&id="+encodeURIComponent(s.id),{method:"DELETE"});await loadSaved()}catch(err){status("global-status",err.message,true)}};
+   row.append(edit,b)
+  }
  });
  if(!(data.data||[]).length)box.append(node("p",tr("noData"),"empty"));
 }
