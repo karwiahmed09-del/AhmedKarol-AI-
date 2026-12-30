@@ -16,6 +16,7 @@ test("tender analysis mini-app is served with a restrictive CSP", async () => {
   assert.match(html, /تنزيل Word/);
   assert.match(html, /تنزيل Excel/);
   assert.match(html, /تنزيل JSON التقني/);
+  for (const id of ["analyze", "sample", "clear", "printReport", "wordReport", "csvReport", "download"]) assert.match(html, new RegExp(`id="${id}"`));
 });
 
 test("public tender text analysis extracts deadline and evidence without AI", async () => {
