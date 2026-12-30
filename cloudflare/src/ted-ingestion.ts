@@ -29,8 +29,9 @@ interface TedPage {
 }
 
 const TED_SEARCH_URL = "https://api.ted.europa.eu/v3/notices/search";
-const TED_QUERY = "publication-date>=20161001";
-const TED_PAGE_SIZE = 100;
+const TED_QUERY = "publication-date>=20161001 SORT BY publication-date DESC";
+const TED_RECENT_QUERY = "publication-date>=today(-2) SORT BY publication-date DESC";
+const TED_PAGE_SIZE = 250;
 const TED_FIELDS = [
   "publication-number",
   "notice-title",
@@ -150,9 +151,10 @@ function parseTedCursor(value: string | null): string | null {
 async function fetchTedPage(
   fetcher: typeof fetch,
   iterationNextToken: string | null,
+  query = TED_QUERY,
 ): Promise<TedPage> {
   const body: Record<string, unknown> = {
-    query: TED_QUERY,
+    query,
     fields: TED_FIELDS,
     limit: TED_PAGE_SIZE,
     scope: "ACTIVE",
