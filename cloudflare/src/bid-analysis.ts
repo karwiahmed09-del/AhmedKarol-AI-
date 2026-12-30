@@ -16,6 +16,16 @@ const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_TEXT_CHARS = 1_200_000;
 const MAX_ANALYSIS_REQUEST_BYTES = 16 * 1024;
 const CATEGORY_RULES: Array<[string, RegExp]> = [
+  ["quantities_and_lots", /quantit(?:y|ies)|quantité|nombre d(?:es)? équipements|عدد المعدات|الكميات|الكمية|الحصة عدد/i],
+  ["tax_compliance", /tax clearance|tax certificate|attestation fiscale|situation fiscale|شهادة جبائية|شهادة في الوضعية الجبائية|المعرف الجبائي/i],
+  ["insolvency_status", /bankrupt|insolvency|liquidation|faillite|عدم الإفلاس|غير مفلس|في حالة إفلاس/i],
+  ["technical_catalogues", /technical catalogue|technical datasheet|user manual|brochure technique|fiche technique|كتيب(?:ات)? فني|النشرات الفنية|دليل الاستعمال/i],
+  ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|مدة الضمان|الضمان الفني|ضمان لمدة|ضمان لمدة سنتين|سنتين/i],
+  ["transport_installation", /transport|installation|commissioning|النقل|التركيب|التشغيل الأولي/i],
+  ["pricing_currency", /unit price|total price|financial offer|currency|prix unitaire|offre financière|الدينار التونسي|بالدينار|العرض المالي|الأسعار|الثمن/i],
+  ["training_support", /training|maintenance|technical support|formation|assistance technique|الصيانة|التكوين|الدعم الفني|تدريب|تكوين/i],
+  ["experience", /relevant experience|similar contracts|références techniques|marchés similaires|الخبرة السابقة|الصفقات المماثلة|خبرة.{0,20}(?:سنوات|سنة)|ثلاث سنوات/i],
+  ["delivery", /delivery period|delivery date|délai de livraison|lieu de livraison|مدة التسليم|آجال التسليم|مكان التسليم|ستون يوما|60\s*يوما/i],
   ["submission_deadline", /deadline|closing date|submission date|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم/i],
   ["contractor_authorization", /contractor accreditation|contractor authorization|agrément (?:de l'entreprise|des entreprises)|ممارسة نشاط مقاول|كرّاس الشروط المتعلق بممارسة نشاط مقاول|كراس الشروط المتعلق بممارسة نشاط مقاول|المصادقة على المقاولات|الترخيص بممارسة النشاط/i],
   ["required_documents", /required documents|supporting documents|documents? à fournir|الوثائق التالية|نسخة من القانون الأساسي|نسخة من مضمون السجل التجاري|نسخة من إشهار الشركة|نسخة من الميزانية المالية/i],
@@ -135,6 +145,8 @@ export async function analyzeExtractedText(
   for (const raw of lines) {
     const line = normalize(raw);
     if (line.length < 12) continue;
+    // Exclude numbered section labels and heading-only lines; they are not bidder obligations.
+    if (line.length < 90 && /[:：]$/.test(line) && /^(?:[\\d٠-٩]+[.)\\-–]?\\s*)?(?:شروط|المواصفات|الوثائق|الأجل|آخر أجل|التزامات|ضمانات|conditions|spécifications|documents|deadline)\\b/i.test(line)) continue;
     const category = categoryForEvidence(line);
     if (!category || seen.has(`${category}:${line.toLocaleLowerCase()}`)) continue;
     seen.add(`${category}:${line.toLocaleLowerCase()}`);
