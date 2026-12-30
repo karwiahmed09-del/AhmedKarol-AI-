@@ -150,7 +150,7 @@ try {
   const { data: agentFile } = await github.rest.repos.getContent({
     owner, repo, path: ".github/agents/" + agentName + ".agent.md", ref: base
   });
-  if (!Array.isArray(agentFile) && agentFile.type === "file" && agentFile.size <= 12000) {
+  if (!Array.isArray(agentFile) && agentFile.type === "file" && agentFile.size <= 6000) {
     agentDefinition = Buffer.from(agentFile.content, "base64").toString("utf8");
   }
 } catch (e) {
