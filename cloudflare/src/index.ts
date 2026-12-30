@@ -16,6 +16,7 @@ import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
 import { handleOrganizations, handleCompanyCapabilityProfile } from "./workspace.ts";
 import { handleSavedSearches, handleNotificationPreferences } from "./saved-searches.ts";
 import { handleAlertEvents } from "./alerts.ts";
+import { appPage } from "./app-page.ts";
 
 export interface Env {
   DB: D1Database;
@@ -508,6 +509,10 @@ export default {
         }
         return json({ error: "Authentication service unavailable" }, 503);
       }
+    }
+
+    if (request.method === "GET" && url.pathname === "/app") {
+      return appPage();
     }
 
     if (request.method === "GET" && url.pathname === "/account-migration") {
