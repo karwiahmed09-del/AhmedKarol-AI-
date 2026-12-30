@@ -4,7 +4,6 @@ import { resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
-import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
@@ -143,18 +142,6 @@ async function getNativeRequestSession(headers: Headers, env: Env) {
   } catch {
     return null;
   }
-}
-
-async function getRequestSession(headers: Headers, env: Env) {
-  if (env.BETTER_AUTH_SECRET && env.APP_URL) {
-    try {
-      const session = await createAuth(env).api.getSession({ headers });
-      if (session?.user?.id) return session;
-    } catch {
-      // Preserve the existing Supabase login during the staged migration.
-    }
-  }
-  return resolveSupabaseBearerSession(headers, env);
 }
 
 function createAuth(env: Env) {
@@ -385,14 +372,14 @@ export default {
       return privateCorsPreflight(request, env, "POST, OPTIONS", "Authorization, Content-Type");
     }
     if (url.pathname === "/api/bid-analysis/analyze") {
-      return handleBidAnalysisRequest(request, env.DB, (headers) => getRequestSession(headers, env), env.AI, env.APP_URL);
+      return handleBidAnalysisRequest(request, env.DB, (headers) => getNativeRequestSession(headers, env), env.AI, env.APP_URL);
     }
 
     if (url.pathname === "/__bidlens-ai/chat" && request.method === "OPTIONS") {
       return privateCorsPreflight(request, env, "POST, OPTIONS", "Authorization, Content-Type");
     }
     if (url.pathname === "/__bidlens-ai/chat") {
-      return handleAssistantChat(request, env.DB, env.AI, (headers) => getRequestSession(headers, env), env.APP_URL);
+      return handleAssistantChat(request, env.DB, env.AI, (headers) => getNativeRequestSession(headers, env), env.APP_URL);
     }
 
     if (
@@ -422,7 +409,7 @@ export default {
           env.DB,
           organizationId,
           documentId,
-          (headers) => getRequestSession(headers, env),
+          (headers) => getNativeRequestSession(headers, env),
           env.APP_URL,
         );
       } catch (error) {
@@ -459,7 +446,7 @@ export default {
           env.DB,
           request.headers,
           organizationId,
-          (headers) => getRequestSession(headers, env),
+          (headers) => getNativeRequestSession(headers, env),
         );
         return json(result.body, result.status);
       } catch {
