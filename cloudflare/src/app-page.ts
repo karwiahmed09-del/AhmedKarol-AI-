@@ -149,7 +149,7 @@ async function loadDocuments(){
  (data.data||[]).forEach(d=>{
   const row=node("div",undefined,"item");row.append(node("strong",d.file_name),node("p",String(d.byte_size)+" bytes · "+d.created_at));
   const actions=node("div",undefined,"row");
-  const download=node("button",tr("download"),"secondary");download.onclick=async()=>{try{const response=await fetch("/api/organizations/"+encodeURIComponent(state.org.id)+"/documents/"+encodeURIComponent(d.id),{credentials:"same-origin"});if(!response.ok)throw new Error("Download failed");const blob=await response.blob();const href=URL.createObjectURL(blob);const a=node("a",tr("download"));a.href=href;a.download=d.file_name;a.click();setTimeout(()=>URL.revokeObjectURL(href),1000)}catch(e){status("global-status",e.message,true)}};
+  const download=node("button",tr("download"),"secondary");download.onclick=async()=>{try{const response=await fetch("/api/organizations/"+encodeURIComponent(state.org.id)+"/documents/"+encodeURIComponent(d.id),{credentials:"same-origin"});if(!response.ok)throw new Error("Download failed");const blob=await response.blob();const href=URL.createObjectURL(blob);const a=node("a",tr("download"));a.href=href;a.download=d.file_name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000)}catch(e){status("global-status",e.message,true)}};
   const del=node("button",tr("delete"),"danger");del.onclick=async()=>{if(!confirm(tr("confirmDelete")))return;try{await request("/api/organizations/"+encodeURIComponent(state.org.id)+"/documents/"+encodeURIComponent(d.id),{method:"DELETE"});await loadDocuments()}catch(e){status("global-status",e.message,true)}};
   const analyze=node("button","Analyze","secondary");
   analyze.onclick=async()=>{
