@@ -99,8 +99,13 @@ export function extractSupportedText(fileName: string, bytes: Uint8Array): { tex
   };
 }
 
+function categoriesForEvidence(excerpt: string): string[] {
+  // A single source sentence can impose several independent conditions.
+  return [...new Set(CATEGORY_RULES.filter(([, pattern]) => pattern.test(excerpt)).map(([category]) => category))];
+}
+
 function categoryForEvidence(excerpt: string): string | null {
-  return CATEGORY_RULES.find(([, pattern]) => pattern.test(excerpt))?.[0] ?? null;
+  return categoriesForEvidence(excerpt)[0] ?? null;
 }
 
 function validateAiRows(value: unknown, source: string, fileName: string): Array<Record<string, unknown>> {
@@ -147,17 +152,20 @@ export async function analyzeExtractedText(
     if (line.length < 12) continue;
     // Exclude numbered section labels and heading-only lines; they are not bidder obligations.
     if (line.length < 90 && /[:：]$/.test(line) && /^(?:[\\d٠-٩]+[.)\\-–]?\\s*)?(?:شروط|المواصفات|الوثائق|الأجل|آخر أجل|التزامات|ضمانات|conditions|spécifications|documents|deadline)\\b/i.test(line)) continue;
-    const category = categoryForEvidence(line);
-    if (!category || seen.has(`${category}:${line.toLocaleLowerCase()}`)) continue;
-    seen.add(`${category}:${line.toLocaleLowerCase()}`);
-    requirements.push({
-      id: `REQ-${String(requirements.length + 1).padStart(3, "0")}`,
-      category,
-      description: line.slice(0, 500),
-      mandatory: MANDATORY.test(line),
-      evidence: { document: fileName, page: null, excerpt: line.slice(0, 700) },
-      status: "unverified",
-    });
+    const categories = categoriesForEvidence(line);
+    for (const category of categories) {
+      const key = `${category}:${line.toLocaleLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      requirements.push({
+        id: `REQ-${String(requirements.length + 1).padStart(3, "0")}`,
+        category,
+        description: line.slice(0, 500),
+        mandatory: MANDATORY.test(line),
+        evidence: { document: fileName, page: null, excerpt: line.slice(0, 700) },
+        status: "unverified",
+      });
+    }
   }
 
   let aiStatus = "not_configured";
