@@ -14,6 +14,7 @@ import { publicSearchPage } from "./public-search-page.ts";
 import { legacyMigrationPage } from "./legacy-migration-page.ts";
 import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
 import { handleOrganizations, handleCompanyCapabilityProfile } from "./workspace.ts";
+import { handleSavedSearches, handleNotificationPreferences } from "./saved-searches.ts";
 
 export interface Env {
   DB: D1Database;
@@ -327,6 +328,22 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health/live") {
       return json({ status: "ok", service: "bidlens-ai-cloudflare-dev", runtime: "cloudflare-workers" });
+    }
+
+    if (url.pathname === "/api/saved-searches") {
+      try {
+        return await handleSavedSearches(request, env.DB, (headers) => getNativeRequestSession(headers, env));
+      } catch {
+        return json({ error: "Saved searches service unavailable" }, 503);
+      }
+    }
+
+    if (url.pathname === "/api/notification-preferences") {
+      try {
+        return await handleNotificationPreferences(request, env.DB, (headers) => getNativeRequestSession(headers, env));
+      } catch {
+        return json({ error: "Notification preferences unavailable" }, 503);
+      }
     }
 
     if (url.pathname === "/api/organizations") {
