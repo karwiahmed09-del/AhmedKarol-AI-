@@ -18,6 +18,7 @@ import { handleAlertEvents } from "./alerts.ts";
 import { appPage } from "./app-page.ts";
 import { handleOrganizationTeam, acceptOrganizationInvitation } from "./team.ts";
 import { handleUserProfile, handlePublicPlans, handleOrganizationSubscription } from "./account-routes.ts";
+import { handleTenderAssessment } from "./tender-assessments.ts";
 
 export interface Env {
   DB: D1Database;
@@ -351,6 +352,11 @@ export default {
       } catch {
         return json({ error: "Organization workspace unavailable" }, 503);
       }
+    }
+
+    if (url.pathname === "/api/tender-assessments") {
+      try { return await handleTenderAssessment(request, env.DB, null, (headers) => getNativeRequestSession(headers, env)); }
+      catch { return json({ error: "Tender assessment service unavailable" }, 503); }
     }
 
     if (url.pathname === "/api/profile") {
