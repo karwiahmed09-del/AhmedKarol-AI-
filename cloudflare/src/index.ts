@@ -133,6 +133,15 @@ function boundedInteger(value: string | null, fallback: number, max: number): nu
   return Math.min(parsed, max);
 }
 
+async function getNativeRequestSession(headers: Headers, env: Env) {
+  if (!env.BETTER_AUTH_SECRET || !env.APP_URL) return null;
+  try {
+    return await createAuth(env).api.getSession({ headers });
+  } catch {
+    return null;
+  }
+}
+
 async function getRequestSession(headers: Headers, env: Env) {
   if (env.BETTER_AUTH_SECRET && env.APP_URL) {
     try {
@@ -322,7 +331,7 @@ export default {
 
     if (url.pathname === "/api/organizations") {
       try {
-        return await handleOrganizations(request, env.DB, (headers) => getRequestSession(headers, env));
+        return await handleOrganizations(request, env.DB, (headers) => getNativeRequestSession(headers, env));
       } catch {
         return json({ error: "Organization workspace unavailable" }, 503);
       }
@@ -338,7 +347,7 @@ export default {
       }
       try {
         return await handleCompanyCapabilityProfile(
-          request, env.DB, organizationId, (headers) => getRequestSession(headers, env),
+          request, env.DB, organizationId, (headers) => getNativeRequestSession(headers, env),
         );
       } catch {
         return json({ error: "Company profile service unavailable" }, 503);
