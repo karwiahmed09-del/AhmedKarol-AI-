@@ -202,9 +202,10 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
   const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken : "";
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256 || captchaToken.length < 20 || captchaToken.length > 2048) {
+  if (!isValidEmailAddress(email) || password.length < 8 || password.length > 256 || captchaToken.length < 20 || captchaToken.length > 2048) {
     return json({ error: "Invalid email or password" }, 400);
   }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   if (!env.TURNSTILE_SECRET) return json({ error: "Security verification is not configured" }, 503);
   try {
     const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
@@ -223,7 +224,6 @@ async function handleLegacyPasswordMigration(request: Request, env: Env): Promis
   }
 
   const now = Date.now();
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email + "\0" + ip));
   const rateKey = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const prior = await env.DB.prepare("SELECT attempts, window_started_at, blocked_until FROM legacy_password_migration_attempts WHERE key = ?")
