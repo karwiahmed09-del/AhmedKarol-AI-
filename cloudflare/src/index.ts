@@ -656,9 +656,9 @@ export default {
   scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     ctx.waitUntil(
       (async () => {
-        const recent = await syncTedRecentOpportunities(env.DB, new Date(), fetch, 20);
+        const recent = await syncTedRecentOpportunities(env.DB, new Date(), fetch, 15);
         console.log(JSON.stringify({ event: "ted_recent_refresh", ...recent }));
-        const sync = await syncTedOpportunities(env.DB, new Date(), fetch, 20);
+        const sync = await syncTedOpportunities(env.DB, new Date(), fetch, 15);
         // Expiry runs only after the full historical TED cursor completes.
         const closed = sync.cycle_completed
           ? await closeExpiredOpportunities(env.DB, new Date(), "TED")
