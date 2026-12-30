@@ -202,8 +202,7 @@ test("TED newest-notice refresh ignores any saved backfill cursor", async () => 
       "UPDATE ted_sync_state SET windows_json = ?, page_number = 9, pages_processed = 8, notices_processed = 800, expected_notices = 1000 WHERE id = 1",
     ).run(JSON.stringify({ iterationNextToken: "old-backfill-token", query: "publication-date>=20161001 SORT BY publication-date DESC" }));
     sqlite.prepare(
-      "INSERT INTO ted_sync_state (id, windows_json, page_number, pages_processed, notices_processed, expected_notices) " +
-      "VALUES (2, ?, 9, 8, 800, 1000)",
+      "UPDATE ted_recent_sync_state SET windows_json = ?, page_number = 9, pages_processed = 8, notices_processed = 800, expected_notices = 1000 WHERE id = 1",
     ).run(JSON.stringify({ iterationNextToken: "old-backfill-token", query: "publication-date>=20161001 SORT BY publication-date DESC" }));
     let requested;
     const fetcher = async (_url, init) => {
@@ -216,7 +215,7 @@ test("TED newest-notice refresh ignores any saved backfill cursor", async () => 
     assert.equal(requested.query, "publication-date>=today(-2) SORT BY publication-date DESC");
     assert.equal("iterationNextToken" in requested, false);
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED'").get().count, 1);
-    assert.equal(sqlite.prepare("SELECT windows_json FROM ted_sync_state WHERE id=2").get().windows_json, null);
+    assert.equal(sqlite.prepare("SELECT windows_json FROM ted_recent_sync_state WHERE id=1").get().windows_json, null);
   } finally {
     sqlite.close();
   }
