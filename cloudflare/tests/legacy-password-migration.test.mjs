@@ -61,9 +61,10 @@ test("legacy password migration rejects breached passwords before Supabase authe
     const payload = await response.json();
     assert.equal(response.status, 400);
     assert.match(payload.error, /data breaches/i);
-    assert.equal(calls.length, 1);
-    assert.match(calls[0], /^https:\/\/api\.pwnedpasswords\.com\/range\/[0-9A-F]{5}$/);
-    assert.equal(calls[0].includes(password), false);
+    assert.equal(calls.length, 2);
+    assert.match(calls[0], /turnstile\/v0\/siteverify$/);
+    assert.match(calls[1], /^https:\/\/api\.pwnedpasswords\.com\/range\/[0-9A-F]{5}$/);
+    assert.equal(calls[1].includes(password), false);
     assert.equal(DB.statements.some((sql) => sql.includes('FROM "user"')), false);
   } finally {
     globalThis.fetch = originalFetch;
