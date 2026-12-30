@@ -16,6 +16,7 @@ import { handleOrganizations, handleCompanyCapabilityProfile } from "./workspace
 import { handleSavedSearches, handleNotificationPreferences } from "./saved-searches.ts";
 import { handleAlertEvents } from "./alerts.ts";
 import { appPage } from "./app-page.ts";
+import { handleOrganizationTeam, acceptOrganizationInvitation } from "./team.ts";
 
 export interface Env {
   DB: D1Database;
@@ -349,6 +350,24 @@ export default {
       } catch {
         return json({ error: "Organization workspace unavailable" }, 503);
       }
+    }
+
+    if (url.pathname === "/api/invitations/accept") {
+      try { return await acceptOrganizationInvitation(request, env.DB, (headers) => getNativeRequestSession(headers, env)); }
+      catch { return json({ error: "Invitation service unavailable" }, 503); }
+    }
+
+    const teamMatch = url.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/(?:team(?:\\/([^/]+))?|invitations(?:\\/([^/]+))?)$/);
+    if (teamMatch) {
+      let organizationId: string;
+      try { organizationId = decodeURIComponent(teamMatch[1]); }
+      catch { return json({ error: "Not found" }, 404); }
+      const memberUserId = teamMatch[2] ? decodeURIComponent(teamMatch[2]) : null;
+      const invitationId = teamMatch[3] ? decodeURIComponent(teamMatch[3]) : null;
+      try {
+        return await handleOrganizationTeam(request, env.DB, organizationId, invitationId, memberUserId,
+          (headers) => getNativeRequestSession(headers, env), env.APP_URL);
+      } catch { return json({ error: "Team service unavailable" }, 503); }
     }
 
     const companyProfileMatch = url.pathname.match(/^\/api\/organizations\/([^/]+)\/company-profile$/);
