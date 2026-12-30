@@ -361,7 +361,7 @@ export default {
       try { return await handlePublicPlans(request, env.DB); }
       catch { return json({ error: "Plans service unavailable" }, 503); }
     }
-    const subscriptionMatch = url.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/subscription$/);
+    const subscriptionMatch = url.pathname.match(/^\/api\/organizations\/([^/]+)\/subscription$/);
     if (subscriptionMatch) {
       let organizationId: string;
       try { organizationId = decodeURIComponent(subscriptionMatch[1]); }
