@@ -136,12 +136,14 @@ function normalizeTedNotice(item: Record<string, unknown>, now: Date): TedNotice
   };
 }
 
-function parseTedCursor(value: string | null): string | null {
+function parseTedCursor(value: string | null, query: string): string | null {
   if (!value) return null;
   try {
     const parsed = JSON.parse(value) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const token = (parsed as Record<string, unknown>).iterationNextToken;
+    const cursor = parsed as Record<string, unknown>;
+    if (cursor.query !== query) return null;
+    const token = cursor.iterationNextToken;
     return typeof token === "string" && token.length > 0 ? token : null;
   } catch {
     return null;
@@ -253,7 +255,7 @@ export async function syncTedOpportunities(
       "FROM ted_sync_state WHERE id = 1"
     ).first<TedSyncState>();
 
-    const storedCursor = parseTedCursor(state?.windows_json ?? null);
+    const storedCursor = parseTedCursor(state?.windows_json ?? null, TED_QUERY);
     const hasStoredCursor = storedCursor !== null;
     let iterationNextToken = storedCursor;
     let cycleStartedAt = hasStoredCursor ? (state?.cycle_started_at || startedAt) : startedAt;
@@ -325,7 +327,7 @@ export async function syncTedOpportunities(
         "pages_processed = ?, notices_processed = ?, expected_notices = ?, last_status = 'running', " +
         "last_error = NULL WHERE id = 1 AND last_started_at = ?"
       ).bind(
-        JSON.stringify({ iterationNextToken }),
+        JSON.stringify({ iterationNextToken, query: TED_QUERY }),
         pageNumber,
         cycleStartedAt,
         cyclePages,
@@ -463,7 +465,7 @@ export async function syncTedRecentOpportunities(
       "last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), last_status = ?, " +
       "last_error = NULL, lock_until = NULL WHERE id = 2 AND last_started_at = ?",
     ).bind(
-      nextToken ? JSON.stringify({ iterationNextToken: nextToken }) : null,
+      nextToken ? JSON.stringify({ iterationNextToken: nextToken, query: TED_RECENT_QUERY }) : null,
       pagesProcessed + 1,
       cycleCompleted ? null : startedAt,
       pagesProcessed,
