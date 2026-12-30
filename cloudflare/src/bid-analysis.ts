@@ -104,12 +104,12 @@ function parseArabicDeadline(text: string): { date: string; time: string | null 
     "ماي":5,"مايو":5,"جوان":6,"يونيو":6,"جويلية":7,"يوليو":7,"أوت":8,"اغسطس":8,"أغسطس":8,
     "سبتمبر":9,"أكتوبر":10,"اكتوبر":10,"نوفمبر":11,"ديسمبر":12
   };
-  const m = text.match(/(?:آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|deadline|date limite|closing date)[^\\n]{0,100}?([0-3]?\\d)\\s+(جانفي|يناير|فيفري|فبراير|مارس|أفريل|ابريل|أبريل|ماي|مايو|جوان|يونيو|جويلية|يوليو|أوت|اغسطس|أغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\\s+(20\\d{2})/i);
+  const m = text.match(/(?:آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|deadline|date limite|closing date)[^\n]{0,100}?([0-3]?\d)\s+(جانفي|يناير|فيفري|فبراير|مارس|أفريل|ابريل|أبريل|ماي|مايو|جوان|يونيو|جويلية|يوليو|أوت|اغسطس|أغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\s+(20\d{2})/i);
   if (!m) return null;
   const day=Number(m[1]), month=months[m[2]], year=Number(m[3]);
   const d=new Date(Date.UTC(year,month-1,day));
   if(d.getUTCFullYear()!==year||d.getUTCMonth()!==month-1||d.getUTCDate()!==day)return null;
-  const tm=text.match(/(?:الساعة|على الساعة)\\s*(\\d{1,2})(?:[:h.](\\d{2}))?\\s*(صباحاً|صباحا|مساءً|مساء)?/i);
+  const tm=text.match(/(?:الساعة|على الساعة)\s*(\d{1,2})(?:[:h.](\d{2}))?\s*(صباحاً|صباحا|مساءً|مساء)?/i);
   let hour=tm?Number(tm[1]):NaN; const minute=tm?Number(tm[2]||0):0;
   if(tm&&/مساء/.test(tm[3]||"")&&hour<12)hour+=12;
   if(tm&&/صباح/.test(tm[3]||"")&&hour===12)hour=0;
@@ -218,7 +218,7 @@ export async function analyzeExtractedText(
       ? "tender_notice"
       : "procurement_document";
   const deadlineLine = lines.find((line) => /deadline|closing|submission|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|réception des offres|remise des offres/i.test(line));
-  const dateMatch = deadlineLine?.match(/\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b|\\b(\\d{1,2})[./-](\\d{1,2})[./-](20\\d{2})\\b/);
+  const dateMatch = deadlineLine?.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b|\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/);
   let deadline: string | null = null;
   let deadlineTime: string | null = null;
   if (dateMatch) {
