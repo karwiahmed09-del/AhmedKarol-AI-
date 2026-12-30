@@ -62,3 +62,18 @@ test("tender text endpoint enforces request and text size limits", async () => {
   }), {}, context);
   assert.equal(tooLargeBody.status, 413);
 });
+
+test("tender text endpoint parses Tunisian Arabic month names when the date is on the next line", async () => {
+  const response = await worker.fetch(new Request("https://worker.test/api/tools/tender-analysis", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      file_name: "tender-ar.txt",
+      text: "طلب عروض عدد 15/2026\\n7. آخر أجل لقبول العروض:\\n15 فيفري 2027، على الساعة 10:00 صباحاً.",
+    }),
+  }), {}, context);
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.data.deadline, "2027-02-15");
+  assert.equal(payload.data.risks.some((risk) => risk.code === "DEADLINE_NOT_FOUND"), false);
+});
