@@ -17,6 +17,7 @@ import { handleSavedSearches, handleNotificationPreferences } from "./saved-sear
 import { handleAlertEvents } from "./alerts.ts";
 import { appPage } from "./app-page.ts";
 import { handleOrganizationTeam, acceptOrganizationInvitation } from "./team.ts";
+import { handleUserProfile, handlePublicPlans, handleOrganizationSubscription } from "./account-routes.ts";
 
 export interface Env {
   DB: D1Database;
@@ -350,6 +351,23 @@ export default {
       } catch {
         return json({ error: "Organization workspace unavailable" }, 503);
       }
+    }
+
+    if (url.pathname === "/api/profile") {
+      try { return await handleUserProfile(request, env.DB, (headers) => getNativeRequestSession(headers, env)); }
+      catch { return json({ error: "Profile service unavailable" }, 503); }
+    }
+    if (url.pathname === "/api/plans") {
+      try { return await handlePublicPlans(request, env.DB); }
+      catch { return json({ error: "Plans service unavailable" }, 503); }
+    }
+    const subscriptionMatch = url.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/subscription$/);
+    if (subscriptionMatch) {
+      let organizationId: string;
+      try { organizationId = decodeURIComponent(subscriptionMatch[1]); }
+      catch { return json({ error: "Not found" }, 404); }
+      try { return await handleOrganizationSubscription(request, env.DB, organizationId, (headers) => getNativeRequestSession(headers, env)); }
+      catch { return json({ error: "Subscription service unavailable" }, 503); }
     }
 
     if (url.pathname === "/api/invitations/accept") {
