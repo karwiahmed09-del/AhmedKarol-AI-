@@ -13,6 +13,10 @@ const migration = readFileSync(
   new URL("../migrations/0004_ted_sync_state.sql", import.meta.url),
   "utf8",
 );
+const recentMigration = readFileSync(
+  new URL("../migrations/0011_ted_recent_sync_state.sql", import.meta.url),
+  "utf8",
+);
 
 function realSqliteD1() {
   const sqlite = new DatabaseSync(":memory:");
@@ -25,6 +29,7 @@ function realSqliteD1() {
     "UNIQUE (source, source_id))"
   );
   sqlite.exec(migration);
+  sqlite.exec(recentMigration);
 
   const db = {
     prepare(sql) {
