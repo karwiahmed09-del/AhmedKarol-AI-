@@ -271,6 +271,10 @@ export async function syncTedOpportunities(
       }
 
       const page = await fetchTedPage(fetcher, iterationNextToken);
+      const nextToken = page.iterationNextToken;
+      if (nextToken && (nextToken === iterationNextToken || seenTokens.has(nextToken))) {
+        throw new Error("TED Search API returned a repeated iteration token.");
+      }
       if (cyclePages === 0) expectedNotices = page.totalNoticeCount;
 
       const normalized = page.notices
@@ -303,12 +307,8 @@ export async function syncTedOpportunities(
 
       pagesProcessed += 1;
       cyclePages += 1;
-      const nextToken = page.iterationNextToken;
       const done = page.notices.length === 0 || !nextToken;
       if (!done) {
-        if (nextToken === iterationNextToken || seenTokens.has(nextToken)) {
-          throw new Error("TED Search API returned a repeated iteration token.");
-        }
         seenTokens.add(nextToken);
         iterationNextToken = nextToken;
         pageNumber += 1;
