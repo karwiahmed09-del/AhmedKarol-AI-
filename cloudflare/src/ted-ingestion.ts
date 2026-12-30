@@ -1,13 +1,6 @@
-interface TedWindow {
-  region: string;
-  total: number | null;
-}
-
 interface TedSyncState {
   windows_json: string | null;
-  window_index: number;
   page_number: number;
-  window_total: number | null;
   cycle_started_at: string | null;
   pages_processed: number;
   notices_processed: number;
@@ -29,18 +22,50 @@ interface TedNotice {
   status: "open" | "closed" | "review_required";
 }
 
+interface TedPage {
+  notices: Record<string, unknown>[];
+  totalNoticeCount: number;
+  iterationNextToken: string | null;
+}
+
+const TED_SEARCH_URL = "https://api.ted.europa.eu/v3/notices/search";
+const TED_QUERY = "publication-date>=20161001";
+const TED_PAGE_SIZE = 100;
+const TED_FIELDS = [
+  "publication-number",
+  "notice-title",
+  "buyer-name",
+  "buyer-country",
+  "place-performance-country-proc",
+  "publication-date",
+  "deadline-receipt-tender-date-lot",
+  "estimated-value-proc",
+  "estimated-value-cur-proc",
+  "classification-cpv",
+  "description-proc",
+  "additional-information",
+];
+
 function first(value: unknown): string {
   if (value == null) return "";
   if (Array.isArray(value)) return first(value[0]);
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
-    for (const key of ["eng", "en", "fra", "fre", "deu", "English"]) {
+    for (const key of ["eng", "en", "fra", "fre", "deu", "ita", "spa", "ara", "English"]) {
       if (record[key]) return first(record[key]);
     }
     const values = Object.values(record);
     return values.length ? first(values[0]) : "";
   }
   return String(value).trim();
+}
+
+function values(value: unknown): string[] {
+  if (value == null) return [];
+  if (Array.isArray(value)) return value.flatMap(values);
+  if (typeof value === "object") return Object.values(value as Record<string, unknown>).flatMap(values);
+  const text = String(value).trim();
+  return text ? [text] : [];
 }
 
 export function normalizeTedDeadline(value: string): string {
@@ -58,90 +83,122 @@ export function tedDeadlineTimestamp(value: string): number {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
-function normalizeSupabaseOpportunity(item: Record<string, unknown>): TedNotice | null {
-  const id = first(item.source_id);
+function selectTenderDeadline(value: unknown, now: Date): string {
+  const candidates = values(value)
+    .map(normalizeTedDeadline)
+    .filter((candidate) => Number.isFinite(tedDeadlineTimestamp(candidate)));
+  if (!candidates.length) return "";
+  const future = candidates
+    .filter((candidate) => tedDeadlineTimestamp(candidate) >= now.getTime())
+    .sort((a, b) => tedDeadlineTimestamp(a) - tedDeadlineTimestamp(b));
+  if (future.length) return future[0];
+  return candidates.sort((a, b) => tedDeadlineTimestamp(b) - tedDeadlineTimestamp(a))[0];
+}
+
+function normalizeTedNotice(item: Record<string, unknown>, now: Date): TedNotice | null {
+  const id = first(item["publication-number"]);
   if (!id) return null;
-  const deadline = normalizeTedDeadline(first(item.deadline));
-  const suppliedStatus = first(item.status);
-  const status = ["open", "closed", "review_required"].includes(suppliedStatus)
-    ? suppliedStatus as TedNotice["status"]
-    : !deadline || !Number.isFinite(tedDeadlineTimestamp(deadline))
-      ? "review_required"
-      : "open";
+
+  const deadline = selectTenderDeadline(
+    item["deadline-receipt-tender-date-lot"] ?? item.deadline,
+    now,
+  );
+  const deadlineTimestamp = deadline ? tedDeadlineTimestamp(deadline) : Number.NaN;
+  const status: TedNotice["status"] = !deadline || !Number.isFinite(deadlineTimestamp)
+    ? "review_required"
+    : deadlineTimestamp >= now.getTime()
+      ? "open"
+      : "closed";
+
+  const estimatedValue = first(item["estimated-value-proc"]);
+  const currency = first(item["estimated-value-cur-proc"]);
+  const value = estimatedValue
+    ? estimatedValue + (currency ? " " + currency : "")
+    : "";
+
+  const cpv = Array.from(new Set(values(item["classification-cpv"]))).join(", ");
+  const description = first(item["description-proc"]) || first(item["additional-information"]);
 
   return {
     source: "TED",
     source_id: id,
-    title: first(item.title) || "TED notice " + id,
-    buyer: first(item.buyer),
-    category: first(item.category),
-    region: first(item.region),
-    published_at: first(item.published_at),
+    title: first(item["notice-title"]) || "TED notice " + id,
+    buyer: first(item["buyer-name"]),
+    category: cpv.slice(0, 500),
+    region: first(item["place-performance-country-proc"]) || first(item["buyer-country"]),
+    published_at: first(item["publication-date"]),
     deadline,
-    estimated_value: first(item.estimated_value),
-    url: first(item.url) || "https://ted.europa.eu/en/notice/" + encodeURIComponent(id),
-    summary: first(item.summary) || "Public TED notice. Verify the official notice and all lot deadlines before bidding.",
+    estimated_value: value.slice(0, 120),
+    url: "https://ted.europa.eu/en/notice/" + encodeURIComponent(id),
+    summary: (description || "Public TED notice. Verify the official notice and all lot deadlines before bidding.").slice(0, 2000),
     status,
   };
 }
 
-async function createWindows(db: D1Database): Promise<TedWindow[]> {
-  const result = await db.prepare(
-    "SELECT DISTINCT region FROM opportunities WHERE source = 'TED' " +
-    "AND region IS NOT NULL AND trim(region) <> '' ORDER BY region"
-  ).all<{ region: string }>();
-  const regions = Array.from(new Set((result.results ?? [])
-    .map((row) => String(row.region || "").trim())
-    .filter(Boolean)));
-  // The unfiltered first page captures newly appearing regions; existing regions
-  // are then paged independently so the public search endpoint's 10k offset cap
-  // does not truncate the complete current mirror.
-  return [{ region: "", total: null }, ...regions.map((region) => ({ region, total: null }))];
+function parseTedCursor(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const token = (parsed as Record<string, unknown>).iterationNextToken;
+    return typeof token === "string" && token.length > 0 ? token : null;
+  } catch {
+    return null;
+  }
 }
 
-async function fetchSupabaseTedPage(
+async function fetchTedPage(
   fetcher: typeof fetch,
-  supabaseUrl: string,
-  publishableKey: string,
-  region: string,
-  page: number,
-): Promise<{ notices: Record<string, unknown>[]; total: number }> {
-  const endpoint = new URL("/functions/v1/bidlens-api", supabaseUrl);
-  endpoint.searchParams.set("action", "search");
-  endpoint.searchParams.set("source", "TED");
-  endpoint.searchParams.set("limit", "100");
-  endpoint.searchParams.set("offset", String((page - 1) * 100));
-  if (region) endpoint.searchParams.set("region", region);
+  iterationNextToken: string | null,
+): Promise<TedPage> {
+  const body: Record<string, unknown> = {
+    query: TED_QUERY,
+    fields: TED_FIELDS,
+    limit: TED_PAGE_SIZE,
+    scope: "ACTIVE",
+    checkQuerySyntax: false,
+    paginationMode: "ITERATION",
+    onlyLatestVersions: true,
+  };
+  if (iterationNextToken) body.iterationNextToken = iterationNextToken;
 
   let lastError: unknown;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      const response = await fetcher(endpoint.toString(), {
-        method: "GET",
+      const response = await fetcher(TED_SEARCH_URL, {
+        method: "POST",
         headers: {
           "Accept": "application/json",
-          "apikey": publishableKey,
+          "Content-Type": "application/json",
           "User-Agent": "BidLensAI/1.0",
         },
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(30_000),
       });
+
       if (response.ok) {
         const payload = await response.json() as Record<string, unknown>;
-        if (payload.status !== "ok") throw new Error("Supabase public TED search returned a non-ok status.");
-        const notices = Array.isArray(payload.opportunities)
-          ? payload.opportunities.filter((value): value is Record<string, unknown> => Boolean(value) && typeof value === "object")
-          : [];
-        return { notices, total: Math.max(0, Number(payload.count || 0)) };
+        if (payload.timedOut === true) throw new Error("TED Search API timed out the query.");
+        if (!Array.isArray(payload.notices)) throw new Error("TED Search API returned an invalid notices collection.");
+        const notices = payload.notices.filter(
+          (value): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value),
+        );
+        const totalNoticeCount = Math.max(0, Number(payload.totalNoticeCount || 0));
+        const nextToken = typeof payload.iterationNextToken === "string" && payload.iterationNextToken.length > 0
+          ? payload.iterationNextToken
+          : null;
+        return { notices, totalNoticeCount, iterationNextToken: nextToken };
       }
 
-      const body = (await response.text()).slice(0, 500);
+      const responseBody = (await response.text()).slice(0, 500);
       const retryable = [429, 500, 502, 503, 504].includes(response.status);
       const retryAfter = response.headers.get("retry-after") || "";
       if (!retryable || attempt === 3) {
-        lastError = new Error("Supabase TED mirror HTTP " + response.status +
-          (retryAfter ? " (retry-after=" + retryAfter + ")" : "") + ": " + body);
+        lastError = new Error("TED Search API HTTP " + response.status +
+          (retryAfter ? " (retry-after=" + retryAfter + ")" : "") + ": " + responseBody);
         break;
       }
+
       const retrySeconds = Number(retryAfter);
       const retryDate = Date.parse(retryAfter);
       const retryDelay = Number.isFinite(retrySeconds) && retrySeconds > 0
@@ -156,13 +213,12 @@ async function fetchSupabaseTedPage(
       await new Promise((resolve) => setTimeout(resolve, Math.min(8_000, 1_000 * (2 ** attempt))));
     }
   }
-  throw new Error("Supabase TED mirror request failed: " + String(lastError).slice(0, 700));
+
+  throw new Error("TED Search API request failed: " + String(lastError).slice(0, 700));
 }
 
 export async function syncTedOpportunities(
   db: D1Database,
-  supabaseUrl: string,
-  publishableKey: string,
   now = new Date(),
   fetcher: typeof fetch = fetch,
   maxPagesPerRun = 5,
@@ -175,11 +231,12 @@ export async function syncTedOpportunities(
 }> {
   await db.prepare("INSERT OR IGNORE INTO ted_sync_state (id) VALUES (1)").run();
   const startedAt = now.toISOString();
-  const lockUntil = new Date(now.getTime() + 12 * 60 * 1000).toISOString();
+  const initialLockUntil = new Date(now.getTime() + 12 * 60 * 1000).toISOString();
   const lock = await db.prepare(
     "UPDATE ted_sync_state SET lock_until = ?, last_started_at = ? " +
     "WHERE id = 1 AND (lock_until IS NULL OR lock_until < ?)"
-  ).bind(lockUntil, startedAt, startedAt).run();
+  ).bind(initialLockUntil, startedAt, startedAt).run();
+
   if (Number(lock.meta?.changes ?? 0) !== 1) {
     return { status: "locked", pages_processed: 0, notices_processed: 0, cycle_completed: false, expected_notices: 0 };
   }
@@ -189,53 +246,41 @@ export async function syncTedOpportunities(
   let cycleCompleted = false;
 
   try {
-    let state = await db.prepare(
-      "SELECT windows_json, window_index, page_number, window_total, cycle_started_at, " +
-      "pages_processed, notices_processed, expected_notices FROM ted_sync_state WHERE id = 1"
+    const state = await db.prepare(
+      "SELECT windows_json, page_number, cycle_started_at, pages_processed, notices_processed, expected_notices " +
+      "FROM ted_sync_state WHERE id = 1"
     ).first<TedSyncState>();
 
-    let windows: TedWindow[];
-    if (!state?.windows_json) {
-      windows = await createWindows(db);
-      state = {
-        windows_json: JSON.stringify(windows),
-        window_index: 1,
-        page_number: 1,
-        window_total: null,
-        cycle_started_at: startedAt,
-        pages_processed: 0,
-        notices_processed: 0,
-        expected_notices: 0,
-      };
-    } else {
-      windows = JSON.parse(state.windows_json) as TedWindow[];
-    }
+    const storedCursor = parseTedCursor(state?.windows_json ?? null);
+    const hasStoredCursor = storedCursor !== null;
+    let iterationNextToken = storedCursor;
+    let cycleStartedAt = hasStoredCursor ? (state?.cycle_started_at || startedAt) : startedAt;
+    let cyclePages = hasStoredCursor ? Number(state?.pages_processed || 0) : 0;
+    let cycleNotices = hasStoredCursor ? Number(state?.notices_processed || 0) : 0;
+    let expectedNotices = hasStoredCursor ? Number(state?.expected_notices || 0) : 0;
+    let pageNumber = hasStoredCursor ? Math.max(1, Number(state?.page_number || 1)) : 1;
+    const seenTokens = new Set<string>();
 
-    let windowIndex = Number(state.window_index || 1);
-    let pageNumber = Number(state.page_number || 1);
-    let windowTotal = state.window_total === null ? null : Number(state.window_total);
-    let cyclePages = Number(state.pages_processed || 0);
-    let cycleNotices = Number(state.notices_processed || 0);
-    let expectedNotices = Number(state.expected_notices || 0);
-
-    for (let count = 0; count < Math.max(1, Math.min(maxPagesPerRun, 5)); count += 1) {
-      const currentWindow = windows[windowIndex - 1];
-      if (!currentWindow) throw new Error("TED sync cursor is invalid.");
-
-      const pageResult = await fetchSupabaseTedPage(
-        fetcher, supabaseUrl, publishableKey, currentWindow.region, pageNumber,
-      );
-      if (currentWindow.total === null) {
-        currentWindow.total = Math.min(pageResult.total, 10_000);
-        windowTotal = currentWindow.total;
-        expectedNotices += currentWindow.total;
-      } else {
-        windowTotal = currentWindow.total;
+    const pageLimit = Math.max(1, Math.min(Number.isFinite(maxPagesPerRun) ? Math.floor(maxPagesPerRun) : 5, 20));
+    for (let count = 0; count < pageLimit; count += 1) {
+      const extendedLock = await db.prepare(
+        "UPDATE ted_sync_state SET lock_until = ? WHERE id = 1 AND last_started_at = ?"
+      ).bind(new Date(Date.now() + 12 * 60 * 1000).toISOString(), startedAt).run();
+      if (Number(extendedLock.meta?.changes ?? 0) !== 1) {
+        throw new Error("TED sync lease was lost before the next page.");
       }
 
-      const normalized = pageResult.notices
-        .map(normalizeSupabaseOpportunity)
+      const page = await fetchTedPage(fetcher, iterationNextToken);
+      const nextToken = page.iterationNextToken;
+      if (nextToken && (nextToken === iterationNextToken || seenTokens.has(nextToken))) {
+        throw new Error("TED Search API returned a repeated iteration token.");
+      }
+      if (cyclePages === 0) expectedNotices = page.totalNoticeCount;
+
+      const normalized = page.notices
+        .map((item) => normalizeTedNotice(item, now))
         .filter((item): item is TedNotice => item !== null);
+
       if (normalized.length) {
         const statements = normalized.map((item) => db.prepare(
           "INSERT INTO opportunities " +
@@ -262,48 +307,46 @@ export async function syncTedOpportunities(
 
       pagesProcessed += 1;
       cyclePages += 1;
-      const maxPage = Math.max(1, Math.ceil(Number(windowTotal || 0) / 100));
-      if (pageNumber < maxPage) {
-        pageNumber += 1;
-      } else if (windowIndex < windows.length) {
-        windowIndex += 1;
-        pageNumber = 1;
-        windowTotal = null;
-      } else {
+      if (page.notices.length === 0 || !nextToken) {
         cycleCompleted = true;
-        windows = [];
-        windowIndex = 1;
-        pageNumber = 1;
-        windowTotal = null;
+        iterationNextToken = null;
         break;
       }
 
+      seenTokens.add(nextToken);
+      iterationNextToken = nextToken;
+      pageNumber += 1;
       await db.prepare(
-        "UPDATE ted_sync_state SET windows_json = ?, window_index = ?, page_number = ?, window_total = ?, " +
-        "cycle_started_at = ?, pages_processed = ?, notices_processed = ?, expected_notices = ?, " +
-        "last_status = 'running', last_error = NULL WHERE id = 1"
+        "UPDATE ted_sync_state SET windows_json = ?, page_number = ?, cycle_started_at = ?, " +
+        "pages_processed = ?, notices_processed = ?, expected_notices = ?, last_status = 'running', " +
+        "last_error = NULL WHERE id = 1 AND last_started_at = ?"
       ).bind(
-        JSON.stringify(windows), windowIndex, pageNumber, windowTotal,
-        state.cycle_started_at || startedAt, cyclePages, cycleNotices, expectedNotices,
+        JSON.stringify({ iterationNextToken }),
+        pageNumber,
+        cycleStartedAt,
+        cyclePages,
+        cycleNotices,
+        expectedNotices,
+        startedAt,
       ).run();
     }
 
+    const finishedAt = new Date().toISOString();
     await db.prepare(
-      "UPDATE ted_sync_state SET windows_json = ?, window_index = ?, page_number = ?, window_total = ?, " +
-      "cycle_started_at = ?, pages_processed = ?, notices_processed = ?, expected_notices = ?, " +
-      "last_finished_at = ?, last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), " +
-      "last_status = 'success', last_error = NULL, lock_until = NULL WHERE id = 1"
+      "UPDATE ted_sync_state SET windows_json = ?, page_number = ?, cycle_started_at = ?, " +
+      "pages_processed = ?, notices_processed = ?, expected_notices = ?, last_finished_at = ?, " +
+      "last_cycle_completed_at = COALESCE(?, last_cycle_completed_at), last_status = 'success', " +
+      "last_error = NULL, lock_until = NULL WHERE id = 1 AND last_started_at = ?"
     ).bind(
-      cycleCompleted ? null : JSON.stringify(windows),
-      windowIndex,
+      cycleCompleted ? null : JSON.stringify({ iterationNextToken }),
       pageNumber,
-      windowTotal,
-      cycleCompleted ? null : (state.cycle_started_at || startedAt),
+      cycleCompleted ? null : cycleStartedAt,
       cyclePages,
       cycleNotices,
       expectedNotices,
+      finishedAt,
+      cycleCompleted ? finishedAt : null,
       startedAt,
-      cycleCompleted ? startedAt : null,
     ).run();
 
     return {
@@ -316,8 +359,8 @@ export async function syncTedOpportunities(
   } catch (error) {
     await db.prepare(
       "UPDATE ted_sync_state SET last_finished_at = ?, last_status = 'error', " +
-      "last_error = ?, lock_until = NULL WHERE id = 1"
-    ).bind(startedAt, String(error).slice(0, 1000)).run();
+      "last_error = ?, lock_until = NULL WHERE id = 1 AND last_started_at = ?"
+    ).bind(new Date().toISOString(), String(error).slice(0, 1000), startedAt).run();
     throw error;
   }
 }
