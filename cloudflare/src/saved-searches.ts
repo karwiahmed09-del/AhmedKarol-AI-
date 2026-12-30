@@ -50,6 +50,25 @@ export async function handleSavedSearches(request: Request, db: D1Database, sess
     ).bind(id, organizationId, uid, name, query, region, serialized, now, now).run();
     return json({ data: { id, organization_id: organizationId, name, query, region, filters, is_active: 1, created_at: now, updated_at: now } }, 201);
   }
+  if (request.method === "PUT") {
+    const id = str(url.searchParams.get("id"), 160);
+    if (!id) return json({ error: "id is required" }, 400);
+    const body = await bodyOf(request);
+    if (!body) return json({ error: "Invalid JSON request" }, 400);
+    const name = str(body.name, 120), query = str(body.query, 500), region = str(body.region, 160);
+    if (name.length < 2) return json({ error: "Search name must contain 2 to 120 characters" }, 400);
+    const filters = body.filters ?? {};
+    if (!filters || typeof filters !== "object" || Array.isArray(filters)) return json({ error: "filters must be an object" }, 400);
+    const serialized = JSON.stringify(filters);
+    if (serialized.length > 8_000) return json({ error: "Search filters are too large" }, 413);
+    const isAdmin = ["owner", "admin", "organization_admin"].includes(membership.role.toLowerCase());
+    const now = new Date().toISOString();
+    const result = await db.prepare(
+      "UPDATE saved_searches SET name = ?, query = ?, region = ?, filters = ?, updated_at = ? " +
+      "WHERE id = ? AND organization_id = ? AND (created_by = ? OR ? = 1)",
+    ).bind(name, query, region, serialized, now, id, organizationId, uid, isAdmin ? 1 : 0).run();
+    return json({ success: (result.meta?.changes ?? 0) > 0 });
+  }
   if (request.method === "DELETE") {
     const id = str(url.searchParams.get("id"), 160);
     if (!id) return json({ error: "id is required" }, 400);
