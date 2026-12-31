@@ -212,3 +212,51 @@ test("failed award detail fetch does not advance the results cursor", async () =
     db.sqlite.close();
   }
 });
+
+
+test("new results at the top cause safe overlap without skipping older offset pages", async () => {
+  const db = database();
+  try {
+    db.sqlite.prepare(
+      "INSERT INTO haicop_award_results " +
+      "(result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,source_url,verified_at) " +
+      "VALUES ('Award-100','Tender-100','','','Buyer','Attribué','awarded','https://example.test/100','2026-12-31')",
+    ).run();
+    const calls = [];
+    const fetcher = async (url) => {
+      if (url.includes("/fr/resultats?")) {
+        const parsed = new URL(url);
+        const start = Number(parsed.searchParams.get("start"));
+        calls.push(start);
+        return Response.json({
+          recordsTotal: 3,
+          recordsFiltered: 3,
+          data: start === 0
+            ? [
+                { id: "Award-100", lot: { TenderID: "Tender-100" } },
+                { id: "Award-101", lot: { TenderID: "Tender-101" } },
+              ]
+            : [{ id: "Award-102", lot: { TenderID: "Tender-102" } }],
+        });
+      }
+      if (url.endsWith("Award-101")) {
+        return new Response(makeDetail({ tender: "Tender-101", category: "Infructueux", reason: "No offer." }));
+      }
+      if (url.endsWith("Award-102")) {
+        return new Response(makeDetail({ tender: "Tender-102", category: "Annulé", reason: "Cancelled." }));
+      }
+      throw new Error("Previously imported results should not be fetched again: " + url);
+    };
+
+    const first = await syncHaicopAwardResults(db, new Date("2026-12-31T20:00:00Z"), fetcher, 2);
+    assert.equal(first.records_processed, 1);
+    assert.equal(first.next_offset, 2);
+    const second = await syncHaicopAwardResults(db, new Date("2026-12-31T20:05:00Z"), fetcher, 2);
+    assert.equal(second.records_processed, 1);
+    assert.equal(second.next_offset, 0);
+    assert.deepEqual(calls, [0, 2]);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS total FROM haicop_award_results").get().total, 3);
+  } finally {
+    db.sqlite.close();
+  }
+});
