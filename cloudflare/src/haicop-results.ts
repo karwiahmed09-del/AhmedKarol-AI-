@@ -81,6 +81,44 @@ function outcomeFromCategory(category: string): HaicopOutcome {
   return "unknown";
 }
 
+// HAICOP's public result catalogue currently exposes these category identifiers.
+// They were cross-checked against the corresponding official detail-page labels.
+const OUTCOME_BY_CATEGORY_ID: Record<number, {label:string;outcome:HaicopOutcome}> = {
+  156: {label:"Annulé",outcome:"cancelled"},
+  157: {label:"Attribué",outcome:"awarded"},
+  158: {label:"Infructueux",outcome:"unsuccessful"},
+};
+
+function normalizeListedResult(row: ResultListRow, verifiedAt: string): HaicopAwardResult {
+  const resultId = typeof row.id === "string" ? row.id : "";
+  const tenderId = typeof row.lot?.TenderID === "string" ? row.lot.TenderID : "";
+  if (!/^Award-[A-Za-z0-9-]+$/.test(resultId) || !/^Tender-[A-Za-z0-9-]+$/.test(tenderId)) {
+    throw new Error("HAICOP results listing contained an invalid award or tender identifier");
+  }
+  const categoryId = Number(row.award_category);
+  const category = OUTCOME_BY_CATEGORY_ID[categoryId] || {
+    label: "Unknown category " + String(row.award_category ?? "missing"),
+    outcome: "unknown" as const,
+  };
+  return {
+    result_id: resultId,
+    tender_source_id: tenderId,
+    lot_title: typeof row.lot?.title_fr === "string" ? row.lot.title_fr : "",
+    tender_title: typeof row.lot?.tender?.title_fr === "string" ? row.lot.tender.title_fr : "",
+    buyer: typeof row.lot?.tender?.organization?.name_fr === "string" ? row.lot.tender.organization.name_fr : "",
+    result_category: category.label,
+    outcome: category.outcome,
+    publication_date: typeof row.publication_date === "string" ? row.publication_date : "",
+    amount_ht: null,
+    amount_ttc: null,
+    currency: null,
+    awardee: null,
+    reason: null,
+    source_url: HAICOP_ORIGIN + RESULTS_PATH + "/" + resultId,
+    verified_at: verifiedAt,
+  };
+}
+
 function amountCurrency(amount: string | null): string | null {
   if (!amount) return null;
   const match = amount.match(/\b(TND|DT|USD|EUR|GBP|MAD|DZD)\b/i);
@@ -193,9 +231,9 @@ export async function syncHaicopAwardResults(
   db: HaicopResultsDatabase,
   now = new Date(),
   fetcher: typeof fetch = fetch,
-  batchSize = 10,
+  batchSize = 500,
 ): Promise<HaicopResultsSyncResult> {
-  const limit = Math.max(1, Math.min(40, Math.trunc(batchSize) || 20));
+  const limit = Math.max(1, Math.min(500, Math.trunc(batchSize) || 500));
   await db.prepare("INSERT OR IGNORE INTO haicop_results_sync_state(id) VALUES (1)").bind().run();
   const startedAt = now.toISOString();
   const lockUntil = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
@@ -228,11 +266,27 @@ export async function syncHaicopAwardResults(
     const newRows = listing.data!.filter((row) =>
       typeof row.id === "string" && !knownIds.has(row.id),
     );
-    const results: HaicopAwardResult[] = [];
-    for (let index = 0; index < newRows.length; index += 4) {
-      const group = newRows.slice(index, index + 4);
-      results.push(...await Promise.all(group.map((row) => fetchAwardResult(fetcher, row, verifiedAt))));
+    const baseResults = newRows.map((row) => normalizeListedResult(row, verifiedAt));
+    // Store the outcome for every lot from the verified catalogue code. Enrich a
+    // balanced sample of each outcome with the official detail page's reason,
+    // awardee and price fields, keeping subrequests below the Workers free limit.
+    const sampleRows: ResultListRow[] = [];
+    for (const outcome of ["awarded","unsuccessful","cancelled","unknown"] as const) {
+      const matching = newRows.filter((row) =>
+        normalizeListedResult(row, verifiedAt).outcome === outcome,
+      );
+      sampleRows.push(...matching.slice(0, outcome === "unknown" ? 1 : 4));
     }
+    const details = new Map<string, HaicopAwardResult>();
+    for (let index = 0; index < sampleRows.length; index += 4) {
+      const group = sampleRows.slice(index, index + 4);
+      const enriched = await Promise.all(group.map((row) => fetchAwardResult(fetcher, row, verifiedAt)));
+      for (const item of enriched) details.set(item.result_id, item);
+    }
+    const results = baseResults.map((base) => ({
+      ...base,
+      ...(details.get(base.result_id) || {}),
+    }));
 
     const reachedEnd = listing.data!.length === 0 || start + listing.data!.length >= total;
     const nextOffset = reachedEnd ? 0 : start + listing.data!.length;
