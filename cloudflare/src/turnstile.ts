@@ -1,10 +1,27 @@
 export type TurnstileVerification = { success: boolean; reason?: string };
 
 /**
- * Verify a browser-issued Cloudflare Turnstile token before authentication.
- * The token is supplied in a dedicated header so Better Auth's JSON payload
- * remains unchanged. Verification fails closed when the secret/provider is
- * unavailable, the token is absent, or the hostname does not match.
+ * Only credential and account-recovery mutations require a human challenge.
+ * Session lifecycle endpoints (sign-out/revoke) must remain usable without
+ * another challenge so users can always end or secure their own sessions.
+ */
+const TURNSTILE_PROTECTED_AUTH_PATHS = new Set([
+  "/api/auth/sign-in/email",
+  "/api/auth/sign-up/email",
+  "/api/auth/forget-password",
+  "/api/auth/reset-password",
+  "/api/auth/send-verification-email",
+  "/api/auth/change-password",
+]);
+
+export function requiresTurnstileVerification(request: Request): boolean {
+  return request.method === "POST" && TURNSTILE_PROTECTED_AUTH_PATHS.has(new URL(request.url).pathname);
+}
+
+/**
+ * Verify a browser-issued Cloudflare Turnstile token before sensitive
+ * authentication mutations. The token is supplied in a dedicated header so
+ * Better Auth's JSON payload remains unchanged.
  */
 export async function verifyTurnstileToken(
   request: Request,
