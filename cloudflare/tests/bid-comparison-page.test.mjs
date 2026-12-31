@@ -17,3 +17,9 @@ test("comparison workspace is served with restrictive same-origin security polic
   assert.match(html, /bidlens-bid-comparison\.csv/);
   assert.match(html, /manual_legal_review_required|فحص أولي/);
 });
+
+test("CSV export reads the same requirement evidence field returned by the comparison API", async () => {
+  const html = await bidComparisonPage().text();
+  assert.match(html, /const checks=r\\.requirements\\|\\|\\[\\]/);
+  assert.doesNotMatch(html, /const checks=r\\.requirement_checks\\|\\|\\[\\]/);
+});
