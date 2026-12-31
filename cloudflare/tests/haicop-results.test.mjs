@@ -111,6 +111,19 @@ test("classifies unsuccessful and cancelled results and retains their official r
   assert.equal(cancelled?.reason, "Erreurs dans le cahier des charges.");
 });
 
+test("decodes HTML entities once without recursively unescaping encoded markup", () => {
+  const result = parseHaicopAwardDetail(
+    makeDetail({
+      tender: "Tender-5",
+      category: "Infructueux",
+      reason: "A &amp; B &amp;lt;script&amp;gt; &#x1F680;",
+    }),
+    "Award-5",
+    "Tender-5",
+  );
+  assert.equal(result?.reason, "A & B &lt;script&gt; 🚀");
+});
+
 test("rejects mismatched tender identifiers and preserves unrecognized categories as unknown", () => {
   assert.equal(
     parseHaicopAwardDetail(makeDetail({ tender: "Tender-1", category: "Attribué" }), "Award-1", "Tender-2"),
