@@ -98,6 +98,39 @@ test("learning is idempotent and does not double-count the same historical notic
   }
 });
 
+
+test("failed pattern write rolls back its observation marker and can be retried", async () => {
+  const db = database();
+  try {
+    db.sqlite.exec(`
+      CREATE TRIGGER reject_pattern_insert
+      BEFORE INSERT ON intelligence_patterns
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated pattern write failure');
+      END;
+    `);
+    await assert.rejects(
+      learnHistoricalOpportunities(db, new Date("2026-12-31T20:00:00Z"), 1),
+      /simulated pattern write failure/,
+    );
+    assert.equal(
+      db.sqlite.prepare("SELECT COUNT(*) AS total FROM intelligence_observations").get().total,
+      0,
+      "observation marker must roll back with the failed pattern write",
+    );
+
+    db.sqlite.exec("DROP TRIGGER reject_pattern_insert");
+    const retry = await learnHistoricalOpportunities(db, new Date("2026-12-31T20:05:00Z"), 1);
+    assert.equal(retry.processed, 1);
+    assert.equal(
+      db.sqlite.prepare("SELECT COUNT(*) AS total FROM intelligence_observations").get().total,
+      1,
+    );
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("learning processes bounded batches and resumes from remaining unlearned rows", async () => {
   const db = database();
   try {
