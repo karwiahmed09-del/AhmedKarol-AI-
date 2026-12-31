@@ -18,17 +18,19 @@ type Opportunity = {
   status: "closed" | "completed";
 };
 
+type BoundStatement = {
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  run(): Promise<{ meta?: { changes?: number } }>;
+};
+
 type Statement = {
-  bind(...values: (string | number | null)[]): {
-    all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-    first<T = Record<string, unknown>>(): Promise<T | null>;
-    run(): Promise<{ meta?: { changes?: number } }>;
-  };
+  bind(...values: (string | number | null)[]): BoundStatement;
 };
 
 export interface IntelligenceDatabase {
   prepare(sql: string): Statement;
-  batch(statements: Statement[]): Promise<Array<{ meta?: { changes?: number } }>>;
+  batch(statements: BoundStatement[]): Promise<Array<{ meta?: { changes?: number } }>>;
 }
 
 export interface LearningResult {
