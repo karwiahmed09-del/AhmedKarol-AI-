@@ -20,6 +20,6 @@ test("comparison workspace is served with restrictive same-origin security polic
 
 test("CSV export reads the same requirement evidence field returned by the comparison API", async () => {
   const html = await bidComparisonPage().text();
-  assert.match(html, /const checks=r\\.requirements\\|\\|\\[\\]/);
-  assert.doesNotMatch(html, /const checks=r\\.requirement_checks\\|\\|\\[\\]/);
+  assert.match(html, /const checks=r\.requirements\|\|\[\]/);
+  assert.doesNotMatch(html, /const checks=r\.requirement_checks\|\|\[\]/);
 });
