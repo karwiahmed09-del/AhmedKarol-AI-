@@ -189,6 +189,64 @@ test("sync imports official result pages incrementally and is idempotent by Awar
   }
 });
 
+test("500-row HAICOP pages split duplicate checks below D1 variable limits", async () => {
+  const db = database();
+  try {
+    const lookupChunkSizes = [];
+    const originalPrepare = db.prepare.bind(db);
+    db.prepare = (sql) => {
+      const statement = originalPrepare(sql);
+      return {
+        bind(...values) {
+          if (sql.includes("WHERE result_id IN")) lookupChunkSizes.push(values.length);
+          return statement.bind(...values);
+        },
+      };
+    };
+    const rows = Array.from({ length: 500 }, (_, index) => ({
+      id: "Award-" + (index + 1),
+      award_category: 157,
+      lot: { TenderID: "Tender-" + (index + 1), title_fr: "Lot " + (index + 1) },
+    }));
+    const fetcher = async (url) => {
+      if (url.includes("/fr/resultats?")) {
+        return Response.json({
+          authorized: true,
+          recordsTotal: rows.length,
+          recordsFiltered: rows.length,
+          data: rows,
+        });
+      }
+      const match = url.match(/Award-(\\d+)$/);
+      const index = match ? Number(match[1]) : 0;
+      if (index < 1 || index > 4) throw new Error("Unexpected detail request " + url);
+      return new Response(makeDetail({
+        tender: "Tender-" + index,
+        category: "Attribué",
+        amount: "100.000 TND",
+        winner: "Winner " + index,
+      }));
+    };
+
+    const result = await syncHaicopAwardResults(
+      db,
+      new Date("2026-12-31T20:00:00Z"),
+      fetcher,
+      500,
+    );
+    assert.deepEqual(result, {
+      status: "success",
+      records_processed: 500,
+      total_available: 500,
+      next_offset: 0,
+    });
+    assert.deepEqual(lookupChunkSizes, [80, 80, 80, 80, 80, 80, 20]);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS total FROM haicop_award_results").get().total, 500);
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("failed award detail fetch does not advance the results cursor", async () => {
   const db = database();
   try {
