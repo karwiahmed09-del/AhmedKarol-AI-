@@ -360,6 +360,8 @@ export async function syncHaicopAwardResults(
 
 export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promise<{
   total_results: number;
+  source_total: number;
+  import_progress_percent: number;
   awarded: number;
   unsuccessful: number;
   cancelled: number;
@@ -373,8 +375,8 @@ export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promis
   const [counts, state, learning, patternCount, patternRows, pending] = await Promise.all([
     db.prepare("SELECT outcome,COUNT(*) AS total FROM haicop_award_results GROUP BY outcome")
       .bind().all<{ outcome: HaicopOutcome; total: number }>(),
-    db.prepare("SELECT last_run_at FROM haicop_results_sync_state WHERE id=1")
-      .bind().first<{ last_run_at: string | null }>(),
+    db.prepare("SELECT last_run_at,total_available FROM haicop_results_sync_state WHERE id=1")
+      .bind().first<{ last_run_at: string | null; total_available: number | null }>(),
     db.prepare("SELECT processed_count FROM intelligence_outcome_learning_state WHERE id=1")
       .bind().first<{ processed_count: number }>(),
     db.prepare("SELECT COUNT(*) AS total FROM intelligence_outcome_patterns")
@@ -395,8 +397,12 @@ export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promis
   ]);
   const totals: Record<string, number> = { awarded: 0, unsuccessful: 0, cancelled: 0, unknown: 0 };
   for (const row of counts.results) totals[row.outcome] = Number(row.total);
+  const totalResults = Object.values(totals).reduce((sum, value) => sum + value, 0);
+  const sourceTotal = Math.max(0, Number(state?.total_available || 0));
   return {
-    total_results: Object.values(totals).reduce((sum, value) => sum + value, 0),
+    total_results: totalResults,
+    source_total: sourceTotal,
+    import_progress_percent: sourceTotal > 0 ? Math.min(100, Math.round((totalResults / sourceTotal) * 1000) / 10) : 0,
     awarded: totals.awarded,
     unsuccessful: totals.unsuccessful,
     cancelled: totals.cancelled,
