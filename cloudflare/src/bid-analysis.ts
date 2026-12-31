@@ -38,7 +38,7 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["offer_composition", /administrative offer|technical offer|financial offer|offre administrative|offre technique|offre financière|offres? administrative|offres? technique|offres? financière|composition de l.offre|composition du pli|contenu de l.offre|pièces constituant l.offre|offre.{0,60}(?:composée|comprend|contient)|العروض الإدارية|العرض الإداري|العروض الفنية|العرض الفني|العروض المالية|العرض المالي|مكونات العرض|يتكون العرض|تتكون العروض/i],
   ["certifications", /certificate|certification|ISO\s*9001|attestation fiscale|registre national|شهادة|السجل الوطني للمؤسسات/i],
   ["payment_terms", /payment terms|payment conditions|conditions de paiement|modalités de paiement|شروط الدفع|آجال الخلاص/i],
-  ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|garanti pendant|garantie de deux ans|مدة الضمان|الضمان الفني|ضمان لمدة|ضمان لمدة|ضمان سنتين|ضمان لمدة سنتين/i],
+  ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|garanti(?:s|es)? pendant|garantie de deux ans|مدة الضمان|الضمان الفني|ضمان لمدة|ضمان لمدة|ضمان سنتين|ضمان لمدة سنتين/i],
   ["spare_parts", /spare parts|pièces de rechange|pièces détachées|قطع الغيار|قطع غيار/i],
   ["pricing", /unit price|total price|price schedule|currency|prix unitaire|montant total|prix exprimés|transport et installation|الدينار|الأسعار|الثمن|السعر|النقل والتركيب|العرض المالي/i],
   ["training_support", /training|maintenance|technical support|formation|assistance technique|الصيانة|التكوين|الدعم الفني|تدريب/i],
