@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { hashPassword, verifyPassword } from "./password-hashing.ts";
-import { resolveOrganizationAccess } from "./tenant-authorization.ts";
+import { listUserOrganizations, resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
 import { checkAuthRateLimit, pruneAuthRateLimits } from "./auth-rate-limit.ts";
@@ -288,6 +288,21 @@ export default {
           return json({ error: "Authentication is not configured" }, 503);
         }
         return json({ error: "Private document service unavailable" }, 503);
+      }
+    }
+
+    // Return only the organizations linked to the authenticated session.
+    if (url.pathname === "/api/organizations/current") {
+      if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
+      try {
+        const result = await listUserOrganizations(
+          env.DB,
+          request.headers,
+          (headers) => getRequestSession(headers, env),
+        );
+        return json(result.body, result.status);
+      } catch {
+        return json({ error: "Organization service unavailable" }, 503);
       }
     }
 
