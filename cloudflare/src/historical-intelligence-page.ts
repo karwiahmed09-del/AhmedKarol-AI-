@@ -40,7 +40,7 @@ try{
 const response=await fetch("/api/intelligence/insights?limit=30",{headers:{Accept:"application/json"},cache:"no-store"});
 const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر تحميل البيانات");
 el("learned").textContent=fmt(data.learned_opportunities);
-el("patterns").textContent=fmt((data.patterns||[]).length);
+el("patterns").textContent=fmt(data.total_patterns);
 el("lastRun").textContent=data.last_run_at?new Date(data.last_run_at).toLocaleString("ar-TN"):"لم تبدأ بعد";
 const list=el("patternsList");list.replaceChildren();
 for(const item of data.patterns||[]){
