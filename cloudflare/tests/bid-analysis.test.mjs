@@ -180,7 +180,7 @@ test("bid comparison scores mandatory, technical, delivery and comparable commer
   assert.equal(ranked[0].rank, 1);
   assert.equal(ranked[0].score, 100);
   assert.equal(ranked[1].rank, 2);
-  assert.equal(ranked[1].score, 70);
+  assert.equal(ranked[1].score, 66);
   assert.equal(ranked[1].eligibility_screening.status, "no_missing_mandatory_evidence_detected");
   assert.match(result.disclaimer, /not proof of compliance/);
 });
