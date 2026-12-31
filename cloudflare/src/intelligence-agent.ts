@@ -1,0 +1,203 @@
+const STOP_WORDS = new Set([
+  "the","and","for","with","from","this","that","les","des","une","dans","pour","avec","sur","par","aux","est","sont",
+  "من","على","في","الى","إلى","عن","هذا","هذه","ذلك","التي","الذي","وذلك","طلب","عروض","مناقصة","المناقصة","عدد",
+]);
+
+type Opportunity = {
+  id: number;
+  source: string;
+  source_id: string;
+  title: string;
+  buyer: string | null;
+  category: string | null;
+  region: string | null;
+  published_at: string | null;
+  deadline: string | null;
+  url: string;
+  summary: string | null;
+  status: "closed" | "completed";
+};
+
+type Statement = {
+  bind(...values: (string | number | null)[]): {
+    all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+    first<T = Record<string, unknown>>(): Promise<T | null>;
+    run(): Promise<{ meta?: { changes?: number } }>;
+  };
+};
+
+export interface IntelligenceDatabase {
+  prepare(sql: string): Statement;
+}
+
+export interface LearningResult {
+  processed: number;
+  alreadyKnown: number;
+  patternsUpdated: number;
+  lastOpportunityId: number | null;
+}
+
+function normalize(value: string | null | undefined): string {
+  return (value || "")
+    .normalize("NFKC")
+    .toLocaleLowerCase()
+    .replace(/[\u0640\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 180);
+}
+
+function extractKeywords(title: string, summary: string | null): string[] {
+  const counts = new Map<string, number>();
+  for (const token of normalize(title + " " + (summary || "")).split(" ")) {
+    if (token.length < 3 || STOP_WORDS.has(token) || /^\d+$/.test(token)) continue;
+    counts.set(token, (counts.get(token) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 12)
+    .map(([token]) => token);
+}
+
+function makePatterns(opportunity: Opportunity, keywords: string[]) {
+  const candidates: Array<{ kind: "buyer" | "category" | "region" | "keyword"; value: string; label: string }> = [];
+  for (const [kind, raw] of [
+    ["buyer", opportunity.buyer],
+    ["category", opportunity.category],
+    ["region", opportunity.region],
+  ] as const) {
+    const normalized = normalize(raw);
+    if (normalized.length >= 2) candidates.push({ kind, value: normalized, label: raw!.trim().slice(0, 160) });
+  }
+  for (const keyword of keywords) candidates.push({ kind: "keyword", value: keyword, label: keyword });
+  const unique = new Map<string, typeof candidates[number]>();
+  for (const item of candidates) unique.set(item.kind + ":" + item.value, item);
+  return [...unique.values()];
+}
+
+/**
+ * Learns recurring public procurement signals from closed/completed notices.
+ * It deliberately does not infer awarded prices or winners: those require a
+ * separately verified result record. Processing is incremental and idempotent.
+ */
+export async function learnHistoricalOpportunities(
+  db: IntelligenceDatabase,
+  now = new Date(),
+  batchSize = 40,
+): Promise<LearningResult> {
+  const limit = Math.max(1, Math.min(100, Math.trunc(batchSize) || 40));
+  const rows = await db.prepare(`
+    SELECT o.id, o.source, o.source_id, o.title, o.buyer, o.category, o.region,
+           o.published_at, o.deadline, o.url, o.summary, o.status
+    FROM opportunities o
+    LEFT JOIN intelligence_observations io ON io.opportunity_id = o.id
+    WHERE o.status IN ('closed', 'completed') AND io.opportunity_id IS NULL
+    ORDER BY o.id ASC
+    LIMIT ?
+  `).bind(limit).all<Opportunity>();
+
+  let processed = 0;
+  let alreadyKnown = 0;
+  let patternsUpdated = 0;
+  let lastOpportunityId: number | null = null;
+  const timestamp = now.toISOString();
+
+  for (const opportunity of rows.results) {
+    lastOpportunityId = opportunity.id;
+    const keywords = extractKeywords(opportunity.title, opportunity.summary);
+    const inserted = await db.prepare(`
+      INSERT OR IGNORE INTO intelligence_observations
+        (opportunity_id, source, observed_status, buyer_norm, category_norm, region_norm, keywords_json, learned_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      opportunity.id,
+      opportunity.source,
+      opportunity.status,
+      normalize(opportunity.buyer) || null,
+      normalize(opportunity.category) || null,
+      normalize(opportunity.region) || null,
+      JSON.stringify(keywords),
+      timestamp,
+    ).run();
+
+    if ((inserted.meta?.changes ?? 0) !== 1) {
+      alreadyKnown += 1;
+      continue;
+    }
+
+    processed += 1;
+    for (const pattern of makePatterns(opportunity, keywords)) {
+      await db.prepare(`
+        INSERT INTO intelligence_patterns
+          (kind, normalized_value, label, sample_count, first_seen_at, last_seen_at, evidence_ids_json, updated_at)
+        VALUES (?, ?, ?, 1, ?, ?, json_array(?), ?)
+        ON CONFLICT(kind, normalized_value) DO UPDATE SET
+          sample_count = intelligence_patterns.sample_count + 1,
+          last_seen_at = excluded.last_seen_at,
+          evidence_ids_json = CASE
+            WHEN json_array_length(intelligence_patterns.evidence_ids_json) < 5
+            THEN json_insert(intelligence_patterns.evidence_ids_json, '$[#]', ?)
+            ELSE intelligence_patterns.evidence_ids_json
+          END,
+          updated_at = excluded.updated_at
+      `).bind(
+        pattern.kind, pattern.value, pattern.label, timestamp, timestamp,
+        opportunity.id, timestamp, opportunity.id,
+      ).run();
+      patternsUpdated += 1;
+    }
+  }
+
+  await db.prepare(`
+    UPDATE intelligence_learning_state
+    SET last_run_at = ?, processed_count = processed_count + ?,
+        last_error = NULL, updated_at = ?
+    WHERE id = 1
+  `).bind(timestamp, processed, timestamp).run();
+
+  return { processed, alreadyKnown, patternsUpdated, lastOpportunityId };
+}
+
+export async function getHistoricalIntelligenceInsights(
+  db: IntelligenceDatabase,
+  limit = 8,
+): Promise<{
+  learned_opportunities: number;
+  last_run_at: string | null;
+  patterns: Array<{ kind: string; label: string; sample_count: number; last_seen_at: string; evidence_ids: number[] }>;
+}> {
+  const boundedLimit = Math.max(1, Math.min(30, Math.trunc(limit) || 8));
+  const [state, rows] = await Promise.all([
+    db.prepare("SELECT processed_count, last_run_at FROM intelligence_learning_state WHERE id = 1")
+      .bind().first<{ processed_count: number; last_run_at: string | null }>(),
+    db.prepare(`
+      SELECT kind, label, sample_count, last_seen_at, evidence_ids_json
+      FROM intelligence_patterns
+      ORDER BY sample_count DESC, last_seen_at DESC
+      LIMIT ?
+    `).bind(boundedLimit).all<{
+      kind: string; label: string; sample_count: number; last_seen_at: string; evidence_ids_json: string;
+    }>(),
+  ]);
+  return {
+    learned_opportunities: Number(state?.processed_count || 0),
+    last_run_at: state?.last_run_at || null,
+    patterns: rows.results.map((row) => {
+      let evidenceIds: number[] = [];
+      try {
+        const parsed: unknown = JSON.parse(row.evidence_ids_json);
+        if (Array.isArray(parsed)) evidenceIds = parsed.filter((value): value is number => Number.isSafeInteger(value));
+      } catch { /* invalid historical evidence is omitted */ }
+      return {
+        kind: row.kind,
+        label: row.label,
+        sample_count: Number(row.sample_count),
+        last_seen_at: row.last_seen_at,
+        evidence_ids: evidenceIds,
+      };
+    }),
+  };
+}
