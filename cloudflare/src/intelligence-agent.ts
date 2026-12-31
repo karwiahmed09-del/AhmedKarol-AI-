@@ -28,6 +28,7 @@ type Statement = {
 
 export interface IntelligenceDatabase {
   prepare(sql: string): Statement;
+  batch(statements: Statement[]): Promise<Array<{ meta?: { changes?: number } }>>;
 }
 
 export interface LearningResult {
@@ -108,29 +109,27 @@ export async function learnHistoricalOpportunities(
   for (const opportunity of rows.results) {
     lastOpportunityId = opportunity.id;
     const keywords = extractKeywords(opportunity.title, opportunity.summary);
-    const inserted = await db.prepare(`
-      INSERT OR IGNORE INTO intelligence_observations
-        (opportunity_id, source, observed_status, buyer_norm, category_norm, region_norm, keywords_json, learned_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      opportunity.id,
-      opportunity.source,
-      opportunity.status,
-      normalize(opportunity.buyer) || null,
-      normalize(opportunity.category) || null,
-      normalize(opportunity.region) || null,
-      JSON.stringify(keywords),
-      timestamp,
-    ).run();
+    const patterns = makePatterns(opportunity, keywords);
 
-    if ((inserted.meta?.changes ?? 0) !== 1) {
-      alreadyKnown += 1;
-      continue;
-    }
-
-    processed += 1;
-    for (const pattern of makePatterns(opportunity, keywords)) {
-      await db.prepare(`
+    // D1 batch is atomic: the observation marker and all pattern increments
+    // commit together. A retry can therefore never skip half-learned records
+    // or double-count patterns after an interrupted scheduled invocation.
+    const statements: Statement[] = [
+      db.prepare(`
+        INSERT OR IGNORE INTO intelligence_observations
+          (opportunity_id, source, observed_status, buyer_norm, category_norm, region_norm, keywords_json, learned_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        opportunity.id,
+        opportunity.source,
+        opportunity.status,
+        normalize(opportunity.buyer) || null,
+        normalize(opportunity.category) || null,
+        normalize(opportunity.region) || null,
+        JSON.stringify(keywords),
+        timestamp,
+      ),
+      ...patterns.map((pattern) => db.prepare(`
         INSERT INTO intelligence_patterns
           (kind, normalized_value, label, sample_count, first_seen_at, last_seen_at, evidence_ids_json, updated_at)
         VALUES (?, ?, ?, 1, ?, ?, json_array(?), ?)
@@ -146,9 +145,16 @@ export async function learnHistoricalOpportunities(
       `).bind(
         pattern.kind, pattern.value, pattern.label, timestamp, timestamp,
         opportunity.id, timestamp, opportunity.id,
-      ).run();
-      patternsUpdated += 1;
+      )),
+    ];
+
+    const results = await db.batch(statements);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) {
+      alreadyKnown += 1;
+      continue;
     }
+    processed += 1;
+    patternsUpdated += patterns.length;
   }
 
   await db.prepare(`
