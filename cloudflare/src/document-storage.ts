@@ -1,4 +1,4 @@
-export const DOCUMENT_MAX_BYTES = 50 * 1024 * 1024;
+export const DOCUMENT_MAX_BYTES = 25 * 1024 * 1024;
 export const DOCUMENT_CHUNK_BYTES = 1024 * 1024;
 export const DOCUMENT_STORAGE_QUOTA_BYTES = 350 * 1024 * 1024;
 
