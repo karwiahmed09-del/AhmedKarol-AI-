@@ -12,7 +12,7 @@ main{width:min(100% - 28px,1040px);margin:28px auto 60px}.intro h1{font-size:cla
 .panel{background:#fff;border:1px solid var(--line);border-radius:15px;padding:20px;margin:16px 0;box-shadow:0 8px 26px #18384b0a}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.stat{background:var(--soft);border-radius:12px;padding:15px}.stat small{display:block;color:var(--muted)}.stat strong{font-size:25px}
 .actions{display:flex;gap:9px;flex-wrap:wrap}button{border:1px solid #cbd8df;background:white;border-radius:9px;padding:9px 14px;font:700 13px Tahoma;cursor:pointer}button.primary{background:var(--brand);border-color:var(--brand);color:white}
-.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pattern{border:1px solid var(--line);border-radius:11px;padding:13px}.pattern strong{display:block;font-size:16px}.meta{color:var(--muted);font-size:12px}.count{display:inline-block;background:#eaf4f1;color:#17665a;padding:2px 9px;border-radius:20px;font-size:12px;margin-top:6px}
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pattern{border:1px solid var(--line);border-radius:11px;padding:13px}.pattern strong{display:block;font-size:16px}.meta{color:var(--muted);font-size:12px}.evidence{margin-top:9px;display:grid;gap:4px}.evidence-link{color:var(--brand);font-size:13px;text-decoration:none;font-weight:700}.evidence-link:hover{text-decoration:underline}.count{display:inline-block;background:#eaf4f1;color:#17665a;padding:2px 9px;border-radius:20px;font-size:12px;margin-top:6px}
 #status{min-height:24px;color:var(--muted);font-size:13px}.notice{background:#fff6e8;border:1px solid #f0dfc2;border-radius:10px;padding:12px;color:#6d511f;font-size:13px}
 footer{text-align:center;color:#82919c;font-size:12px;padding:22px}
 @media(max-width:640px){main{width:calc(100% - 20px);margin-top:18px}.stats{grid-template-columns:1fr 1fr}.list{grid-template-columns:1fr}.panel{padding:15px}}
@@ -48,7 +48,16 @@ const card=document.createElement("article");card.className="pattern";
 const name=document.createElement("strong");name.textContent=item.label||"غير مصنف";
 const kind=document.createElement("div");kind.className="meta";kind.textContent=labels[item.kind]||item.kind;
 const count=document.createElement("span");count.className="count";count.textContent=fmt(item.sample_count)+" ظهور";
-const evidence=document.createElement("div");evidence.className="meta";evidence.textContent="مراجع الأدلة: "+((item.evidence_ids||[]).join("، ")||"غير متاحة");
+const evidence=document.createElement("div");evidence.className="evidence";
+const evidenceTitle=document.createElement("div");evidenceTitle.className="meta";evidenceTitle.textContent="المناقصات المرجعية:";
+evidence.append(evidenceTitle);
+for(const reference of item.evidence||[]){
+const link=document.createElement("a");link.textContent=reference.title||("مناقصة رقم "+reference.id);
+link.href=reference.url;link.target="_blank";link.rel="noopener noreferrer";link.className="evidence-link";
+const detail=document.createElement("span");detail.className="meta";detail.textContent=" — "+reference.source+" · "+reference.status+(reference.deadline?" · آخر أجل: "+reference.deadline:"");
+const row=document.createElement("div");row.append(link,detail);evidence.append(row);
+}
+if(!(item.evidence||[]).length){const emptyEvidence=document.createElement("span");emptyEvidence.className="meta";emptyEvidence.textContent="المراجع غير متاحة";evidence.append(emptyEvidence);}
 card.append(name,kind,count,evidence);list.append(card);
 }
 if(!list.children.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="لم يسجل الوكيل أنماطاً بعد. ستظهر النتائج بعد أول دورة تعلم ناجحة.";list.append(empty);}
