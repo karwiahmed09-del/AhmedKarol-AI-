@@ -194,9 +194,10 @@ test("failed award detail fetch does not advance the results cursor", async () =
   try {
     const fetcher = async (url) => url.includes("/fr/resultats?")
       ? Response.json({
+          authorized: true,
           recordsTotal: 1,
           recordsFiltered: 1,
-          data: [{ id: "Award-1", lot: { TenderID: "Tender-1" } }],
+          data: [{ id: "Award-1", award_category: 157, lot: { TenderID: "Tender-1" } }],
         })
       : new Response("unavailable", { status: 503 });
     await assert.rejects(
