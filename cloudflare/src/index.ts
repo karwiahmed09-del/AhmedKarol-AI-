@@ -530,19 +530,19 @@ export default {
     return json({ error: "Not found" }, 404);
   },
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-    // An explicitly configured one-minute development trigger runs only the
-    // HAICOP historical importer; it never launches the other source collectors.
-    if (controller.cron === "* * * * *") {
+    // A dedicated 15-minute development trigger advances only the HAICOP
+    // historical importer; it never launches the other source collectors.
+    if (controller.cron === "*/15 * * * *") {
       ctx.waitUntil(
         syncHaicopAwardResults(env.DB).then(async (sync) => {
           const learning = await learnHistoricalOutcomes(env.DB);
           console.log(JSON.stringify({
-            event: "haicop_award_results_manual_cycle",
+            event: "haicop_award_results_incremental_cycle",
             ...sync,
             outcome_learning: learning,
           }));
         }).catch((error) => {
-          console.error("HAICOP award results manual cycle failed", error);
+          console.error("HAICOP award results incremental cycle failed", error);
         }),
       );
       return;
