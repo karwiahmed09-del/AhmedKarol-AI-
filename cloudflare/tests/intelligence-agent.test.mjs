@@ -91,6 +91,7 @@ test("learns recurring buyers, categories and Arabic keywords from closed opport
 test("learns recurring signals from source-backed HAICOP historical tender records", async () => {
   const db = database();
   try {
+    db.sqlite.exec("DELETE FROM opportunities");
     // Public HAICOP records captured from the official tender detail pages.
     // Their deadlines had elapsed by 2026-12-31; no award winner or price is inferred.
     const records = [
