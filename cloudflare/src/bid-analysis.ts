@@ -23,7 +23,7 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["company_registration", /company registration|commercial register|registre de commerce|registre commercial|السجل التجاري|مضمون السجل التجاري|القانون الأساسي|إشهار الشركة|تأسيس شركة|المقر الاجتماعي/i],
   ["social_security_compliance", /social security registration|social security clearance|régularité sociale|attestation sociale|CNSS|الصندوق الوطني للضمان الاجتماعي|الانخراط بالصندوق|شهادة الانخراط|شهادة انخراط/i],
   ["human_resources", /human resources|qualified personnel|staff qualifications|الإمكانيات البشرية|الإمكانات البشرية|الأعوان|الشهادات.{0,40}الاختصاص|سنة التخرج|الموارد البشرية/i],
-  ["equipment_and_assets", /equipment and assets|available equipment|proof of ownership|الإمكانيات المادية|الإمكانات المادية|المعدات|معدات|وثيقة ثبوت الملكية|عقود الإيجار المالي/i],
+  ["equipment_and_assets", /equipment and assets|available equipment|proof of ownership|équipements?|matériels?|matériel|fourniture d[’']équipements|الإمكانيات المادية|الإمكانات المادية|المعدات|معدات|وثيقة ثبوت الملكية|عقود الإيجار المالي/i],
   ["professional_insurance", /professional liability insurance|civil liability insurance|assurance responsabilité civile|عقد تأمين|المسؤولية المدنية|تأمين المسؤولية|التأمين العشري/i],
   ["professional_obligations", /professional obligations|occupational safety|الواجبات المهنية|الالتزامات المهنية|السلامة المهنية|الحفاظ على سر|احترام الآجال التعاقدية/i],
   ["sanctions", /sanctions|temporary suspension|withdrawal of authorization|العقوبات|التجميد الوقتي|السحب النهائي|سحب الترخيص|سحب كراس الشروط/i],
