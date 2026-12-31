@@ -530,9 +530,9 @@ export default {
     return json({ error: "Not found" }, 404);
   },
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-    // A dedicated 15-minute development trigger advances only the HAICOP
+    // A dedicated hourly development trigger advances only the HAICOP
     // historical importer; it never launches the other source collectors.
-    if (controller.cron === "*/15 * * * *") {
+    if (controller.cron === "15 * * * *") {
       ctx.waitUntil(
         syncHaicopAwardResults(env.DB).then(async (sync) => {
           const learning = await learnHistoricalOutcomes(env.DB);
