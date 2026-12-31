@@ -1,0 +1,281 @@
+const HAICOP_ORIGIN = "https://www.marchespublics.gov.tn";
+const RESULTS_PATH = "/fr/resultats";
+const RESULT_COLUMNS = [
+  "id", "tender_id", "organization_name", "objet",
+  "objet_lot_article", "award_category", "publication_date",
+] as const;
+
+type ResultListRow = {
+  id?: unknown;
+  award_category?: unknown;
+  publication_date?: unknown;
+  lot?: {
+    TenderID?: unknown;
+    title_fr?: unknown;
+    tender?: {
+      title_fr?: unknown;
+      organization?: { name_fr?: unknown } | null;
+    } | null;
+  } | null;
+};
+
+type ResultsPayload = {
+  authorized?: boolean;
+  recordsTotal?: number;
+  recordsFiltered?: number;
+  data?: ResultListRow[];
+};
+
+type Bound = {
+  run(): Promise<{ meta?: { changes?: number } }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+};
+type Statement = { bind(...values: (string | number | null)[]): Bound };
+export interface HaicopResultsDatabase {
+  prepare(sql: string): Statement;
+  batch(statements: Bound[]): Promise<Array<{ meta?: { changes?: number } }>>;
+}
+
+export type HaicopOutcome = "awarded" | "unsuccessful" | "cancelled" | "unknown";
+export interface HaicopAwardResult {
+  result_id: string;
+  tender_source_id: string;
+  lot_title: string;
+  tender_title: string;
+  buyer: string;
+  result_category: string;
+  outcome: HaicopOutcome;
+  publication_date: string;
+  amount_ht: string | null;
+  amount_ttc: string | null;
+  currency: string | null;
+  awardee: string | null;
+  reason: string | null;
+  source_url: string;
+  verified_at: string;
+}
+
+function cleanHtml(value: string): string {
+  return value
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<\/p\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_match, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_match, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function outcomeFromCategory(category: string): HaicopOutcome {
+  const normalized = category.normalize("NFKC").toLocaleLowerCase().trim();
+  if (normalized === "attribué" || normalized === "attribue" || normalized === "awarded") return "awarded";
+  if (normalized === "infructueux" || normalized === "unsuccessful") return "unsuccessful";
+  if (normalized === "annulé" || normalized === "annule" || normalized === "cancelled" || normalized === "canceled") return "cancelled";
+  return "unknown";
+}
+
+function amountCurrency(amount: string | null): string | null {
+  if (!amount) return null;
+  const match = amount.match(/\b(TND|DT|USD|EUR|GBP|MAD|DZD)\b/i);
+  return match ? match[1].toUpperCase() : null;
+}
+
+export function parseHaicopAwardDetail(
+  html: string,
+  resultId: string,
+  expectedTenderId: string,
+  verifiedAt = new Date().toISOString(),
+): HaicopAwardResult | null {
+  if (!/^Award-[A-Za-z0-9-]+$/.test(resultId) || !/^Tender-[A-Za-z0-9-]+$/.test(expectedTenderId)) return null;
+  const fields = new Map<string, string>();
+  const rowPattern = /<tr\b[^>]*>\s*<th\b[^>]*>([\s\S]*?)<\/th>\s*<td\b[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/gi;
+  for (const match of html.matchAll(rowPattern)) fields.set(cleanHtml(match[1]), cleanHtml(match[2]));
+  const tenderId = fields.get("Id") || "";
+  const category = fields.get("Catégorie de résultat") || "";
+  if (tenderId !== expectedTenderId || !category) return null;
+
+  const amountHt = fields.get("Montant HT") || null;
+  const amountTtc = fields.get("Montant TTC") || null;
+  const awardee = fields.get("Raison sociale fr") || fields.get("Nom et prénom") || null;
+  const sourceUrl = HAICOP_ORIGIN + RESULTS_PATH + "/" + resultId;
+  return {
+    result_id: resultId,
+    tender_source_id: tenderId,
+    lot_title: fields.get("Objet Lot/Article") || "",
+    tender_title: fields.get("Objet") || "",
+    buyer: fields.get("Acheteur public") || "",
+    result_category: category,
+    outcome: outcomeFromCategory(category),
+    publication_date: fields.get("Date de publication") || "",
+    amount_ht: amountHt,
+    amount_ttc: amountTtc,
+    currency: amountCurrency(amountHt) || amountCurrency(amountTtc),
+    awardee: outcomeFromCategory(category) === "awarded" ? awardee : null,
+    reason: outcomeFromCategory(category) === "awarded" ? null : (fields.get("Motif") || null),
+    source_url: sourceUrl,
+    verified_at: verifiedAt,
+  };
+}
+
+function resultsListUrl(start: number, length: number, draw: number): string {
+  const url = new URL(RESULTS_PATH, HAICOP_ORIGIN);
+  const params = url.searchParams;
+  params.set("draw", String(draw));
+  params.set("start", String(start));
+  params.set("length", String(length));
+  params.set("search[value]", "");
+  params.set("search[regex]", "false");
+  RESULT_COLUMNS.forEach((field, index) => {
+    params.set(`columns[${index}][data]`, field);
+    params.set(`columns[${index}][name]`, "");
+    params.set(`columns[${index}][searchable]`, "true");
+    params.set(`columns[${index}][orderable]`, index === 0 ? "true" : "false");
+    params.set(`columns[${index}][search][value]`, "");
+    params.set(`columns[${index}][search][regex]`, "false");
+  });
+  params.set("order[0][column]", "0");
+  params.set("order[0][dir]", "asc");
+  params.set("_", String(Date.now()));
+  return url.toString();
+}
+
+async function fetchResultsPage(fetcher: typeof fetch, start: number, length: number): Promise<ResultsPayload> {
+  const response = await fetcher(resultsListUrl(start, length, Math.floor(start / length) + 1), {
+    method: "GET",
+    headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error("HAICOP results listing HTTP " + response.status);
+  const payload = await response.json() as ResultsPayload;
+  if (!Array.isArray(payload.data) || !Number.isFinite(Number(payload.recordsFiltered))) {
+    throw new Error("HAICOP results listing returned an invalid response");
+  }
+  return payload;
+}
+
+async function fetchAwardResult(
+  fetcher: typeof fetch,
+  row: ResultListRow,
+  verifiedAt: string,
+): Promise<HaicopAwardResult> {
+  const resultId = typeof row.id === "string" ? row.id : "";
+  const tenderId = typeof row.lot?.TenderID === "string" ? row.lot.TenderID : "";
+  if (!/^Award-[A-Za-z0-9-]+$/.test(resultId) || !/^Tender-[A-Za-z0-9-]+$/.test(tenderId)) {
+    throw new Error("HAICOP results listing contained an invalid award or tender identifier");
+  }
+  const url = HAICOP_ORIGIN + RESULTS_PATH + "/" + resultId;
+  const response = await fetcher(url, {
+    headers: { Accept: "text/html", "User-Agent": "BidLensAI/1.0" },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error("HAICOP award detail HTTP " + response.status + " for " + resultId);
+  const parsed = parseHaicopAwardDetail(await response.text(), resultId, tenderId, verifiedAt);
+  if (!parsed) throw new Error("HAICOP award detail did not match listing record " + resultId);
+  return parsed;
+}
+
+export interface HaicopResultsSyncResult {
+  status: "success" | "locked";
+  records_processed: number;
+  total_available: number;
+  next_offset: number;
+}
+
+export async function syncHaicopAwardResults(
+  db: HaicopResultsDatabase,
+  now = new Date(),
+  fetcher: typeof fetch = fetch,
+  batchSize = 10,
+): Promise<HaicopResultsSyncResult> {
+  const limit = Math.max(1, Math.min(20, Math.trunc(batchSize) || 10));
+  await db.prepare("INSERT OR IGNORE INTO haicop_results_sync_state(id) VALUES (1)").bind().run();
+  const startedAt = now.toISOString();
+  const lockUntil = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+  const lock = await db.prepare(
+    "UPDATE haicop_results_sync_state SET lock_until = ? WHERE id = 1 AND (lock_until IS NULL OR lock_until < ?)",
+  ).bind(lockUntil, startedAt).run();
+  if (Number(lock.meta?.changes ?? 0) !== 1) {
+    const state = await db.prepare("SELECT next_offset,total_available FROM haicop_results_sync_state WHERE id=1")
+      .bind().first<{ next_offset: number; total_available: number }>();
+    return { status: "locked", records_processed: 0, total_available: Number(state?.total_available || 0), next_offset: Number(state?.next_offset || 0) };
+  }
+
+  try {
+    const state = await db.prepare("SELECT next_offset FROM haicop_results_sync_state WHERE id=1")
+      .bind().first<{ next_offset: number }>();
+    const start = Math.max(0, Number(state?.next_offset || 0));
+    const listing = await fetchResultsPage(fetcher, start, limit);
+    const total = Math.max(0, Number(listing.recordsFiltered || 0));
+    const verifiedAt = now.toISOString();
+    const results: HaicopAwardResult[] = [];
+    for (let index = 0; index < listing.data!.length; index += 4) {
+      const group = listing.data!.slice(index, index + 4);
+      results.push(...await Promise.all(group.map((row) => fetchAwardResult(fetcher, row, verifiedAt))));
+    }
+
+    const reachedEnd = results.length === 0 || start + results.length >= total;
+    const nextOffset = reachedEnd ? 0 : start + results.length;
+    const statements: Bound[] = results.map((result) => db.prepare(`
+      INSERT INTO haicop_award_results
+        (result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,publication_date,
+         amount_ht,amount_ttc,currency,awardee,reason,source_url,verified_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(result_id) DO UPDATE SET
+        tender_source_id=excluded.tender_source_id, lot_title=excluded.lot_title,
+        tender_title=excluded.tender_title, buyer=excluded.buyer,
+        result_category=excluded.result_category, outcome=excluded.outcome,
+        publication_date=excluded.publication_date, amount_ht=excluded.amount_ht,
+        amount_ttc=excluded.amount_ttc, currency=excluded.currency, awardee=excluded.awardee,
+        reason=excluded.reason, source_url=excluded.source_url, verified_at=excluded.verified_at
+    `).bind(
+      result.result_id,result.tender_source_id,result.lot_title,result.tender_title,result.buyer,
+      result.result_category,result.outcome,result.publication_date,result.amount_ht,result.amount_ttc,
+      result.currency,result.awardee,result.reason,result.source_url,result.verified_at,
+    ));
+    statements.push(db.prepare(`
+      UPDATE haicop_results_sync_state
+      SET next_offset=?,total_available=?,last_run_at=?,last_status='success',last_error=NULL,lock_until=NULL
+      WHERE id=1
+    `).bind(nextOffset,total,verifiedAt));
+    await db.batch(statements);
+    return { status: "success", records_processed: results.length, total_available: total, next_offset: nextOffset };
+  } catch (error) {
+    await db.prepare(`
+      UPDATE haicop_results_sync_state SET last_status='error',last_error=?,lock_until=NULL WHERE id=1
+    `).bind(String(error).slice(0, 1000)).run();
+    throw error;
+  }
+}
+
+export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promise<{
+  total_results: number;
+  awarded: number;
+  unsuccessful: number;
+  cancelled: number;
+  unknown: number;
+  last_run_at: string | null;
+}> {
+  const [counts, state] = await Promise.all([
+    db.prepare("SELECT outcome,COUNT(*) AS total FROM haicop_award_results GROUP BY outcome")
+      .bind().all<{ outcome: HaicopOutcome; total: number }>(),
+    db.prepare("SELECT last_run_at FROM haicop_results_sync_state WHERE id=1")
+      .bind().first<{ last_run_at: string | null }>(),
+  ]);
+  const totals: Record<string, number> = { awarded: 0, unsuccessful: 0, cancelled: 0, unknown: 0 };
+  for (const row of counts.results) totals[row.outcome] = Number(row.total);
+  return {
+    total_results: Object.values(totals).reduce((sum, value) => sum + value, 0),
+    awarded: totals.awarded,
+    unsuccessful: totals.unsuccessful,
+    cancelled: totals.cancelled,
+    unknown: totals.unknown,
+    last_run_at: state?.last_run_at || null,
+  };
+}
