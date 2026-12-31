@@ -57,6 +57,6 @@ export async function listUserOrganizations(
 
   return {
     status: 200,
-    body: { organizations: organizations.results ?? [] },
+    body: { organizations: (organizations.results ?? []).map((organization) => ({ ...organization })) },
   };
 }
