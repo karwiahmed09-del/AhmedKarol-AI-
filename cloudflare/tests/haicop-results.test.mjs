@@ -229,6 +229,7 @@ test("new results at the top cause safe overlap without skipping older offset pa
         const start = Number(parsed.searchParams.get("start"));
         calls.push(start);
         return Response.json({
+          authorized: true,
           recordsTotal: 3,
           recordsFiltered: 3,
           data: start === 0
