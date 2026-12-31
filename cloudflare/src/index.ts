@@ -21,6 +21,7 @@ import { noStoreResponse } from "./cache-policy.ts";
 import { bidComparisonPage } from "./bid-comparison-page.ts";
 import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities } from "./intelligence-agent.ts";
 import { historicalIntelligencePage } from "./historical-intelligence-page.ts";
+import { getHaicopOutcomeSummary, syncHaicopAwardResults } from "./haicop-results.ts";
 
 export interface Env {
   DB: D1Database;
@@ -514,6 +515,16 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/intelligence/outcomes") {
+      try {
+        return json(await getHaicopOutcomeSummary(env.DB), 200, {
+          "Cache-Control": "public, s-maxage=300, max-age=0",
+        });
+      } catch {
+        return json({ error: "Verified procurement outcomes are temporarily unavailable" }, 503);
+      }
+    }
+
     // Private business routes remain closed until session validation and
     // organization-membership authorization tests pass for multiple tenants.
     return json({ error: "Not found" }, 404);
@@ -570,6 +581,13 @@ export default {
           console.error("HAICOP opportunity sync failed", error);
           throw error;
         }),
+    );
+    ctx.waitUntil(
+      syncHaicopAwardResults(env.DB).then((sync) => {
+        console.log(JSON.stringify({ event: "haicop_award_results_sync", ...sync }));
+      }).catch((error) => {
+        console.error("HAICOP award result sync failed", error);
+      }),
     );
     ctx.waitUntil(
       syncWorldBankOpportunities(env.DB)
