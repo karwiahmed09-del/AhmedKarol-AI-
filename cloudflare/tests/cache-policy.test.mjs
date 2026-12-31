@@ -12,6 +12,9 @@ test("authentication responses are marked no-store without dropping cookies or b
   const response = new Response(JSON.stringify({ user: null }), { status: 200, headers: responseHeaders });
   const safe = noStoreResponse(response);
   assert.equal(safe.headers.get("Cache-Control"), "no-store");
-  assert.match(safe.headers.get("Set-Cookie") || "", /bidlens\.session=opaque/);
+  assert.deepEqual(safe.headers.getSetCookie(), [
+    "bidlens.session=opaque; Path=/; HttpOnly; Secure; SameSite=Lax",
+    "bidlens.csrf=opaque2; Path=/; Secure; SameSite=Lax",
+  ]);
   assert.deepEqual(await safe.json(), { user: null });
 });
