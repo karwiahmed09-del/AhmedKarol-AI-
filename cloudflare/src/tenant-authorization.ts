@@ -36,3 +36,27 @@ export async function resolveOrganizationAccess(
     body: { authorized: true, organization_id: organizationId, role: membership.role },
   };
 }
+
+
+export async function listUserOrganizations(
+  db: Pick<D1Database, "prepare">,
+  headers: Headers,
+  getSession: SessionLookup,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const session = await getSession(headers);
+  const userId = session?.user?.id;
+  if (!userId) return { status: 401, body: { error: "Authentication required" } };
+
+  const organizations = await db.prepare(
+    `SELECT o.id, o.name, om.role
+     FROM organization_members om
+     INNER JOIN organizations o ON o.id = om.organization_id
+     WHERE om.user_id = ?
+     ORDER BY o.name COLLATE NOCASE ASC, o.id ASC`,
+  ).bind(userId).all<{ id: string; name: string; role: string }>();
+
+  return {
+    status: 200,
+    body: { organizations: (organizations.results ?? []).map((organization) => ({ ...organization })) },
+  };
+}

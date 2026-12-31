@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { resolveOrganizationAccess } from "../src/tenant-authorization.ts";
+import { listUserOrganizations, resolveOrganizationAccess } from "../src/tenant-authorization.ts";
 
 function realSqliteD1() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`
-    CREATE TABLE organizations (id TEXT PRIMARY KEY);
+    CREATE TABLE organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL);
     CREATE TABLE organization_members (
       organization_id TEXT NOT NULL,
       user_id TEXT NOT NULL,
@@ -14,7 +14,7 @@ function realSqliteD1() {
       PRIMARY KEY (organization_id, user_id),
       FOREIGN KEY (organization_id) REFERENCES organizations(id)
     );
-    INSERT INTO organizations (id) VALUES ('org-alpha'), ('org-beta');
+    INSERT INTO organizations (id, name) VALUES ('org-alpha', 'Alpha Company'), ('org-beta', 'Beta Company');
     INSERT INTO organization_members (organization_id, user_id, role)
       VALUES ('org-alpha', 'user-alice', 'owner'),
              ('org-beta', 'user-bob', 'admin');
@@ -28,6 +28,9 @@ function realSqliteD1() {
           return {
             async first() {
               return sqlite.prepare(sql).get(...values) ?? null;
+            },
+            async all() {
+              return { results: sqlite.prepare(sql).all(...values) };
             },
           };
         },
@@ -103,6 +106,29 @@ test("a caller-supplied user id cannot override the authenticated session identi
     );
     assert.equal(sessionHeaders, headers);
     assert.deepEqual(result, { status: 404, body: { error: "Not found" } });
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+
+test("organization list exposes only memberships belonging to the authenticated user", async () => {
+  const db = realSqliteD1();
+  try {
+    const alice = await listUserOrganizations(db, new Headers(), async () => ({ user: { id: "user-alice" } }));
+    const bob = await listUserOrganizations(db, new Headers(), async () => ({ user: { id: "user-bob" } }));
+    assert.deepEqual(alice, { status: 200, body: { organizations: [{ id: "org-alpha", name: "Alpha Company", role: "owner" }] } });
+    assert.deepEqual(bob, { status: 200, body: { organizations: [{ id: "org-beta", name: "Beta Company", role: "admin" }] } });
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+test("organization list rejects anonymous requests without querying memberships", async () => {
+  const db = realSqliteD1();
+  try {
+    const result = await listUserOrganizations(db, new Headers(), async () => null);
+    assert.deepEqual(result, { status: 401, body: { error: "Authentication required" } });
   } finally {
     db.sqlite.close();
   }
