@@ -27,12 +27,12 @@ button:disabled{opacity:.5;cursor:not-allowed}#status{min-height:28px;margin-top
 </main>
 <script nonce="__NONCE__">
 (()=>{"use strict";
-const sitekey="__SITEKEY__";const form=document.getElementById("login");const submit=document.getElementById("submit");const status=document.getElementById("status");let widgetId=null;
+const sitekey="__SITEKEY__";const form=document.getElementById("login");const submit=document.getElementById("submit");const status=document.getElementById("status");let widgetId=null;let redirectTo="/";try{const requested=new URLSearchParams(window.location.search).get("next");if(requested){const target=new URL(requested,window.location.origin);if(target.origin===window.location.origin)redirectTo=target.pathname+target.search+target.hash;}}catch{}
 function ready(){if(!window.turnstile){setTimeout(ready,100);return;}widgetId=window.turnstile.render("#turnstile",{sitekey,theme:"light",callback:()=>{submit.disabled=false;}, "expired-callback":()=>{submit.disabled=true;status.textContent="انتهت صلاحية التحقق. أعد المحاولة.";}, "error-callback":()=>{submit.disabled=true;status.textContent="تعذر تحميل التحقق الأمني.";}});}
 ready();
 form.addEventListener("submit",async event=>{event.preventDefault();const token=widgetId===null?"":window.turnstile.getResponse(widgetId);if(!token){status.textContent="أكمل التحقق الأمني أولاً.";return;}
 submit.disabled=true;status.textContent="جارٍ التحقق وتسجيل الدخول…";
-try{const response=await fetch("/api/auth/sign-in/email",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","X-Turnstile-Token":token},body:JSON.stringify({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value,callbackURL:"/"})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||data.error||"تعذر تسجيل الدخول. تحقق من البيانات وحالة الحساب.");status.textContent="تم تسجيل الدخول بنجاح.";window.location.assign("/");}
+try{const response=await fetch("/api/auth/sign-in/email",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","X-Turnstile-Token":token},body:JSON.stringify({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value,callbackURL:redirectTo})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||data.error||"تعذر تسجيل الدخول. تحقق من البيانات وحالة الحساب.");status.textContent="تم تسجيل الدخول بنجاح.";window.location.assign(redirectTo);}
 catch(error){status.textContent=error.message||"تعذر تسجيل الدخول.";if(widgetId!==null)window.turnstile.reset(widgetId);submit.disabled=true;}
 });
 })();
