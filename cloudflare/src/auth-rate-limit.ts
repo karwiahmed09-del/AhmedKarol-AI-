@@ -59,7 +59,7 @@ async function requestEmail(request: Request): Promise<string | null> {
   try {
     const body = await request.clone().json() as Record<string, unknown>;
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    return email.length > 0 && email.length <= 320 && !/\\s/.test(email) ? email : null;
+    return email.length > 0 && email.length <= 320 && !/\s/.test(email) ? email : null;
   } catch {
     return null;
   }
