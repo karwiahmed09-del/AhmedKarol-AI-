@@ -12,5 +12,7 @@ test("historical intelligence page renders Arabic dashboard with same-origin dat
   assert.match(html, /وكيل الذاكرة التاريخية/);
   assert.match(html, /api\/intelligence\/insights/);
   assert.match(html, /textContent/);
-  assert.match(html, /مراجع الأدلة/);
+  assert.match(html, /مراجع الأدلة|المناقصات المرجعية/);
+  assert.match(html, /noopener noreferrer/);
+  assert.match(html, /evidence-link/);
 });
