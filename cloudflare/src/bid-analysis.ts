@@ -40,7 +40,7 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["payment_terms", /payment terms|payment conditions|conditions de paiement|modalités de paiement|شروط الدفع|آجال الخلاص/i],
   ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|garanti(?:s|es)? pendant|garantie de deux ans|مدة الضمان|الضمان الفني|ضمان لمدة|ضمان لمدة|ضمان سنتين|ضمان لمدة سنتين/i],
   ["spare_parts", /spare parts|pièces de rechange|pièces détachées|قطع الغيار|قطع غيار/i],
-  ["pricing", /unit price|total price|price schedule|currency|prix unitaire|montant total|prix exprimés|transport et installation|الدينار|الأسعار|الثمن|السعر|النقل والتركيب|العرض المالي/i],
+  ["pricing", /unit price|total price|price schedule|currency|prix unitaire|montant total|prix (?:sont )?exprimés|transport et installation|الدينار|الأسعار|الثمن|السعر|النقل والتركيب|العرض المالي/i],
   ["training_support", /training|maintenance|technical support|formation|assistance technique|الصيانة|التكوين|الدعم الفني|تدريب/i],
 ];
 const MANDATORY = /\b(must|required|shall|mandatory|obligatoire|doit|devra|exigé|exigée|impératif)\b|يجب|يتعين|يلتزم|يلزم|يشترط|تتوفر|إجباري|إلزامي/i;
