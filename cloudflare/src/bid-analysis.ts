@@ -35,7 +35,7 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["delivery", /delivery period|delivery date|délai de livraison|délai maximum de livraison|lieu de livraison|مدة التسليم|آجال التسليم|مكان التسليم/i],
   ["experience", /relevant experience|similar contracts|références techniques|marchés similaires|expérience professionnelle|expérience similaire|au moins [0-9]+ ans|الخبرة السابقة|الصفقات المماثلة|خبرة لا تقل|خبرة مهنية/i],
   ["bankruptcy_status", /bankruptcy|insolvency|non-bankruptcy|non-faillite|absence de faillite|عدم الإفلاس|عدم التفليس|عدم الخضوع لإجراءات الإفلاس/i],
-  ["offer_composition", /administrative offer|technical offer|financial offer|offre administrative|offre technique|offre financière|العروض الإدارية|العرض الإداري|العروض الفنية|العرض الفني|العروض المالية|العرض المالي/i],
+  ["offer_composition", /administrative offer|technical offer|financial offer|offre administrative|offre technique|offre financière|composition de l.offre|composition du pli|contenu de l.offre|pièces constituant l.offre|offre.{0,60}(?:composée|comprend|contient)|العروض الإدارية|العرض الإداري|العروض الفنية|العرض الفني|العروض المالية|العرض المالي|مكونات العرض|يتكون العرض|تتكون العروض/i],
   ["certifications", /certificate|certification|ISO\s*9001|attestation fiscale|registre national|شهادة|السجل الوطني للمؤسسات/i],
   ["payment_terms", /payment terms|payment conditions|conditions de paiement|modalités de paiement|شروط الدفع|آجال الخلاص/i],
   ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|garanti pendant|garantie de deux ans|مدة الضمان|الضمان الفني|ضمان لمدة|ضمان لمدة|ضمان سنتين|ضمان لمدة سنتين/i],
