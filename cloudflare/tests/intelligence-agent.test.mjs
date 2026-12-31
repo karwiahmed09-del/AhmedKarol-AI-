@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities } from "../src/intelligence-agent.ts";
+
+function database() {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(`
+    CREATE TABLE opportunities (
+      id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL, title TEXT NOT NULL,
+      buyer TEXT, category TEXT, region TEXT, published_at TEXT, deadline TEXT, url TEXT NOT NULL,
+      summary TEXT, status TEXT NOT NULL
+    );
+    CREATE TABLE intelligence_observations (
+      opportunity_id INTEGER PRIMARY KEY, source TEXT NOT NULL, observed_status TEXT NOT NULL,
+      buyer_norm TEXT, category_norm TEXT, region_norm TEXT, keywords_json TEXT NOT NULL, learned_at TEXT NOT NULL
+    );
+    CREATE TABLE intelligence_patterns (
+      kind TEXT NOT NULL, normalized_value TEXT NOT NULL, label TEXT NOT NULL, sample_count INTEGER NOT NULL,
+      first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, evidence_ids_json TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY(kind, normalized_value)
+    );
+    CREATE TABLE intelligence_learning_state (
+      id INTEGER PRIMARY KEY, last_run_at TEXT, processed_count INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT, updated_at TEXT
+    );
+    INSERT INTO intelligence_learning_state(id, processed_count) VALUES (1, 0);
+    INSERT INTO opportunities VALUES
+      (1,'HAICOP','h-1','اقتناء معدات طبية للمستشفى','وزارة الصحة','تجهيزات طبية','تونس','2026-01-01','2026-02-01','https://example.test/1','معدات طبية للمستشفى','closed'),
+      (2,'HAICOP','h-2','اقتناء معدات طبية لمستشفى جهوي','وزارة الصحة','تجهيزات طبية','تونس','2026-01-02','2026-02-02','https://example.test/2','معدات طبية','completed'),
+      (3,'TED','t-3','IT services contract','City Council','IT services','Tunis','2026-01-03','2026-02-03','https://example.test/3','network support','open');
+  `);
+
+  return {
+    sqlite,
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            async all() { return { results: sqlite.prepare(sql).all(...values) }; },
+            async first() { return sqlite.prepare(sql).get(...values) ?? null; },
+            async run() {
+              const result = sqlite.prepare(sql).run(...values);
+              return { meta: { changes: result.changes } };
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+test("learns recurring buyers, categories and Arabic keywords from closed opportunities only", async () => {
+  const db = database();
+  try {
+    const result = await learnHistoricalOpportunities(db, new Date("2026-12-31T20:00:00Z"), 40);
+    assert.equal(result.processed, 2);
+    assert.equal(result.patternsUpdated > 0, true);
+    const insights = await getHistoricalIntelligenceInsights(db);
+    assert.equal(insights.learned_opportunities, 2);
+    const buyer = insights.patterns.find((pattern) => pattern.kind === "buyer" && pattern.label === "وزارة الصحة");
+    assert.equal(buyer?.sample_count, 2);
+    assert.deepEqual(buyer?.evidence_ids, [1, 2]);
+    assert.equal(insights.patterns.some((pattern) => pattern.label === "City Council"), false);
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+test("learning is idempotent and does not double-count the same historical notices", async () => {
+  const db = database();
+  try {
+    await learnHistoricalOpportunities(db, new Date("2026-12-31T20:00:00Z"));
+    const second = await learnHistoricalOpportunities(db, new Date("2027-01-01T20:00:00Z"));
+    assert.equal(second.processed, 0);
+    const insights = await getHistoricalIntelligenceInsights(db);
+    assert.equal(insights.learned_opportunities, 2);
+    assert.equal(insights.patterns.find((pattern) => pattern.kind === "category")?.sample_count, 2);
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+test("learning processes bounded batches and resumes from remaining unlearned rows", async () => {
+  const db = database();
+  try {
+    const first = await learnHistoricalOpportunities(db, new Date("2026-12-31T20:00:00Z"), 1);
+    const second = await learnHistoricalOpportunities(db, new Date("2026-12-31T20:05:00Z"), 1);
+    assert.equal(first.processed, 1);
+    assert.equal(second.processed, 1);
+  } finally {
+    db.sqlite.close();
+  }
+});
