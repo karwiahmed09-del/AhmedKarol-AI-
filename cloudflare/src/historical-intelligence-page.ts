@@ -32,6 +32,7 @@ footer{text-align:center;color:#82919c;font-size:12px;padding:22px}
 <div class="outcome-stat"><small>ملغاة</small><strong id="outcomeCancelled">—</strong></div>
 <div class="outcome-stat"><small>نتائج تعلّم منها الوكيل</small><strong id="outcomeLearned">—</strong></div>
 <div class="outcome-stat"><small>أنماط نتائج مستخرجة</small><strong id="outcomePatterns">—</strong></div>
+<div class="outcome-stat"><small>نتائج بانتظار التعلّم</small><strong id="outcomePending">—</strong></div>
 </div><h3 style="margin:18px 0 8px">أنماط تعلّمها الوكيل حسب النتيجة</h3><div id="outcomePatternList" class="list"></div><p class="meta" id="outcomeLastRun">آخر تحديث للنتائج: —</p></section>
 <section class="panel"><h2>أكثر الأنماط تكراراً</h2><p class="muted">كل رقم يمثل عدد المناقصات التاريخية التي ظهر فيها النمط. افتح مرجع الدليل في قائمة المناقصات عند الحاجة للتحقق.</p><div id="patternsList" class="list"></div></section>
 <section class="notice">تنبيه منهجي: هذه المرحلة تتعلم التكرار في الجهات والقطاعات والمناطق والكلمات المفتاحية فقط. لا تعتبر التكرارات توقعاً للفوز أو دليلاً على أسعار الإسناد. ستضاف دقة التوقعات بعد توفير بيانات نتائج موثقة واختبارها على مناقصات لم يرها الوكيل أثناء التعلم.</section>
@@ -60,6 +61,7 @@ el("outcomeUnsuccessful").textContent=fmt(outcomes.unsuccessful);
 el("outcomeCancelled").textContent=fmt(outcomes.cancelled);
 el("outcomeLearned").textContent=fmt(outcomes.learned_records);
 el("outcomePatterns").textContent=fmt(outcomes.learned_patterns);
+el("outcomePending").textContent=fmt(outcomes.pending_learning);
 const outcomePatternList=el("outcomePatternList");outcomePatternList.replaceChildren();
 const outcomeNames={awarded:"مسندة",unsuccessful:"غير مثمرة",cancelled:"ملغاة"};
 for(const pattern of outcomes.patterns||[]){
