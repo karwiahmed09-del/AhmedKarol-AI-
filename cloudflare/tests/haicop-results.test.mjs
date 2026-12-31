@@ -12,6 +12,10 @@ const migration = readFileSync(
   new URL("../migrations/0015_haicop_award_results.sql", import.meta.url),
   "utf8",
 );
+const outcomeMigration = readFileSync(
+  new URL("../migrations/0016_intelligence_outcome_learning.sql", import.meta.url),
+  "utf8",
+);
 
 function makeDetail({ tender, category, reason = "", amount = "", winner = "" }) {
   const rows = [
@@ -34,6 +38,7 @@ function database() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("CREATE TABLE opportunities (id INTEGER PRIMARY KEY, source TEXT, source_id TEXT, UNIQUE(source,source_id));");
   sqlite.exec(migration);
+  sqlite.exec(outcomeMigration);
   const db = {
     sqlite,
     prepare(sql) {
