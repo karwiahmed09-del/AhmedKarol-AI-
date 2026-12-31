@@ -33,10 +33,26 @@ function database() {
 
   return {
     sqlite,
+    async batch(statements) {
+      sqlite.exec("BEGIN");
+      try {
+        const results = statements.map((statement) => {
+          const result = sqlite.prepare(statement.__sql).run(...statement.__values);
+          return { meta: { changes: result.changes } };
+        });
+        sqlite.exec("COMMIT");
+        return results;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    },
     prepare(sql) {
       return {
         bind(...values) {
           return {
+            __sql: sql,
+            __values: values,
             async all() { return { results: sqlite.prepare(sql).all(...values) }; },
             async first() { return sqlite.prepare(sql).get(...values) ?? null; },
             async run() {
