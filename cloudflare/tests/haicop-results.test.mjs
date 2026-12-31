@@ -129,9 +129,9 @@ test("sync imports official result pages incrementally and is idempotent by Awar
   const db = database();
   try {
     const rows = [
-      { id: "Award-209129", lot: { TenderID: "Tender-104122" } },
-      { id: "Award-209131", lot: { TenderID: "Tender-104122" } },
-      { id: "Award-204263", lot: { TenderID: "Tender-92306" } },
+      { id: "Award-209129", award_category: 157, lot: { TenderID: "Tender-104122" } },
+      { id: "Award-209131", award_category: 158, lot: { TenderID: "Tender-104122" } },
+      { id: "Award-204263", award_category: 156, lot: { TenderID: "Tender-92306" } },
     ];
     const calls = [];
     const fetcher = async (url, init = {}) => {
@@ -233,8 +233,8 @@ test("new results at the top cause safe overlap without skipping older offset pa
           recordsFiltered: 3,
           data: start === 0
             ? [
-                { id: "Award-100", lot: { TenderID: "Tender-100" } },
-                { id: "Award-101", lot: { TenderID: "Tender-101" } },
+                { id: "Award-100", award_category: 157, lot: { TenderID: "Tender-100" } },
+                { id: "Award-101", award_category: 158, lot: { TenderID: "Tender-101" } },
               ]
             : [{ id: "Award-102", lot: { TenderID: "Tender-102" } }],
         });
