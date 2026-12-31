@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bidlens-cloudflare-${{ github.ref }}
+  group: bidlens-cloudflare-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: true
 
 jobs:

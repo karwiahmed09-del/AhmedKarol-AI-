@@ -5,6 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 APP_URL = "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev"
+TURNSTILE_SITEKEY = "0x4AAAAAAHCZ_9tAMkEk-xsi"
 
 [[d1_databases]]
 binding = "DB"
