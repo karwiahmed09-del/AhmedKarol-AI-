@@ -217,7 +217,7 @@ test("500-row HAICOP pages split duplicate checks below D1 variable limits", asy
           data: rows,
         });
       }
-      const match = url.match(/Award-(\\d+)$/);
+      const match = url.match(/Award-(\d+)$/);
       const index = match ? Number(match[1]) : 0;
       if (index < 1 || index > 4) throw new Error("Unexpected detail request " + url);
       return new Response(makeDetail({
