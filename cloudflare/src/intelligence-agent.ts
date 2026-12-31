@@ -248,3 +248,111 @@ export async function getHistoricalIntelligenceInsights(
     patterns,
   };
 }
+
+
+export interface OutcomeLearningResult {
+  processed: number;
+  alreadyKnown: number;
+  patternsUpdated: number;
+  lastResultId: string | null;
+}
+
+/**
+ * Learns descriptive correlations from published HAICOP award results.
+ * Only source-published outcomes are used; expired deadlines alone never
+ * become awards, cancellations, or unsuccessful results.
+ */
+export async function learnHistoricalOutcomes(
+  db: IntelligenceDatabase,
+  now = new Date(),
+  batchSize = 80,
+): Promise<OutcomeLearningResult> {
+  const limit = Math.max(1, Math.min(80, Math.trunc(batchSize) || 80));
+  const rows = await db.prepare(`
+    SELECT r.result_id, r.outcome, r.tender_title, r.lot_title, r.buyer, r.reason,
+           o.category, o.region
+    FROM haicop_award_results r
+    LEFT JOIN opportunities o ON o.source = 'HAICOP' AND o.source_id = r.tender_source_id
+    LEFT JOIN intelligence_outcome_observations io ON io.result_id = r.result_id
+    WHERE r.outcome IN ('awarded','unsuccessful','cancelled')
+      AND io.result_id IS NULL
+    ORDER BY r.result_id ASC
+    LIMIT ?
+  `).bind(limit).all<{
+    result_id: string; outcome: "awarded" | "unsuccessful" | "cancelled";
+    tender_title: string | null; lot_title: string | null; buyer: string | null;
+    reason: string | null; category: string | null; region: string | null;
+  }>();
+
+  let processed = 0;
+  let alreadyKnown = 0;
+  let patternsUpdated = 0;
+  let lastResultId: string | null = null;
+  const timestamp = now.toISOString();
+
+  for (const result of rows.results) {
+    lastResultId = result.result_id;
+    const candidates: Array<{kind:"buyer"|"category"|"region"|"keyword";value:string;label:string}> = [];
+    for (const [kind, raw] of [
+      ["buyer", result.buyer],
+      ["category", result.category],
+      ["region", result.region],
+    ] as const) {
+      const normalized = normalize(raw);
+      if (normalized.length >= 2) candidates.push({kind,value:normalized,label:raw!.trim().slice(0,160)});
+    }
+    const keywords = extractKeywords(
+      (result.tender_title || "") + " " + (result.lot_title || ""),
+      result.reason || null,
+    );
+    for (const keyword of keywords) candidates.push({kind:"keyword",value:keyword,label:keyword});
+    const unique = new Map<string, typeof candidates[number]>();
+    for (const item of candidates) unique.set(item.kind + ":" + item.value,item);
+
+    const observationToken = timestamp + ":" + crypto.randomUUID();
+    const statements: BoundStatement[] = [
+      db.prepare(`
+        INSERT OR IGNORE INTO intelligence_outcome_observations
+          (result_id,outcome,learned_at,observation_token)
+        VALUES (?,?,?,?)
+      `).bind(result.result_id,result.outcome,observationToken,observationToken),
+      ...[...unique.values()].map((pattern) => db.prepare(`
+        INSERT INTO intelligence_outcome_patterns
+          (kind,normalized_value,label,outcome,sample_count,first_seen_at,last_seen_at,
+           evidence_result_ids_json,updated_at)
+        SELECT ?,?,?,?,1,?,?,json_array(?),?
+        WHERE EXISTS (
+          SELECT 1 FROM intelligence_outcome_observations
+          WHERE result_id = ? AND observation_token = ?
+        )
+        ON CONFLICT(kind,normalized_value,outcome) DO UPDATE SET
+          sample_count = intelligence_outcome_patterns.sample_count + 1,
+          last_seen_at = excluded.last_seen_at,
+          evidence_result_ids_json = CASE
+            WHEN json_array_length(intelligence_outcome_patterns.evidence_result_ids_json) < 5
+            THEN json_insert(intelligence_outcome_patterns.evidence_result_ids_json,'$[#]',?)
+            ELSE intelligence_outcome_patterns.evidence_result_ids_json
+          END,
+          updated_at = excluded.updated_at
+      `).bind(
+        pattern.kind,pattern.value,pattern.label,result.outcome,timestamp,timestamp,
+        result.result_id,timestamp,result.result_id,observationToken,result.result_id,
+      )),
+    ];
+    const batch = await db.batch(statements);
+    if ((batch[0]?.meta?.changes ?? 0) !== 1) {
+      alreadyKnown += 1;
+      continue;
+    }
+    processed += 1;
+    patternsUpdated += unique.size;
+  }
+
+  await db.prepare(`
+    UPDATE intelligence_outcome_learning_state
+    SET last_run_at=?,processed_count=processed_count+?,last_error=NULL,updated_at=?
+    WHERE id=1
+  `).bind(timestamp,processed,timestamp).run();
+
+  return {processed,alreadyKnown,patternsUpdated,lastResultId};
+}
