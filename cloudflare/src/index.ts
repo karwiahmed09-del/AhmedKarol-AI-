@@ -529,24 +529,7 @@ export default {
     // organization-membership authorization tests pass for multiple tenants.
     return json({ error: "Not found" }, 404);
   },
-  scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-    // A one-shot, development-only cron can run the HAICOP archive importer
-    // without triggering the other scheduled procurement collectors.
-    if (controller.cron === "* * * * *") {
-      ctx.waitUntil(
-        syncHaicopAwardResults(env.DB).then(async (sync) => {
-          const learning = await learnHistoricalOutcomes(env.DB);
-          console.log(JSON.stringify({
-            event: "haicop_award_results_manual_cycle",
-            ...sync,
-            outcome_learning: learning,
-          }));
-        }).catch((error) => {
-          console.error("HAICOP award results manual cycle failed", error);
-        }),
-      );
-      return;
-    }
+  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     ctx.waitUntil(
       pruneAuthRateLimits(env.DB).catch((error) => {
         console.error("Authentication rate-limit cleanup failed", error);
