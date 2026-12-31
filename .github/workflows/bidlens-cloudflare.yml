@@ -43,8 +43,10 @@ jobs:
         run: npx wrangler d1 migrations apply bidlens-ai-preview --local --config wrangler.preview-migrations.toml
       - name: Validate Wrangler configuration
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
-      - name: Verify Cloudflare deadline-expiry schedule
-        run: grep -Fq 'crons = ["0 4 * * *"]' ../wrangler.bidlens.toml
+      - name: Verify Cloudflare development schedules stay within the free-tier cadence
+        run: |
+          grep -Fq 'crons = ["0 4 * * *", "15 * * * *"]' ../wrangler.bidlens.toml
+          grep -Fq 'controller.cron === "15 * * * *"' src/index.ts
       - name: Verify security headers are defined in Worker source
         run: |
           grep -q '"Cache-Control": "no-store"' src/index.ts
