@@ -47,4 +47,4 @@ binding = "AI"
 # This isolated development Worker uses one daily sync cycle to stay within
 # the D1 free daily row-write quota while migration and acceptance tests run.
 [triggers]
-crons = ["0 4 * * *", "* * * * *"]
+crons = ["0 4 * * *"]
