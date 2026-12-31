@@ -1,0 +1,209 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import {
+  getHaicopOutcomeSummary,
+  parseHaicopAwardDetail,
+  syncHaicopAwardResults,
+} from "../src/haicop-results.ts";
+
+const migration = readFileSync(
+  new URL("../migrations/0015_haicop_award_results.sql", import.meta.url),
+  "utf8",
+);
+
+function makeDetail({ tender, category, reason = "", amount = "", winner = "" }) {
+  const rows = [
+    ["Id", tender],
+    ["Date de publication", "22.12.2026"],
+    ["Objet", "Acquisition et maintenance d'équipements"],
+    ["Objet Lot/Article", "Lot informatique"],
+    ["Acheteur public", "Centre National de l'Informatique"],
+    ["Catégorie de résultat", category],
+    ...(reason ? [["Motif", "<p>" + reason + "</p>"]] : []),
+    ...(amount ? [["Montant HT", amount], ["Montant TTC", "1190.000 TND"]] : []),
+    ...(winner ? [["Raison sociale fr", winner]] : []),
+  ];
+  return "<table><tbody>" + rows.map(([label, value]) =>
+    "<tr><th>" + label + "</th><td>" + value + "</td></tr>",
+  ).join("") + "</tbody></table>";
+}
+
+function database() {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("CREATE TABLE opportunities (id INTEGER PRIMARY KEY, source TEXT, source_id TEXT, UNIQUE(source,source_id));");
+  sqlite.exec(migration);
+  const db = {
+    sqlite,
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            sql, values,
+            async run() {
+              const result = sqlite.prepare(sql).run(...values);
+              return { meta: { changes: result.changes } };
+            },
+            async first() { return sqlite.prepare(sql).get(...values) ?? null; },
+            async all() { return { results: sqlite.prepare(sql).all(...values) }; },
+          };
+        },
+      };
+    },
+    async batch(statements) {
+      sqlite.exec("BEGIN");
+      try {
+        const results = statements.map((statement) => sqlite.prepare(statement.sql).run(...statement.values));
+        sqlite.exec("COMMIT");
+        return results.map((result) => ({ meta: { changes: result.changes } }));
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  return db;
+}
+
+test("parses an official awarded result without losing price, currency or awardee", () => {
+  const result = parseHaicopAwardDetail(
+    makeDetail({
+      tender: "Tender-104122",
+      category: "Attribué",
+      amount: "1 000.000 TND",
+      winner: "Société Exemple",
+    }),
+    "Award-209129",
+    "Tender-104122",
+    "2026-12-31T20:00:00.000Z",
+  );
+  assert.ok(result);
+  assert.equal(result.outcome, "awarded");
+  assert.equal(result.result_category, "Attribué");
+  assert.equal(result.awardee, "Société Exemple");
+  assert.equal(result.amount_ht, "1 000.000 TND");
+  assert.equal(result.currency, "TND");
+  assert.equal(result.reason, null);
+  assert.equal(result.source_url, "https://www.marchespublics.gov.tn/fr/resultats/Award-209129");
+});
+
+test("classifies unsuccessful and cancelled results and retains their official reasons", () => {
+  const unsuccessful = parseHaicopAwardDetail(
+    makeDetail({ tender: "Tender-102128", category: "Infructueux", reason: "Aucune offre reçue." }),
+    "Award-208861",
+    "Tender-102128",
+  );
+  const cancelled = parseHaicopAwardDetail(
+    makeDetail({ tender: "Tender-92306", category: "Annulé", reason: "Erreurs dans le cahier des charges." }),
+    "Award-204263",
+    "Tender-92306",
+  );
+  assert.equal(unsuccessful?.outcome, "unsuccessful");
+  assert.equal(unsuccessful?.reason, "Aucune offre reçue.");
+  assert.equal(unsuccessful?.awardee, null);
+  assert.equal(cancelled?.outcome, "cancelled");
+  assert.equal(cancelled?.reason, "Erreurs dans le cahier des charges.");
+});
+
+test("rejects mismatched tender identifiers and preserves unrecognized categories as unknown", () => {
+  assert.equal(
+    parseHaicopAwardDetail(makeDetail({ tender: "Tender-1", category: "Attribué" }), "Award-1", "Tender-2"),
+    null,
+  );
+  const unknown = parseHaicopAwardDetail(
+    makeDetail({ tender: "Tender-3", category: "En attente" }),
+    "Award-3",
+    "Tender-3",
+  );
+  assert.equal(unknown?.outcome, "unknown");
+  assert.equal(unknown?.result_category, "En attente");
+});
+
+test("sync imports official result pages incrementally and is idempotent by Award ID", async () => {
+  const db = database();
+  try {
+    const rows = [
+      { id: "Award-209129", lot: { TenderID: "Tender-104122" } },
+      { id: "Award-209131", lot: { TenderID: "Tender-104122" } },
+      { id: "Award-204263", lot: { TenderID: "Tender-92306" } },
+    ];
+    const calls = [];
+    const fetcher = async (url, init = {}) => {
+      calls.push({ url, method: init.method || "GET" });
+      if (url.includes("/fr/resultats?")) {
+        const parsed = new URL(url);
+        const start = Number(parsed.searchParams.get("start"));
+        const length = Number(parsed.searchParams.get("length"));
+        return Response.json({
+          authorized: true,
+          recordsTotal: rows.length,
+          recordsFiltered: rows.length,
+          data: rows.slice(start, start + length),
+        });
+      }
+      if (url.endsWith("Award-209129")) {
+        return new Response(makeDetail({
+          tender: "Tender-104122", category: "Attribué",
+          amount: "1 000.000 TND", winner: "Société Exemple",
+        }));
+      }
+      if (url.endsWith("Award-209131")) {
+        return new Response(makeDetail({
+          tender: "Tender-104122", category: "Infructueux", reason: "Offre non conforme.",
+        }));
+      }
+      if (url.endsWith("Award-204263")) {
+        return new Response(makeDetail({
+          tender: "Tender-92306", category: "Annulé", reason: "Erreur au cahier des charges.",
+        }));
+      }
+      throw new Error("Unexpected URL " + url);
+    };
+
+    const first = await syncHaicopAwardResults(db, new Date("2026-12-31T20:00:00Z"), fetcher, 2);
+    assert.deepEqual(first, { status: "success", records_processed: 2, total_available: 3, next_offset: 2 });
+    assert.equal(calls.length, 3);
+    const firstPage = await getHaicopOutcomeSummary(db);
+    assert.deepEqual(
+      { total: firstPage.total_results, awarded: firstPage.awarded, unsuccessful: firstPage.unsuccessful, cancelled: firstPage.cancelled },
+      { total: 2, awarded: 1, unsuccessful: 1, cancelled: 0 },
+    );
+
+    const second = await syncHaicopAwardResults(db, new Date("2026-12-31T20:05:00Z"), fetcher, 2);
+    assert.deepEqual(second, { status: "success", records_processed: 1, total_available: 3, next_offset: 0 });
+    const summary = await getHaicopOutcomeSummary(db);
+    assert.deepEqual(
+      { total: summary.total_results, awarded: summary.awarded, unsuccessful: summary.unsuccessful, cancelled: summary.cancelled },
+      { total: 3, awarded: 1, unsuccessful: 1, cancelled: 1 },
+    );
+    const award = db.sqlite.prepare("SELECT awardee,amount_ht,outcome FROM haicop_award_results WHERE result_id='Award-209129'").get();
+    assert.deepEqual(award, { awardee: "Société Exemple", amount_ht: "1 000.000 TND", outcome: "awarded" });
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+test("failed award detail fetch does not advance the results cursor", async () => {
+  const db = database();
+  try {
+    const fetcher = async (url) => url.includes("/fr/resultats?")
+      ? Response.json({
+          recordsTotal: 1,
+          recordsFiltered: 1,
+          data: [{ id: "Award-1", lot: { TenderID: "Tender-1" } }],
+        })
+      : new Response("unavailable", { status: 503 });
+    await assert.rejects(
+      syncHaicopAwardResults(db, new Date("2026-12-31T20:00:00Z"), fetcher, 1),
+      /HAICOP award detail HTTP 503/,
+    );
+    const state = db.sqlite.prepare("SELECT next_offset,last_status,lock_until FROM haicop_results_sync_state WHERE id=1").get();
+    assert.equal(state.next_offset, 0);
+    assert.equal(state.last_status, "error");
+    assert.equal(state.lock_until, null);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS total FROM haicop_award_results").get().total, 0);
+  } finally {
+    db.sqlite.close();
+  }
+});
