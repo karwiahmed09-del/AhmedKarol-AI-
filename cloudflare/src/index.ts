@@ -9,7 +9,7 @@ import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
-import { handleBidAnalysisRequest } from "./bid-analysis.ts";
+import { handleBidAnalysisRequest, handleBidComparisonRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
 import { handleTenderAnalysisRequest } from "./tender-analysis.ts";
 import { tenderAnalysisPage } from "./tender-analysis-page.ts";
@@ -231,6 +231,13 @@ export default {
     }
     if (url.pathname === "/api/bid-analysis/analyze") {
       return handleBidAnalysisRequest(request, env.DB, (headers) => getRequestSession(headers, env), env.AI, env.APP_URL);
+    }
+
+    if (url.pathname === "/api/bid-analysis/compare" && request.method === "OPTIONS") {
+      return privateCorsPreflight(request, env, "POST, OPTIONS", "Authorization, Content-Type");
+    }
+    if (url.pathname === "/api/bid-analysis/compare") {
+      return handleBidComparisonRequest(request, env.DB, (headers) => getRequestSession(headers, env), env.AI, env.APP_URL);
     }
 
     if (url.pathname === "/__bidlens-ai/chat" && request.method === "OPTIONS") {
