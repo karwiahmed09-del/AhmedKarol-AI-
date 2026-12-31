@@ -15,7 +15,7 @@ main{width:min(100% - 28px,1040px);margin:28px auto 60px}.intro h1{font-size:cla
 .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pattern{border:1px solid var(--line);border-radius:11px;padding:13px}.pattern strong{display:block;font-size:16px}.meta{color:var(--muted);font-size:12px}.evidence{margin-top:9px;display:grid;gap:4px}.evidence-link{color:var(--brand);font-size:13px;text-decoration:none;font-weight:700}.evidence-link:hover{text-decoration:underline}.count{display:inline-block;background:#eaf4f1;color:#17665a;padding:2px 9px;border-radius:20px;font-size:12px;margin-top:6px}
 #status{min-height:24px;color:var(--muted);font-size:13px}.notice{background:#fff6e8;border:1px solid #f0dfc2;border-radius:10px;padding:12px;color:#6d511f;font-size:13px}
 footer{text-align:center;color:#82919c;font-size:12px;padding:22px}
-@media(max-width:640px){main{width:calc(100% - 20px);margin-top:18px}.stats{grid-template-columns:1fr 1fr}.list{grid-template-columns:1fr}.panel{padding:15px}}
+@media(max-width:640px){main{width:calc(100% - 20px);margin-top:18px}.stats{grid-template-columns:1fr 1fr}.outcome-stats{grid-template-columns:1fr 1fr}.list{grid-template-columns:1fr}.panel{padding:15px}}
 </style></head>
 <body><header><div class="brand">BidLens <span>AI</span></div><nav><a href="/">البحث عن المناقصات</a></nav></header>
 <main>
