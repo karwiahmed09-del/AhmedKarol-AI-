@@ -6,6 +6,7 @@ on:
       - "cloudflare/**"
       - "wrangler.bidlens.toml"
       - ".github/workflows/bidlens-cloudflare.yml"
+      - ".github/workflows/deploy-cloudflare-dev.yml"
   push:
     branches: [main]
     paths:
