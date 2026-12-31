@@ -3,6 +3,7 @@ import { hashPassword, verifyPassword } from "./password-hashing.ts";
 import { resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
+import { checkAuthRateLimit, pruneAuthRateLimits } from "./auth-rate-limit.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
@@ -24,7 +25,7 @@ export interface Env {
   UNGM_CLIENT_SECRET?: string;
 }
 
-const json = (data: unknown, status = 200) =>
+const json = (data: unknown, status = 200, additionalHeaders: Record<string, string> = {}) =>
   Response.json(data, {
     status,
     headers: {
@@ -32,6 +33,7 @@ const json = (data: unknown, status = 200) =>
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
       "X-Frame-Options": "DENY",
+      ...additionalHeaders,
     },
   });
 
@@ -306,6 +308,18 @@ export default {
       try {
         const auth = createAuth(env);
         if (request.method === "POST") {
+          const rateLimit = await checkAuthRateLimit(
+            request,
+            env.DB,
+            env.BETTER_AUTH_SECRET ?? "",
+          );
+          if (rateLimit.limited) {
+            return json(
+              { error: "Too many authentication attempts. Please retry later." },
+              429,
+              { "Retry-After": String(rateLimit.retryAfterSeconds) },
+            );
+          }
           try {
             const compromised = await checkAuthPasswordRequest(request, url.pathname);
             if (compromised) {
@@ -440,6 +454,11 @@ export default {
     return json({ error: "Not found" }, 404);
   },
   scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    ctx.waitUntil(
+      pruneAuthRateLimits(env.DB).catch((error) => {
+        console.error("Authentication rate-limit cleanup failed", error);
+      }),
+    );
     ctx.waitUntil(
       syncTedOpportunities(
         env.DB,

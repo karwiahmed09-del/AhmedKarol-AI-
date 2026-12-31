@@ -50,6 +50,11 @@ jobs:
         working-directory: cloudflare
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
 
+      - name: Apply pending D1 migrations to the development database
+        if: github.ref == 'refs/heads/main'
+        working-directory: cloudflare
+        run: npx wrangler d1 migrations apply bidlens-ai-dev --remote --config ../wrangler.bidlens.toml --force
+
       - name: Deploy development Worker only
         if: github.ref == 'refs/heads/main'
         working-directory: cloudflare
