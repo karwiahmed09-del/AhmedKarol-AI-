@@ -25,7 +25,7 @@ footer{text-align:center;color:#718096;font-size:12px;padding:20px}
 </head>
 <body>
 <header><div><div class="brand">BidLens <span>AI</span></div><div class="sub" id="tagline">منصة البحث الذكي في المناقصات العمومية</div></div>
-<div class="lang" aria-label="Language"><button type="button" data-lang="ar">العربية</button> <button type="button" data-lang="fr">FR</button> <button type="button" data-lang="en">EN</button></div></header>
+<a href="/tools/tender-analysis" style="color:#d8f4ec;text-decoration:none;font-size:13px;font-weight:650">فحص كراس الشروط</a> <div class="lang" aria-label="Language"><button type="button" data-lang="ar">العربية</button> <button type="button" data-lang="fr">FR</button> <button type="button" data-lang="en">EN</button></div></header>
 <main><section class="intro"><h1 id="heading">اكتشف فرص المناقصات المناسبة لنشاطك</h1><p id="description">ابحث في الإعلانات العمومية المنشورة. راجع دائمًا الإعلان الأصلي وكراس الشروط قبل اتخاذ قرار المشاركة.</p></section>
 <section class="panel"><form id="search"><input id="q" maxlength="120" placeholder="كلمات مفتاحية: تجهيزات طبية، أشغال، خدمات" aria-label="Search keywords">
 <input id="region" maxlength="80" placeholder="البلد أو رمزه مثل TN" aria-label="Country">

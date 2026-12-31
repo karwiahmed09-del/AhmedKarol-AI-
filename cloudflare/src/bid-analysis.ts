@@ -19,24 +19,29 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["submission_deadline", /deadline|closing date|submission date|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم/i],
   ["contractor_authorization", /contractor accreditation|contractor authorization|agrément (?:de l'entreprise|des entreprises)|ممارسة نشاط مقاول|كرّاس الشروط المتعلق بممارسة نشاط مقاول|كراس الشروط المتعلق بممارسة نشاط مقاول|المصادقة على المقاولات|الترخيص بممارسة النشاط/i],
   ["required_documents", /required documents|supporting documents|documents? à fournir|الوثائق التالية|نسخة من القانون الأساسي|نسخة من مضمون السجل التجاري|نسخة من إشهار الشركة|نسخة من الميزانية المالية/i],
-  ["company_registration", /company registration|commercial register|registre de commerce|registre commercial|المعرف الجبائي|السجل التجاري|مضمون السجل التجاري|القانون الأساسي|إشهار الشركة|تأسيس شركة|المقر الاجتماعي/i],
-  ["social_security_compliance", /social security registration|social security clearance|CNSS|الصندوق الوطني للضمان الاجتماعي|الانخراط بالصندوق|شهادة الانخراط/i],
+  ["tax_compliance", /tax clearance|tax certificate|attestation fiscale|situation fiscale|شهادات? جبائية|شهادة في الوضعية الجبائية|المعرف الجبائي|الأداءات|الضرائب/i],
+  ["company_registration", /company registration|commercial register|registre de commerce|registre commercial|السجل التجاري|مضمون السجل التجاري|القانون الأساسي|إشهار الشركة|تأسيس شركة|المقر الاجتماعي/i],
+  ["social_security_compliance", /social security registration|social security clearance|régularité sociale|attestation sociale|CNSS|الصندوق الوطني للضمان الاجتماعي|الانخراط بالصندوق|شهادة الانخراط|شهادة انخراط/i],
   ["human_resources", /human resources|qualified personnel|staff qualifications|الإمكانيات البشرية|الإمكانات البشرية|الأعوان|الشهادات.{0,40}الاختصاص|سنة التخرج|الموارد البشرية/i],
-  ["equipment_and_assets", /equipment and assets|available equipment|proof of ownership|الإمكانيات المادية|الإمكانات المادية|المعدات|وثيقة ثبوت الملكية|عقود الإيجار المالي/i],
+  ["equipment_and_assets", /equipment and assets|available equipment|proof of ownership|équipements?|matériels?|matériel|fourniture d[’']équipements|الإمكانيات المادية|الإمكانات المادية|المعدات|معدات|وثيقة ثبوت الملكية|عقود الإيجار المالي/i],
   ["professional_insurance", /professional liability insurance|civil liability insurance|assurance responsabilité civile|عقد تأمين|المسؤولية المدنية|تأمين المسؤولية|التأمين العشري/i],
   ["professional_obligations", /professional obligations|occupational safety|الواجبات المهنية|الالتزامات المهنية|السلامة المهنية|الحفاظ على سر|احترام الآجال التعاقدية/i],
   ["sanctions", /sanctions|temporary suspension|withdrawal of authorization|العقوبات|التجميد الوقتي|السحب النهائي|سحب الترخيص|سحب كراس الشروط/i],
-  ["eligibility", /eligib|qualification|conditions? de participation|conditions? d.admission|شروط المشاركة|شروط الأهلية|شروط القبول|شروط ممارسة النشاط|تتوفر فيه الشروط/i],
+  ["eligibility", /eligib|qualification|conditions? de participation|conditions? d.admission|شروط المشاركة|شروط الأهلية|شروط القبول|شروط ممارسة النشاط|تتوفر فيه الشروط|يشترط|شروط المشاركة/i],
   ["financial_capacity", /financial capacity|annual turnover|chiffre d.affaires|capacité financière|رقم المعاملات|القدرة المالية|القوائم المالية|رأس المال الاجتماعي|الموازنة المالية|إمكانيات مالية|الإمكانيات المالية|القيمة الدنيا/i],
-  ["technical_specifications", /technical specification|technical requirement|spécification technique|fiche technique|المواصفات الفنية|الشروط الفنية|الخصائص الفنية/i],
-  ["bid_security", /bid security|tender guarantee|cautionnement provisoire|garantie provisoire|ضمان مؤقت|الضمان الوقتي|كفالة المشاركة/i],
-  ["performance_security", /performance security|performance bond|cautionnement définitif|garantie de bonne exécution|الضمان النهائي|حسن التنفيذ/i],
-  ["delivery", /delivery period|delivery date|délai de livraison|lieu de livraison|مدة التسليم|آجال التسليم|مكان التسليم/i],
-  ["experience", /relevant experience|similar contracts|références techniques|marchés similaires|الخبرة السابقة|الصفقات المماثلة/i],
+  ["technical_specifications", /technical specifications?|technical requirement|spécifications? techniques?|fiches? techniques?|المواصفات الفنية|الشروط الفنية|الخصائص الفنية|اختبار فني|اختبارات فنية|كتيبات فنية|شهادة مطابقة/i],
+  ["bid_security", /bid security|tender guarantee|cautionnement provisoire|garantie provisoire|ضمان مؤقت|ضمان وقتي|الضمان الوقتي|كفالة المشاركة/i],
+  ["performance_security", /performance security|performance bond|cautionnement définitif|garantie de bonne exécution|ضمان نهائي|الضمان النهائي|حسن التنفيذ/i],
+  ["delivery", /delivery period|delivery date|délai de livraison|délai maximum de livraison|lieu de livraison|مدة التسليم|آجال التسليم|مكان التسليم/i],
+  ["experience", /relevant experience|similar contracts|références techniques|marchés similaires|expérience professionnelle|expérience similaire|au moins [0-9]+ ans|الخبرة السابقة|الصفقات المماثلة|خبرة لا تقل|خبرة مهنية/i],
+  ["bankruptcy_status", /bankruptcy|insolvency|non-bankruptcy|non-faillite|absence de faillite|عدم الإفلاس|عدم التفليس|عدم الخضوع لإجراءات الإفلاس/i],
+  ["offer_composition", /administrative offer|technical offer|financial offer|offre administrative|offre technique|offre financière|العروض الإدارية|العرض الإداري|العروض الفنية|العرض الفني|العروض المالية|العرض المالي/i],
   ["certifications", /certificate|certification|ISO\s*9001|attestation fiscale|registre national|شهادة|السجل الوطني للمؤسسات/i],
   ["payment_terms", /payment terms|payment conditions|conditions de paiement|modalités de paiement|شروط الدفع|آجال الخلاص/i],
-  ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|مدة الضمان|الضمان الفني/i],
-  ["training_support", /training|maintenance|technical support|formation|assistance technique|الصيانة|التكوين|الدعم الفني/i],
+  ["warranty", /warranty|guarantee period|garantie pièces|période de garantie|garanti pendant|garantie de deux ans|مدة الضمان|الضمان الفني|ضمان لمدة|ضمان لمدة|ضمان سنتين|ضمان لمدة سنتين/i],
+  ["spare_parts", /spare parts|pièces de rechange|pièces détachées|قطع الغيار|قطع غيار/i],
+  ["pricing", /unit price|total price|price schedule|currency|prix unitaire|montant total|prix exprimés|transport et installation|الدينار|الأسعار|الثمن|السعر|النقل والتركيب|العرض المالي/i],
+  ["training_support", /training|maintenance|technical support|formation|assistance technique|الصيانة|التكوين|الدعم الفني|تدريب/i],
 ];
 const MANDATORY = /\b(must|required|shall|mandatory|obligatoire|doit|devra|exigé|exigée|impératif)\b|يجب|يتعين|يلتزم|يلزم|يشترط|تتوفر|إجباري|إلزامي/i;
 function corsHeaders(request: Request, allowedOrigin?: string): Headers {
@@ -89,10 +94,64 @@ export function extractSupportedText(fileName: string, bytes: Uint8Array): { tex
   };
 }
 
+function categoriesForEvidence(excerpt: string): string[] {
+  return CATEGORY_RULES.filter(([, pattern]) => pattern.test(excerpt)).map(([category]) => category);
+}
 function categoryForEvidence(excerpt: string): string | null {
-  return CATEGORY_RULES.find(([, pattern]) => pattern.test(excerpt))?.[0] ?? null;
+  return categoriesForEvidence(excerpt)[0] ?? null;
+}
+function extraireDateLimiteFrancaise(texte: string): { date: string; heure: string | null } | null {
+  const mois: Record<string, number> = {
+    janvier: 1, février: 2, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6,
+    juillet: 7, août: 8, aout: 8, septembre: 9, octobre: 10, novembre: 11, décembre: 12, decembre: 12,
+  };
+  const correspondance = texte.match(/(?:date limite|dernier délai|date de clôture|clôture des offres|remise des offres|réception des offres)[^\n]{0,100}?(\d{1,2})\s+(janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\s+(20\d{2})/i);
+  if (!correspondance) return null;
+  const jour = Number(correspondance[1]);
+  const moisNumero = mois[correspondance[2].toLocaleLowerCase("fr")];
+  const annee = Number(correspondance[3]);
+  const date = new Date(Date.UTC(annee, moisNumero - 1, jour));
+  if (date.getUTCFullYear() !== annee || date.getUTCMonth() !== moisNumero - 1 || date.getUTCDate() !== jour) return null;
+  const correspondanceHeure = texte.match(/(?:à|a)\s*(\d{1,2})(?:\s*h\s*(\d{2})|:(\d{2}))?/i);
+  const heure = correspondanceHeure ? Number(correspondanceHeure[1]) : NaN;
+  const minute = correspondanceHeure ? Number(correspondanceHeure[2] || correspondanceHeure[3] || 0) : 0;
+  const heureFormatee = correspondanceHeure && heure <= 23 && minute <= 59
+    ? String(heure).padStart(2, "0") + ":" + String(minute).padStart(2, "0")
+    : null;
+  return {
+    date: annee + "-" + String(moisNumero).padStart(2, "0") + "-" + String(jour).padStart(2, "0"),
+    heure: heureFormatee,
+  };
 }
 
+function extraireDateLimiteArabe(texte: string): { date: string; heure: string | null } | null {
+  const chiffres = texte.replace(/[٠-٩]/g, (chiffre) => String("٠١٢٣٤٥٦٧٨٩".indexOf(chiffre)));
+  const mois: Record<string, number> = {
+    جانفي: 1, فيفري: 2, مارس: 3, أفريل: 4, ابريل: 4, ماي: 5, جوان: 6,
+    يونيو: 6, جويلية: 7, يوليو: 7, أوت: 8, اوت: 8, أغسطس: 8, اغسطس: 8,
+    سبتمبر: 9, أكتوبر: 10, اكتوبر: 10, نوفمبر: 11, ديسمبر: 12,
+  };
+  const correspondance = chiffres.match(/(?:آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|آخر تاريخ لقبول|تاريخ قبول العروض)[^\n]{0,100}?(\d{1,2})\s+(جانفي|فيفري|مارس|أفريل|ابريل|ماي|جوان|يونيو|جويلية|يوليو|أوت|اوت|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)\s+(20\d{2})/i);
+  if (!correspondance) return null;
+  const jour = Number(correspondance[1]);
+  const moisNumero = mois[correspondance[2]];
+  const annee = Number(correspondance[3]);
+  const date = new Date(Date.UTC(annee, moisNumero - 1, jour));
+  if (date.getUTCFullYear() !== annee || date.getUTCMonth() !== moisNumero - 1 || date.getUTCDate() !== jour) return null;
+  const correspondanceHeure = chiffres.match(/(?:على الساعة|الساعة)\s*(\d{1,2})(?:\s*[:h]\s*(\d{2}))?\s*(صباحا|صباحاً|مساء|مساءً)?/i);
+  let heure = correspondanceHeure ? Number(correspondanceHeure[1]) : NaN;
+  const minute = correspondanceHeure ? Number(correspondanceHeure[2] || 0) : 0;
+  const periode = correspondanceHeure?.[3] || "";
+  if (/مساء/.test(periode) && heure < 12) heure += 12;
+  if (/صباح/.test(periode) && heure === 12) heure = 0;
+  const heureFormatee = correspondanceHeure && heure <= 23 && minute <= 59
+    ? String(heure).padStart(2, "0") + ":" + String(minute).padStart(2, "0")
+    : null;
+  return {
+    date: annee + "-" + String(moisNumero).padStart(2, "0") + "-" + String(jour).padStart(2, "0"),
+    heure: heureFormatee,
+  };
+}
 function validateAiRows(value: unknown, source: string, fileName: string): Array<Record<string, unknown>> {
   if (!value || typeof value !== "object") return [];
   const rows = (value as Record<string, unknown>).requirements;
@@ -135,17 +194,19 @@ export async function analyzeExtractedText(
   for (const raw of lines) {
     const line = normalize(raw);
     if (line.length < 12) continue;
-    const category = categoryForEvidence(line);
-    if (!category || seen.has(`${category}:${line.toLocaleLowerCase()}`)) continue;
-    seen.add(`${category}:${line.toLocaleLowerCase()}`);
-    requirements.push({
-      id: `REQ-${String(requirements.length + 1).padStart(3, "0")}`,
-      category,
-      description: line.slice(0, 500),
-      mandatory: MANDATORY.test(line),
-      evidence: { document: fileName, page: null, excerpt: line.slice(0, 700) },
-      status: "unverified",
-    });
+    const categories = categoriesForEvidence(line);
+    for (const category of categories) {
+      if (seen.has(`${category}:${line.toLocaleLowerCase()}`)) continue;
+      seen.add(`${category}:${line.toLocaleLowerCase()}`);
+      requirements.push({
+        id: `REQ-${String(requirements.length + 1).padStart(3, "0")}`,
+        category,
+        description: line.slice(0, 500),
+        mandatory: MANDATORY.test(line),
+        evidence: { document: fileName, page: null, excerpt: line.slice(0, 700) },
+        status: "unverified",
+      });
+    }
   }
 
   let aiStatus = "not_configured";
@@ -194,13 +255,20 @@ export async function analyzeExtractedText(
   const deadlineLine = lines.find((line) => /deadline|closing|submission|date limite|dernier délai|آخر أجل|آخر موعد|تاريخ غلق|موعد تقديم|réception des offres|remise des offres/i.test(line));
   const dateMatch = deadlineLine?.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b|\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/);
   let deadline: string | null = null;
-  if (dateMatch) {
-    const year = Number(dateMatch[1] || dateMatch[6]);
-    const month = Number(dateMatch[2] || dateMatch[5]);
-    const day = Number(dateMatch[3] || dateMatch[4]);
-    const candidate = new Date(Date.UTC(year, month - 1, day));
-    if (candidate.getUTCFullYear() === year && candidate.getUTCMonth() === month - 1 && candidate.getUTCDate() === day) {
-      deadline = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  let deadlineTime: string | null = null;
+  const dateLimiteFrancaise = deadlineLine ? extraireDateLimiteFrancaise(deadlineLine) : null;
+  const dateLimiteArabe = deadlineLine ? extraireDateLimiteArabe(deadlineLine) : null;
+  const dateLimiteEnTexte = dateLimiteFrancaise || dateLimiteArabe;
+  if (dateLimiteEnTexte) {
+    deadline = dateLimiteEnTexte.date;
+    deadlineTime = dateLimiteEnTexte.heure;
+  } else if (dateMatch) {
+    const annee = Number(dateMatch[1] || dateMatch[6]);
+    const mois = Number(dateMatch[2] || dateMatch[5]);
+    const jour = Number(dateMatch[3] || dateMatch[4]);
+    const date = new Date(Date.UTC(annee, mois - 1, jour));
+    if (date.getUTCFullYear() === annee && date.getUTCMonth() === mois - 1 && date.getUTCDate() === jour) {
+      deadline = `${annee}-${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
     }
   }
 
@@ -214,6 +282,7 @@ export async function analyzeExtractedText(
     extracted_characters: text.length,
     truncated,
     deadline,
+    deadline_time: deadlineTime,
     requirements: requirements.slice(0, 300),
     risks,
     ai_status: aiStatus,

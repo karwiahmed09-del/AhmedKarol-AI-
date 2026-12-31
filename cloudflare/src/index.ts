@@ -4,14 +4,14 @@ import { resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
-import { resolveSupabaseBearerSession } from "./supabase-session.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { handleBidAnalysisRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
-import { legacyMigrationPage } from "./legacy-migration-page.ts";
+import { handleTenderAnalysisRequest } from "./tender-analysis.ts";
+import { tenderAnalysisPage } from "./tender-analysis-page.ts";
 import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
 
 export interface Env {
@@ -19,8 +19,6 @@ export interface Env {
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   BETTER_AUTH_SECRET?: string;
   APP_URL?: string;
-  SUPABASE_URL?: string;
-  SUPABASE_PUBLISHABLE_KEY?: string;
   SAM_GOV_API_KEY?: string;
   UNGM_CLIENT_ID?: string;
   UNGM_CLIENT_SECRET?: string;
@@ -133,15 +131,13 @@ function boundedInteger(value: string | null, fallback: number, max: number): nu
 }
 
 async function getRequestSession(headers: Headers, env: Env) {
-  if (env.BETTER_AUTH_SECRET && env.APP_URL) {
-    try {
-      const session = await createAuth(env).api.getSession({ headers });
-      if (session?.user?.id) return session;
-    } catch {
-      // Preserve the existing Supabase login during the staged migration.
-    }
+  if (!env.BETTER_AUTH_SECRET || !env.APP_URL) return null;
+  try {
+    const session = await createAuth(env).api.getSession({ headers });
+    return session?.user?.id ? session : null;
+  } catch {
+    return null;
   }
-  return resolveSupabaseBearerSession(headers, env);
 }
 
 function createAuth(env: Env) {
@@ -180,111 +176,6 @@ function createAuth(env: Env) {
       useSecureCookies: appUrl.protocol === "https:",
     },
   });
-}
-
-async function handleLegacyPasswordMigration(request: Request, env: Env): Promise<Response> {
-  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!env.APP_URL || !env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) return json({ error: "Legacy migration is not configured" }, 503);
-  const origin = request.headers.get("Origin");
-  if (!origin || origin !== new URL(env.APP_URL).origin) return json({ error: "Origin not allowed" }, 403);
-
-  const declaredLength = Number(request.headers.get("Content-Length") || "0");
-  if (declaredLength > 4096) return json({ error: "Request too large" }, 413);
-  let payload: unknown;
-  try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 4096) return json({ error: "Request too large" }, 413);
-    payload = JSON.parse(raw);
-  } catch { return json({ error: "Invalid request" }, 400); }
-  if (!payload || typeof payload !== "object") return json({ error: "Invalid request" }, 400);
-  const body = payload as Record<string, unknown>;
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const password = typeof body.password === "string" ? body.password : "";
-  const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 || password.length < 8 || password.length > 256 || captchaToken.length < 20 || captchaToken.length > 4096) {
-    return json({ error: "Invalid email or password" }, 400);
-  }
-
-  const now = Date.now();
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email + "\0" + ip));
-  const rateKey = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const prior = await env.DB.prepare("SELECT attempts, window_started_at, blocked_until FROM legacy_password_migration_attempts WHERE key = ?")
-    .bind(rateKey).first<{ attempts: number; window_started_at: number; blocked_until: number }>();
-  if (Number(prior?.blocked_until || 0) > now ||
-      (Number(prior?.attempts || 0) >= 5 && now - Number(prior?.window_started_at || 0) < 15 * 60 * 1000)) {
-    return json({ error: "Too many attempts. Try again later." }, 429);
-  }
-  const activeWindow = Boolean(prior && now - Number(prior.window_started_at) < 15 * 60 * 1000);
-  const attempts = activeWindow ? Number(prior!.attempts) + 1 : 1;
-  await env.DB.prepare("INSERT INTO legacy_password_migration_attempts (key, attempts, window_started_at, blocked_until) VALUES (?, ?, ?, 0) ON CONFLICT(key) DO UPDATE SET attempts = excluded.attempts, window_started_at = excluded.window_started_at, blocked_until = 0")
-    .bind(rateKey, attempts, activeWindow ? Number(prior!.window_started_at) : now).run();
-
-  // Supabase's built-in leaked-password protection is plan-gated. Apply the
-  // same HIBP k-anonymity check before copying a legacy credential into D1.
-  try {
-    if (await isPasswordCompromised(password)) {
-      return json({ error: "This password has appeared in known data breaches. Reset it to a different password before migrating." }, 400);
-    }
-  } catch {
-    return json({ error: "Password security verification is temporarily unavailable. Retry later." }, 503);
-  }
-
-  const existingUser = await env.DB.prepare('SELECT id, email, emailVerified FROM "user" WHERE lower(email) = ? LIMIT 1')
-    .bind(email).first<{ id: string; email: string; emailVerified: number }>();
-  if (!existingUser || Number(existingUser.emailVerified) !== 1) {
-    return json({ error: "Account could not be verified. Check your credentials or use account recovery." }, 401);
-  }
-  const existingCredential = await env.DB.prepare("SELECT id FROM account WHERE userId = ? AND providerId = 'credential' LIMIT 1")
-    .bind(existingUser.id).first();
-  if (existingCredential) return json({ error: "This account is already migrated. Sign in normally." }, 409);
-
-  let supabaseUrl: URL;
-  try { supabaseUrl = new URL(env.SUPABASE_URL); } catch { return json({ error: "Legacy migration is not configured" }, 503); }
-  if (supabaseUrl.protocol !== "https:" || !supabaseUrl.hostname.endsWith(".supabase.co")) {
-    return json({ error: "Legacy migration is not configured" }, 503);
-  }
-
-  let legacyResponse: Response;
-  try {
-    legacyResponse = await fetch(new URL("/auth/v1/token?grant_type=password", supabaseUrl), {
-      method: "POST",
-      headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ email, password, gotrue_meta_security: { captcha_token: captchaToken } }),
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch { return json({ error: "Legacy account verification is temporarily unavailable." }, 503); }
-  if (!legacyResponse.ok) return json({ error: "Account could not be verified. Check your credentials or use account recovery." }, 401);
-
-  let legacy: unknown;
-  try { legacy = await legacyResponse.json(); } catch { return json({ error: "Legacy account verification failed." }, 502); }
-  const legacyUser = legacy && typeof legacy === "object" && "user" in legacy ? (legacy as { user?: unknown }).user : null;
-  const legacyId = legacyUser && typeof legacyUser === "object" && "id" in legacyUser ? String((legacyUser as { id: unknown }).id) : "";
-  const legacyEmail = legacyUser && typeof legacyUser === "object" && "email" in legacyUser ? String((legacyUser as { email: unknown }).email).trim().toLowerCase() : "";
-  const accessToken = legacy && typeof legacy === "object" && "access_token" in legacy ? String((legacy as { access_token: unknown }).access_token) : "";
-  if (!legacyId || legacyId !== existingUser.id || legacyEmail !== email || !accessToken) {
-    return json({ error: "Account could not be verified. Check your credentials or use account recovery." }, 401);
-  }
-
-  try {
-    await fetch(new URL("/auth/v1/logout?scope=local", supabaseUrl), {
-      method: "POST",
-      headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch { /* Never return or persist the legacy access token. */ }
-
-  const passwordHash = await hashPassword(password);
-  await env.DB.prepare("INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, 'credential', ?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), existingUser.id, existingUser.id, passwordHash, now, now).run();
-
-  const auth = createAuth(env);
-  const signInHeaders = new Headers({ "Content-Type": "application/json", Origin: origin, "CF-Connecting-IP": ip });
-  const userAgent = request.headers.get("User-Agent");
-  if (userAgent) signInHeaders.set("User-Agent", userAgent);
-  return auth.handler(new Request(new URL("/api/auth/sign-in/email", request.url), {
-    method: "POST", headers: signInHeaders, body: JSON.stringify({ email, password, rememberMe: true }),
-  }));
 }
 
 function privateCorsPreflight(request: Request, env: Env, methods: string, allowedHeaders: string): Response {
@@ -405,11 +296,6 @@ export default {
       }
     }
 
-    if (url.pathname === "/api/auth/migrate-legacy-password") {
-      try { return await handleLegacyPasswordMigration(request, env); }
-      catch { return json({ error: "Legacy password migration failed safely. Retry or use account recovery." }, 503); }
-    }
-
     if (
       url.pathname === "/api/auth" ||
       url.pathname.startsWith("/api/auth/")
@@ -449,8 +335,11 @@ export default {
       }
     }
 
-    if (request.method === "GET" && url.pathname === "/account-migration") {
-      return legacyMigrationPage();
+    if (request.method === "GET" && url.pathname === "/tools/tender-analysis") {
+      return tenderAnalysisPage();
+    }
+    if (url.pathname === "/api/tools/tender-analysis") {
+      return handleTenderAnalysisRequest(request, env.AI);
     }
 
     if (request.method === "GET" && url.pathname === "/") {
@@ -554,8 +443,6 @@ export default {
     ctx.waitUntil(
       syncTedOpportunities(
         env.DB,
-        env.SUPABASE_URL || "",
-        env.SUPABASE_PUBLISHABLE_KEY || "",
       )
         .then(async (sync) => {
           // Expiry runs only after a complete TED refresh cycle, so stale snapshot
