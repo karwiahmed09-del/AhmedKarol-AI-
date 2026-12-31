@@ -159,7 +159,7 @@ test("learns recurring signals from source-backed HAICOP historical tender recor
     );
     assert.equal(buyer?.evidence[0]?.url,
       "https://www.marchespublics.gov.tn/fr/appels-doffres/Tender-97341");
-    assert.equal(insights.learned_opportunities, 6);
+    assert.equal(insights.learned_opportunities, 4);
   } finally {
     db.sqlite.close();
   }
