@@ -257,13 +257,17 @@ export async function syncHaicopAwardResults(
     const resultIds = listing.data!
       .map((row) => typeof row.id === "string" ? row.id : "")
       .filter((id) => /^Award-[A-Za-z0-9-]+$/.test(id));
-    const known = resultIds.length
-      ? await db.prepare(
-          "SELECT result_id FROM haicop_award_results WHERE result_id IN (" +
-          resultIds.map(() => "?").join(",") + ")",
-        ).bind(...resultIds).all<{result_id:string}>()
-      : {results:[] as {result_id:string}[]};
-    const knownIds = new Set(known.results.map((row) => row.result_id));
+    // D1 limits the number of bound variables per statement. A full
+    // 500-row catalogue page must therefore be checked in smaller chunks.
+    const knownIds = new Set<string>();
+    for (let offset = 0; offset < resultIds.length; offset += 80) {
+      const idChunk = resultIds.slice(offset, offset + 80);
+      const known = await db.prepare(
+        "SELECT result_id FROM haicop_award_results WHERE result_id IN (" +
+        idChunk.map(() => "?").join(",") + ")",
+      ).bind(...idChunk).all<{result_id:string}>();
+      for (const row of known.results) knownIds.add(row.result_id);
+    }
     const newRows = listing.data!.filter((row) =>
       typeof row.id === "string" && !knownIds.has(row.id),
     );
