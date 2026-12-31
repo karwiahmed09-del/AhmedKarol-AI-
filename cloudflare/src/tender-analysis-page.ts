@@ -30,7 +30,7 @@ footer{text-align:center;color:#82919c;font-size:12px;padding:24px}
 </style>
 </head>
 <body>
-<header><div class="brand">BidLens <span>AI</span></div><a href="/">العودة إلى البحث عن المناقصات</a></header>
+<header><div class="brand">BidLens <span>AI</span></div><nav><a href="/">العودة إلى البحث عن المناقصات</a> · <a href="/tools/bid-comparison">مقارنة العروض المحفوظة</a></nav></header>
 <main>
 <section class="intro"><div class="eyebrow">أداة تحليل الوثائق — Cloudflare</div><h1>فاحص كراس الشروط والمناقصات</h1><p>ارفع الوثيقة أو ألصق نصها لاستخراج الآجال والمتطلبات والأدلة والتنبيهات في تقرير منظم.</p></section>
 <section class="panel" aria-labelledby="inputTitle">
