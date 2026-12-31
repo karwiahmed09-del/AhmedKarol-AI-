@@ -265,9 +265,9 @@ export interface OutcomeLearningResult {
 export async function learnHistoricalOutcomes(
   db: IntelligenceDatabase,
   now = new Date(),
-  batchSize = 500,
+  batchSize = 80,
 ): Promise<OutcomeLearningResult> {
-  const limit = Math.max(1, Math.min(500, Math.trunc(batchSize) || 500));
+  const limit = Math.max(1, Math.min(80, Math.trunc(batchSize) || 80));
   const rows = await db.prepare(`
     SELECT r.result_id, r.outcome, r.tender_title, r.lot_title, r.buyer, r.reason,
            o.category, o.region
