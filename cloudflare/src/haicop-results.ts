@@ -331,10 +331,11 @@ export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promis
   unknown: number;
   learned_records: number;
   learned_patterns: number;
+  pending_learning: number;
   last_run_at: string | null;
   patterns: Array<{ kind: string; label: string; outcome: string; sample_count: number }>;
 }> {
-  const [counts, state, learning, patternCount, patternRows] = await Promise.all([
+  const [counts, state, learning, patternCount, patternRows, pending] = await Promise.all([
     db.prepare("SELECT outcome,COUNT(*) AS total FROM haicop_award_results GROUP BY outcome")
       .bind().all<{ outcome: HaicopOutcome; total: number }>(),
     db.prepare("SELECT last_run_at FROM haicop_results_sync_state WHERE id=1")
@@ -349,6 +350,13 @@ export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promis
       ORDER BY sample_count DESC,last_seen_at DESC
       LIMIT 12
     `).bind().all<{kind:string;label:string;outcome:string;sample_count:number}>(),
+    db.prepare(`
+      SELECT COUNT(*) AS total
+      FROM haicop_award_results r
+      LEFT JOIN intelligence_outcome_observations io ON io.result_id = r.result_id
+      WHERE r.outcome IN ('awarded','unsuccessful','cancelled')
+        AND io.result_id IS NULL
+    `).bind().first<{total:number}>(),
   ]);
   const totals: Record<string, number> = { awarded: 0, unsuccessful: 0, cancelled: 0, unknown: 0 };
   for (const row of counts.results) totals[row.outcome] = Number(row.total);
@@ -360,6 +368,7 @@ export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promis
     unknown: totals.unknown,
     learned_records: Number(learning?.processed_count || 0),
     learned_patterns: Number(patternCount?.total || 0),
+    pending_learning: Number(pending?.total || 0),
     last_run_at: state?.last_run_at || null,
     patterns: patternRows.results.map((row) => ({...row,sample_count:Number(row.sample_count)})),
   };
