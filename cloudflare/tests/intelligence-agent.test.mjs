@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities } from "../src/intelligence-agent.ts";
+import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities, learnHistoricalOutcomes } from "../src/intelligence-agent.ts";
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
@@ -25,6 +25,26 @@ function database() {
       last_error TEXT, updated_at TEXT
     );
     INSERT INTO intelligence_learning_state(id, processed_count) VALUES (1, 0);
+    CREATE TABLE haicop_award_results (
+      result_id TEXT PRIMARY KEY, tender_source_id TEXT NOT NULL, lot_title TEXT, tender_title TEXT,
+      buyer TEXT, result_category TEXT NOT NULL, outcome TEXT NOT NULL, publication_date TEXT,
+      amount_ht TEXT, amount_ttc TEXT, currency TEXT, awardee TEXT, reason TEXT,
+      source_url TEXT NOT NULL, verified_at TEXT NOT NULL
+    );
+    CREATE TABLE intelligence_outcome_observations (
+      result_id TEXT PRIMARY KEY, outcome TEXT NOT NULL, learned_at TEXT NOT NULL, observation_token TEXT NOT NULL
+    );
+    CREATE TABLE intelligence_outcome_patterns (
+      kind TEXT NOT NULL, normalized_value TEXT NOT NULL, label TEXT NOT NULL, outcome TEXT NOT NULL,
+      sample_count INTEGER NOT NULL, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL,
+      evidence_result_ids_json TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY(kind,normalized_value,outcome)
+    );
+    CREATE TABLE intelligence_outcome_learning_state (
+      id INTEGER PRIMARY KEY, last_run_at TEXT, processed_count INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT, updated_at TEXT
+    );
+    INSERT INTO intelligence_outcome_learning_state(id,processed_count) VALUES (1,0);
     INSERT INTO opportunities VALUES
       (1,'HAICOP','h-1','اقتناء معدات طبية للمستشفى','وزارة الصحة','تجهيزات طبية','تونس','2026-01-01','2026-02-01','https://example.test/1','معدات طبية للمستشفى','closed'),
       (2,'HAICOP','h-2','اقتناء معدات طبية لمستشفى جهوي','وزارة الصحة','تجهيزات طبية','تونس','2026-01-02','2026-02-02','https://example.test/2','معدات طبية','completed'),
@@ -239,6 +259,51 @@ test("learning processes bounded batches and resumes from remaining unlearned ro
     const second = await learnHistoricalOpportunities(db, new Date("2026-12-31T20:05:00Z"), 1);
     assert.equal(first.processed, 1);
     assert.equal(second.processed, 1);
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+
+test("learns outcome-specific patterns from verified award, unsuccessful and cancelled records", async () => {
+  const db = database();
+  try {
+    db.sqlite.prepare(
+      "INSERT INTO opportunities (id,source,source_id,title,buyer,category,region,published_at,deadline,url,summary,status) " +
+      "VALUES (20,'HAICOP','Tender-20','IT services','Buyer A','IT equipment','Tunis','2025-01-01','2025-02-01','https://example.test/20','IT support','closed')," +
+      "(21,'HAICOP','Tender-21','Construction','Buyer B','Public works','Sfax','2025-01-01','2025-02-01','https://example.test/21','Road works','closed')",
+    ).run();
+    const insert = db.sqlite.prepare(
+      "INSERT INTO haicop_award_results (result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,reason,source_url,verified_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?)",
+    );
+    insert.run("Award-20","Tender-20","Servers","IT services","Buyer A","Attribué","awarded",null,"https://www.marchespublics.gov.tn/fr/resultats/Award-20","2026-12-31");
+    insert.run("Award-21","Tender-20","Network","IT services","Buyer A","Infructueux","unsuccessful","Offre non conforme technique","https://www.marchespublics.gov.tn/fr/resultats/Award-21","2026-12-31");
+    insert.run("Award-22","Tender-21","Roads","Construction","Buyer B","Annulé","cancelled","Erreur au cahier des charges","https://www.marchespublics.gov.tn/fr/resultats/Award-22","2026-12-31");
+
+    const learned = await learnHistoricalOutcomes(db, new Date("2026-12-31T20:00:00Z"), 80);
+    assert.equal(learned.processed, 3);
+    assert.equal(learned.alreadyKnown, 0);
+    assert.equal(learned.patternsUpdated > 0, true);
+    assert.equal(
+      db.sqlite.prepare("SELECT sample_count FROM intelligence_outcome_patterns WHERE kind='buyer' AND normalized_value='buyer a' AND outcome='awarded'").get().sample_count,
+      1,
+    );
+    assert.equal(
+      db.sqlite.prepare("SELECT sample_count FROM intelligence_outcome_patterns WHERE kind='buyer' AND normalized_value='buyer a' AND outcome='unsuccessful'").get().sample_count,
+      1,
+    );
+    assert.equal(
+      db.sqlite.prepare("SELECT sample_count FROM intelligence_outcome_patterns WHERE kind='buyer' AND normalized_value='buyer b' AND outcome='cancelled'").get().sample_count,
+      1,
+    );
+    const second = await learnHistoricalOutcomes(db, new Date("2027-01-01T20:00:00Z"), 80);
+    assert.equal(second.processed, 0);
+    assert.equal(second.alreadyKnown, 0);
+    assert.equal(
+      db.sqlite.prepare("SELECT COUNT(*) AS total FROM intelligence_outcome_observations").get().total,
+      3,
+    );
   } finally {
     db.sqlite.close();
   }
