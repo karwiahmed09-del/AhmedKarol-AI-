@@ -78,6 +78,10 @@ test("learns recurring buyers, categories and Arabic keywords from closed opport
     const buyer = insights.patterns.find((pattern) => pattern.kind === "buyer" && pattern.label === "وزارة الصحة");
     assert.equal(buyer?.sample_count, 2);
     assert.deepEqual(buyer?.evidence_ids, [1, 2]);
+    assert.deepEqual(buyer?.evidence.map((item) => item.id), [1, 2]);
+    assert.equal(buyer?.evidence[0]?.title, "اقتناء معدات طبية للمستشفى");
+    assert.equal(buyer?.evidence[0]?.source, "HAICOP");
+    assert.equal(buyer?.evidence[0]?.url, "https://example.test/1");
     assert.equal(insights.patterns.some((pattern) => pattern.label === "City Council"), false);
   } finally {
     db.sqlite.close();
