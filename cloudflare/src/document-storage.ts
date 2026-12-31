@@ -2,7 +2,7 @@ export const DOCUMENT_MAX_BYTES = 50 * 1024 * 1024;
 export const DOCUMENT_CHUNK_BYTES = 1024 * 1024;
 export const DOCUMENT_STORAGE_QUOTA_BYTES = 350 * 1024 * 1024;
 
-const ALLOWED_EXTENSIONS = new Set(["pdf", "doc", "docx", "xls", "xlsx", "csv", "txt"]);
+const ALLOWED_EXTENSIONS = new Set(["pdf", "docx", "xls", "xlsx", "csv", "txt"]);
 
 export interface StoredDocument {
   id: string;
