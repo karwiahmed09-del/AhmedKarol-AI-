@@ -14,11 +14,14 @@ import { publicSearchPage } from "./public-search-page.ts";
 import { handleTenderAnalysisRequest } from "./tender-analysis.ts";
 import { tenderAnalysisPage } from "./tender-analysis-page.ts";
 import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
+import { verifyTurnstileToken } from "./turnstile.ts";
 
 export interface Env {
   DB: D1Database;
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   BETTER_AUTH_SECRET?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_SITEKEY?: string;
   APP_URL?: string;
   SAM_GOV_API_KEY?: string;
   UNGM_CLIENT_ID?: string;
@@ -308,6 +311,13 @@ export default {
       try {
         const auth = createAuth(env);
         if (request.method === "POST") {
+          const captcha = await verifyTurnstileToken(request, env.TURNSTILE_SECRET_KEY);
+          if (!captcha.success) {
+            return json(
+              { error: "Human verification failed. Please complete the security challenge and retry." },
+              403,
+            );
+          }
           const rateLimit = await checkAuthRateLimit(
             request,
             env.DB,
