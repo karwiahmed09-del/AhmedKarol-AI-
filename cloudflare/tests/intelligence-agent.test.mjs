@@ -308,3 +308,41 @@ test("learns outcome-specific patterns from verified award, unsuccessful and can
     db.sqlite.close();
   }
 });
+
+
+test("outcome learner chunks large result sets atomically without exceeding D1 batch limits", async () => {
+  const db = database();
+  try {
+    const insert = db.sqlite.prepare(
+      "INSERT INTO haicop_award_results (result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,source_url,verified_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?)",
+    );
+    for (let index = 0; index < 51; index++) {
+      insert.run(
+        "Award-batch-" + index,
+        "Tender-batch-" + index,
+        "Medical devices",
+        "Procurement of medical equipment",
+        "Central Buyer",
+        "Attribué",
+        "awarded",
+        "https://www.marchespublics.gov.tn/fr/resultats/Award-batch-" + index,
+        "2026-12-31",
+      );
+    }
+    const result = await learnHistoricalOutcomes(db, new Date("2026-12-31T20:00:00Z"), 100);
+    assert.equal(result.processed, 51);
+    assert.equal(
+      db.sqlite.prepare(
+        "SELECT sample_count FROM intelligence_outcome_patterns WHERE kind='buyer' AND normalized_value='central buyer' AND outcome='awarded'",
+      ).get().sample_count,
+      51,
+    );
+    const evidence = JSON.parse(db.sqlite.prepare(
+      "SELECT evidence_result_ids_json FROM intelligence_outcome_patterns WHERE kind='buyer' AND normalized_value='central buyer' AND outcome='awarded'",
+    ).get().evidence_result_ids_json);
+    assert.equal(evidence.length, 5);
+  } finally {
+    db.sqlite.close();
+  }
+});
