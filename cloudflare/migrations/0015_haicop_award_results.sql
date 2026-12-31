@@ -14,8 +14,7 @@ CREATE TABLE IF NOT EXISTS haicop_award_results (
   awardee TEXT,
   reason TEXT,
   source_url TEXT NOT NULL,
-  verified_at TEXT NOT NULL,
-  FOREIGN KEY (tender_source_id) REFERENCES opportunities(source_id) ON DELETE CASCADE
+  verified_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS haicop_award_results_tender_idx
   ON haicop_award_results(tender_source_id, publication_date DESC);
