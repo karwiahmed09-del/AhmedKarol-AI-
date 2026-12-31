@@ -52,8 +52,11 @@ const evidence=document.createElement("div");evidence.className="evidence";
 const evidenceTitle=document.createElement("div");evidenceTitle.className="meta";evidenceTitle.textContent="المناقصات المرجعية:";
 evidence.append(evidenceTitle);
 for(const reference of item.evidence||[]){
+let evidenceUrl;
+try{evidenceUrl=new URL(reference.url,window.location.origin);}catch{continue;}
+if(evidenceUrl.protocol!=="https:"&&evidenceUrl.protocol!=="http:")continue;
 const link=document.createElement("a");link.textContent=reference.title||("مناقصة رقم "+reference.id);
-link.href=reference.url;link.target="_blank";link.rel="noopener noreferrer";link.className="evidence-link";
+link.href=evidenceUrl.toString();link.target="_blank";link.rel="noopener noreferrer";link.className="evidence-link";
 const detail=document.createElement("span");detail.className="meta";detail.textContent=" — "+reference.source+" · "+reference.status+(reference.deadline?" · آخر أجل: "+reference.deadline:"");
 const row=document.createElement("div");row.append(link,detail);evidence.append(row);
 }
