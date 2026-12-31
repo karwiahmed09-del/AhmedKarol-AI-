@@ -262,11 +262,15 @@ export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promis
   unknown: number;
   last_run_at: string | null;
 }> {
-  const [counts, state] = await Promise.all([
+  const [counts, state, learning, patternCount] = await Promise.all([
     db.prepare("SELECT outcome,COUNT(*) AS total FROM haicop_award_results GROUP BY outcome")
       .bind().all<{ outcome: HaicopOutcome; total: number }>(),
     db.prepare("SELECT last_run_at FROM haicop_results_sync_state WHERE id=1")
       .bind().first<{ last_run_at: string | null }>(),
+    db.prepare("SELECT processed_count FROM intelligence_outcome_learning_state WHERE id=1")
+      .bind().first<{ processed_count: number }>(),
+    db.prepare("SELECT COUNT(*) AS total FROM intelligence_outcome_patterns")
+      .bind().first<{ total: number }>(),
   ]);
   const totals: Record<string, number> = { awarded: 0, unsuccessful: 0, cancelled: 0, unknown: 0 };
   for (const row of counts.results) totals[row.outcome] = Number(row.total);
@@ -276,6 +280,8 @@ export async function getHaicopOutcomeSummary(db: HaicopResultsDatabase): Promis
     unsuccessful: totals.unsuccessful,
     cancelled: totals.cancelled,
     unknown: totals.unknown,
+    learned_records: Number(learning?.processed_count || 0),
+    learned_patterns: Number(patternCount?.total || 0),
     last_run_at: state?.last_run_at || null,
   };
 }
