@@ -1,4 +1,5 @@
 name: Deploy BidLens PR 83 to Cloudflare development
+# Deploys the branch's versioned dev cron schedule from wrangler.bidlens.toml.
 
 on:
   push:
