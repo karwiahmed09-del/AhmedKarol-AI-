@@ -58,7 +58,7 @@ function extractKeywords(title: string, summary: string | null): string[] {
   }
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, 12)
+    .slice(0, 8)
     .map(([token]) => token);
 }
 
@@ -86,9 +86,9 @@ function makePatterns(opportunity: Opportunity, keywords: string[]) {
 export async function learnHistoricalOpportunities(
   db: IntelligenceDatabase,
   now = new Date(),
-  batchSize = 100,
+  batchSize = 80,
 ): Promise<LearningResult> {
-  const limit = Math.max(1, Math.min(100, Math.trunc(batchSize) || 100));
+  const limit = Math.max(1, Math.min(80, Math.trunc(batchSize) || 80));
   const rows = await db.prepare(`
     SELECT o.id, o.source, o.source_id, o.title, o.buyer, o.category, o.region,
            o.published_at, o.deadline, o.url, o.summary, o.status
