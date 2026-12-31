@@ -247,7 +247,50 @@ test("500-row HAICOP pages split duplicate checks below D1 variable limits", asy
   }
 });
 
-test("failed award detail fetch does not advance the results cursor", async () => {
+test("malformed catalogue rows are skipped without aborting the page cursor", async () => {
+  const db = database();
+  try {
+    const fetcher = async (url) => {
+      if (url.includes("/fr/resultats?")) {
+        return Response.json({
+          authorized: true,
+          recordsTotal: 3,
+          recordsFiltered: 3,
+          data: [
+            { id: "Award-1", award_category: 157, lot: { TenderID: "Tender-1" } },
+            { id: "Award-2", award_category: 157, lot: { TenderID: "invalid-id" } },
+            { id: "Award-3", award_category: 158, lot: { TenderID: "Tender-3" } },
+          ],
+        });
+      }
+      if (url.endsWith("Award-1")) {
+        return new Response(makeDetail({ tender: "Tender-1", category: "Attribué" }));
+      }
+      if (url.endsWith("Award-3")) {
+        return new Response(makeDetail({ tender: "Tender-3", category: "Infructueux" }));
+      }
+      throw new Error("Unexpected detail URL " + url);
+    };
+    const result = await syncHaicopAwardResults(
+      db,
+      new Date("2026-12-31T20:00:00Z"),
+      fetcher,
+      3,
+    );
+    assert.deepEqual(result, {
+      status: "success",
+      records_processed: 2,
+      total_available: 3,
+      next_offset: 0,
+      invalid_rows_skipped: 1,
+    });
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS total FROM haicop_award_results").get().total, 2);
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+test("failed award detail enrichment does not block importing verified catalogue outcomes", async () => {
   const db = database();
   try {
     const fetcher = async (url) => url.includes("/fr/resultats?")
@@ -258,15 +301,26 @@ test("failed award detail fetch does not advance the results cursor", async () =
           data: [{ id: "Award-1", award_category: 157, lot: { TenderID: "Tender-1" } }],
         })
       : new Response("unavailable", { status: 503 });
-    await assert.rejects(
-      syncHaicopAwardResults(db, new Date("2026-12-31T20:00:00Z"), fetcher, 1),
-      /HAICOP award detail HTTP 503/,
+    const result = await syncHaicopAwardResults(
+      db,
+      new Date("2026-12-31T20:00:00Z"),
+      fetcher,
+      1,
     );
-    const state = db.sqlite.prepare("SELECT next_offset,last_status,lock_until FROM haicop_results_sync_state WHERE id=1").get();
+    assert.deepEqual(result, {
+      status: "success",
+      records_processed: 1,
+      total_available: 1,
+      next_offset: 0,
+      detail_errors: 1,
+    });
+    const state = db.sqlite.prepare("SELECT next_offset,last_status,last_error,lock_until FROM haicop_results_sync_state WHERE id=1").get();
     assert.equal(state.next_offset, 0);
-    assert.equal(state.last_status, "error");
+    assert.equal(state.last_status, "success");
+    assert.equal(state.last_error, null);
     assert.equal(state.lock_until, null);
-    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS total FROM haicop_award_results").get().total, 0);
+    const stored = db.sqlite.prepare("SELECT outcome,awardee,amount_ht FROM haicop_award_results WHERE result_id='Award-1'").get();
+    assert.deepEqual({ ...stored }, { outcome: "awarded", awardee: null, amount_ht: null });
   } finally {
     db.sqlite.close();
   }
