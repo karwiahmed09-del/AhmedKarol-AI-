@@ -56,19 +56,37 @@ export interface HaicopAwardResult {
   verified_at: string;
 }
 
+function decodeHtmlEntity(entity: string): string {
+  const named: Record<string, string> = {
+    "&amp;": "&",
+    "&apos;": "'",
+    "&gt;": ">",
+    "&lt;": "<",
+    "&nbsp;": " ",
+    "&quot;": '"',
+    "&#160;": " ",
+  };
+  const normalized = entity.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(named, normalized)) return named[normalized];
+
+  const codePoint = normalized.startsWith("&#x")
+    ? Number.parseInt(normalized.slice(3, -1), 16)
+    : Number.parseInt(normalized.slice(2, -1), 10);
+  if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > 0x10ffff ||
+      (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+    return "\uFFFD";
+  }
+  return String.fromCodePoint(codePoint);
+}
+
 function cleanHtml(value: string): string {
   return value
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<\/p\s*>/gi, " ")
     .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;|&#160;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&#(\d+);/g, (_match, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_match, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    // Decode entities in one pass. Recursive decoding can turn escaped text
+    // into markup and was flagged by CodeQL as double unescaping.
+    .replace(/&(?:nbsp|amp|quot|apos|lt|gt);|&#(?:\d+|x[0-9a-f]+);/gi, decodeHtmlEntity)
     .replace(/\s+/g, " ")
     .trim();
 }
