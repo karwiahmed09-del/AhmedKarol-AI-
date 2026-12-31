@@ -10,7 +10,7 @@ header{background:#102b3b;color:#fff;padding:16px max(18px,calc((100% - 1080px)/
 header a{color:#d6eee9;text-decoration:none;font-size:13px}.brand{font-weight:800;font-size:19px}.brand span{color:#5ed0b7}
 main{width:min(100% - 28px,1040px);margin:28px auto 60px}.intro h1{font-size:clamp(24px,4vw,34px);margin:4px 0}.intro p,.muted{color:var(--muted)}
 .panel{background:#fff;border:1px solid var(--line);border-radius:15px;padding:20px;margin:16px 0;box-shadow:0 8px 26px #18384b0a}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.outcome-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.outcome-stat{background:#f7f9fb;border:1px solid var(--line);border-radius:10px;padding:12px}.outcome-stat small{display:block;color:var(--muted)}.outcome-stat strong{font-size:21px}.stat{background:var(--soft);border-radius:12px;padding:15px}.stat small{display:block;color:var(--muted)}.stat strong{font-size:25px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.outcome-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.outcome-stat{background:#f7f9fb;border:1px solid var(--line);border-radius:10px;padding:12px}.outcome-stat small{display:block;color:var(--muted)}.outcome-stat strong{font-size:21px}.stat{background:var(--soft);border-radius:12px;padding:15px}.stat small{display:block;color:var(--muted)}.stat strong{font-size:25px}
 .actions{display:flex;gap:9px;flex-wrap:wrap}button{border:1px solid #cbd8df;background:white;border-radius:9px;padding:9px 14px;font:700 13px Tahoma;cursor:pointer}button.primary{background:var(--brand);border-color:var(--brand);color:white}
 .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pattern{border:1px solid var(--line);border-radius:11px;padding:13px}.pattern strong{display:block;font-size:16px}.meta{color:var(--muted);font-size:12px}.evidence{margin-top:9px;display:grid;gap:4px}.evidence-link{color:var(--brand);font-size:13px;text-decoration:none;font-weight:700}.evidence-link:hover{text-decoration:underline}.count{display:inline-block;background:#eaf4f1;color:#17665a;padding:2px 9px;border-radius:20px;font-size:12px;margin-top:6px}
 #status{min-height:24px;color:var(--muted);font-size:13px}.notice{background:#fff6e8;border:1px solid #f0dfc2;border-radius:10px;padding:12px;color:#6d511f;font-size:13px}
@@ -30,6 +30,8 @@ footer{text-align:center;color:#82919c;font-size:12px;padding:22px}
 <div class="outcome-stat"><small>مسندة</small><strong id="outcomeAwarded">—</strong></div>
 <div class="outcome-stat"><small>غير مثمرة</small><strong id="outcomeUnsuccessful">—</strong></div>
 <div class="outcome-stat"><small>ملغاة</small><strong id="outcomeCancelled">—</strong></div>
+<div class="outcome-stat"><small>نتائج تعلّم منها الوكيل</small><strong id="outcomeLearned">—</strong></div>
+<div class="outcome-stat"><small>أنماط نتائج مستخرجة</small><strong id="outcomePatterns">—</strong></div>
 </div><p class="meta" id="outcomeLastRun">آخر تحديث للنتائج: —</p></section>
 <section class="panel"><h2>أكثر الأنماط تكراراً</h2><p class="muted">كل رقم يمثل عدد المناقصات التاريخية التي ظهر فيها النمط. افتح مرجع الدليل في قائمة المناقصات عند الحاجة للتحقق.</p><div id="patternsList" class="list"></div></section>
 <section class="notice">تنبيه منهجي: هذه المرحلة تتعلم التكرار في الجهات والقطاعات والمناطق والكلمات المفتاحية فقط. لا تعتبر التكرارات توقعاً للفوز أو دليلاً على أسعار الإسناد. ستضاف دقة التوقعات بعد توفير بيانات نتائج موثقة واختبارها على مناقصات لم يرها الوكيل أثناء التعلم.</section>
@@ -56,6 +58,8 @@ el("outcomeTotal").textContent=fmt(outcomes.total_results);
 el("outcomeAwarded").textContent=fmt(outcomes.awarded);
 el("outcomeUnsuccessful").textContent=fmt(outcomes.unsuccessful);
 el("outcomeCancelled").textContent=fmt(outcomes.cancelled);
+el("outcomeLearned").textContent=fmt(outcomes.learned_records);
+el("outcomePatterns").textContent=fmt(outcomes.learned_patterns);
 el("outcomeLastRun").textContent="آخر تحديث للنتائج: "+(outcomes.last_run_at?new Date(outcomes.last_run_at).toLocaleString("ar-TN"):"لم تبدأ بعد");
 const list=el("patternsList");list.replaceChildren();
 for(const item of data.patterns||[]){
