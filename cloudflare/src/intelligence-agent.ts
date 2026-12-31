@@ -114,8 +114,13 @@ export async function learnHistoricalOpportunities(
     const patterns = makePatterns(opportunity, keywords);
 
     // D1 batch is atomic: the observation marker and all pattern increments
-    // commit together. A retry can therefore never skip half-learned records
-    // or double-count patterns after an interrupted scheduled invocation.
+    // commit together. A unique marker token also makes concurrent attempts safe:
+    // only the invocation that inserted its own marker may increment patterns.
+    // A unique token distinguishes this invocation from a concurrent worker
+    // that may have selected the same unobserved opportunity before either batch
+    // committed. Pattern writes proceed only when this invocation inserted the
+    // observation marker, preventing a losing concurrent batch from double-counting.
+    const observationToken = `${timestamp}:${crypto.randomUUID()}`;
     const statements: BoundStatement[] = [
       db.prepare(`
         INSERT OR IGNORE INTO intelligence_observations
@@ -129,12 +134,16 @@ export async function learnHistoricalOpportunities(
         normalize(opportunity.category) || null,
         normalize(opportunity.region) || null,
         JSON.stringify(keywords),
-        timestamp,
+        observationToken,
       ),
       ...patterns.map((pattern) => db.prepare(`
         INSERT INTO intelligence_patterns
           (kind, normalized_value, label, sample_count, first_seen_at, last_seen_at, evidence_ids_json, updated_at)
-        VALUES (?, ?, ?, 1, ?, ?, json_array(?), ?)
+        SELECT ?, ?, ?, 1, ?, ?, json_array(?), ?
+        WHERE EXISTS (
+          SELECT 1 FROM intelligence_observations
+          WHERE opportunity_id = ? AND learned_at = ?
+        )
         ON CONFLICT(kind, normalized_value) DO UPDATE SET
           sample_count = intelligence_patterns.sample_count + 1,
           last_seen_at = excluded.last_seen_at,
@@ -146,7 +155,7 @@ export async function learnHistoricalOpportunities(
           updated_at = excluded.updated_at
       `).bind(
         pattern.kind, pattern.value, pattern.label, timestamp, timestamp,
-        opportunity.id, timestamp, opportunity.id,
+        opportunity.id, timestamp, opportunity.id, observationToken, opportunity.id,
       )),
     ];
 
