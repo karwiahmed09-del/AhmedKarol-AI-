@@ -86,9 +86,9 @@ function makePatterns(opportunity: Opportunity, keywords: string[]) {
 export async function learnHistoricalOpportunities(
   db: IntelligenceDatabase,
   now = new Date(),
-  batchSize = 40,
+  batchSize = 100,
 ): Promise<LearningResult> {
-  const limit = Math.max(1, Math.min(100, Math.trunc(batchSize) || 40));
+  const limit = Math.max(1, Math.min(100, Math.trunc(batchSize) || 100));
   const rows = await db.prepare(`
     SELECT o.id, o.source, o.source_id, o.title, o.buyer, o.category, o.region,
            o.published_at, o.deadline, o.url, o.summary, o.status
