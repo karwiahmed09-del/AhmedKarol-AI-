@@ -20,6 +20,7 @@ import { accountSecurityPage } from "./account-security-page.ts";
 import { noStoreResponse } from "./cache-policy.ts";
 import { bidComparisonPage } from "./bid-comparison-page.ts";
 import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities } from "./intelligence-agent.ts";
+import { historicalIntelligencePage } from "./historical-intelligence-page.ts";
 
 export interface Env {
   DB: D1Database;
@@ -392,6 +393,10 @@ export default {
         }
         return json({ error: "Authentication service unavailable" }, 503);
       }
+    }
+
+    if (request.method === "GET" && url.pathname === "/tools/historical-intelligence") {
+      return historicalIntelligencePage();
     }
 
     if (request.method === "GET" && url.pathname === "/tools/bid-comparison") {
