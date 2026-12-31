@@ -8,7 +8,6 @@
 import { readDocumentBytes } from "./document-storage.ts";
 import { extractDocumentText } from "./document-extraction.ts";
 import { findOrganizationMembership } from "./tenant-authorization.ts";
-import { readDocumentBytes } from "./document-storage.ts";
 
 type SessionLookup = (headers: Headers) => Promise<{ user?: { id?: string } } | null>;
 type AiBinding = { run(model: string, input: Record<string, unknown>): Promise<unknown> };
