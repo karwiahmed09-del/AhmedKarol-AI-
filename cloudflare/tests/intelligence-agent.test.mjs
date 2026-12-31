@@ -58,6 +58,7 @@ test("learns recurring buyers, categories and Arabic keywords from closed opport
     assert.equal(result.patternsUpdated > 0, true);
     const insights = await getHistoricalIntelligenceInsights(db);
     assert.equal(insights.learned_opportunities, 2);
+    assert.equal(insights.total_patterns >= insights.patterns.length, true);
     const buyer = insights.patterns.find((pattern) => pattern.kind === "buyer" && pattern.label === "وزارة الصحة");
     assert.equal(buyer?.sample_count, 2);
     assert.deepEqual(buyer?.evidence_ids, [1, 2]);
