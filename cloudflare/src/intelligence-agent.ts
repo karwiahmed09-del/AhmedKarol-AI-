@@ -116,7 +116,7 @@ export async function learnHistoricalOpportunities(
     // D1 batch is atomic: the observation marker and all pattern increments
     // commit together. A retry can therefore never skip half-learned records
     // or double-count patterns after an interrupted scheduled invocation.
-    const statements: Statement[] = [
+    const statements: BoundStatement[] = [
       db.prepare(`
         INSERT OR IGNORE INTO intelligence_observations
           (opportunity_id, source, observed_status, buyer_norm, category_norm, region_norm, keywords_json, learned_at)
