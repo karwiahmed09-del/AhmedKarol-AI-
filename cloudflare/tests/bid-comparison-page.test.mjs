@@ -23,3 +23,14 @@ test("CSV export reads the same requirement evidence field returned by the compa
   assert.match(html, /const checks=r\.requirements\|\|\[\]/);
   assert.doesNotMatch(html, /const checks=r\.requirement_checks\|\|\[\]/);
 });
+
+
+test("language dictionaries initialize without self-references and comparison output is localized", async () => {
+  const html = await bidComparisonPage().text();
+  assert.doesNotMatch(html, /noRisks:i18n\\[lang\\]\\.noRisks/);
+  assert.match(html, /noRisks:"لم تُرجع المقارنة تنبيهات آلية/);
+  assert.match(html, /noRisks:"Aucune alerte automatique/);
+  assert.match(html, /noRisks:"No automated alerts were returned/);
+  assert.match(html, /if\\(last\\)render\\(last\\)/);
+  assert.match(html, /compareFailed/);
+});
