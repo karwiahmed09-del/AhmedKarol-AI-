@@ -14,7 +14,7 @@ import { publicSearchPage } from "./public-search-page.ts";
 import { handleTenderAnalysisRequest } from "./tender-analysis.ts";
 import { tenderAnalysisPage } from "./tender-analysis-page.ts";
 import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
-import { verifyTurnstileToken } from "./turnstile.ts";
+import { requiresTurnstileVerification, verifyTurnstileToken } from "./turnstile.ts";
 import { authPage } from "./auth-page.ts";
 import { accountSecurityPage } from "./account-security-page.ts";
 import { noStoreResponse } from "./cache-policy.ts";
@@ -321,7 +321,7 @@ export default {
       }
       try {
         const auth = createAuth(env);
-        if (request.method === "POST") {
+        if (requiresTurnstileVerification(request)) {
           const captcha = await verifyTurnstileToken(request, env.TURNSTILE_SECRET_KEY);
           if (!captcha.success) {
             return json(
