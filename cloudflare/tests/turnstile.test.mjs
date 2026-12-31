@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verifyTurnstileToken } from "../src/turnstile.ts";
+import { requiresTurnstileVerification, verifyTurnstileToken } from "../src/turnstile.ts";
 
 function request(token = "test-token", hostname = "bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev") {
   const headers = { "CF-Connecting-IP": "203.0.113.10" };
@@ -56,4 +56,28 @@ test("Turnstile fails closed when Siteverify is unavailable", async () => {
     throw new Error("network unavailable");
   });
   assert.deepEqual(result, { success: false, reason: "provider_unavailable" });
+});
+
+test("Turnstile protects credential and recovery mutations but not session lifecycle", () => {
+  const protectedPaths = [
+    "/api/auth/sign-in/email",
+    "/api/auth/sign-up/email",
+    "/api/auth/forget-password",
+    "/api/auth/reset-password",
+    "/api/auth/send-verification-email",
+    "/api/auth/change-password",
+  ];
+  for (const path of protectedPaths) {
+    assert.equal(requiresTurnstileVerification(new Request(`https://bidlens.example${path}`, { method: "POST" })), true);
+  }
+  for (const path of [
+    "/api/auth/sign-out",
+    "/api/auth/revoke-session",
+    "/api/auth/revoke-sessions",
+    "/api/auth/get-session",
+    "/api/auth/sign-in/email",
+  ]) {
+    const method = path.endsWith("sign-in/email") ? "GET" : "POST";
+    assert.equal(requiresTurnstileVerification(new Request(`https://bidlens.example${path}`, { method })), false);
+  }
 });

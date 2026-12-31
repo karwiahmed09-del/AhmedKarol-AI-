@@ -1,5 +1,3 @@
-const GENERAL_WINDOW_MS = 10 * 60 * 1000;
-const GENERAL_MAX_ATTEMPTS = 60;
 const MAX_EMAIL_BODY_BYTES = 16_384;
 
 type RoutePolicy = {
@@ -138,9 +136,9 @@ async function consumeBucket(
 }
 
 /**
- * Apply a general IP ceiling to every Better Auth POST, then stricter
- * endpoint-specific IP and email ceilings. Only HMAC digests are persisted.
- * The caller must fail closed if this function throws.
+ * Apply endpoint-specific IP and (where applicable) email ceilings only to
+ * credential/recovery routes. Session lifecycle calls do not write D1 rows.
+ * Only HMAC digests are persisted; the caller must fail closed on storage errors.
  */
 export async function checkAuthRateLimit(
   request: Request,
@@ -158,18 +156,19 @@ export async function checkAuthRateLimit(
   if (!secret || secret.length < 32) throw new Error("AUTH_RATE_LIMIT_SECRET_UNAVAILABLE");
 
   const policy = routePolicy(pathname);
-  const ip = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
-  const ipBuckets: Array<{ name: string; windowMs: number; max: number }> = [
-    { name: "all-posts-ip", windowMs: GENERAL_WINDOW_MS, max: GENERAL_MAX_ATTEMPTS },
-  ];
-  if (policy) {
-    ipBuckets.push({ name: `${policy.name}-ip`, windowMs: policy.windowMs, max: policy.ipMax });
-  }
+  if (!policy) return { limited: false, retryAfterSeconds: 0 };
 
-  for (const bucket of ipBuckets) {
-    const retry = await consumeBucket(db, secret, bucket.name, ip, now, bucket.windowMs, bucket.max);
-    if (retry > 0) return { limited: true, retryAfterSeconds: retry };
-  }
+  const ip = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+  const retry = await consumeBucket(
+    db,
+    secret,
+    `${policy.name}-ip`,
+    ip,
+    now,
+    policy.windowMs,
+    policy.ipMax,
+  );
+  if (retry > 0) return { limited: true, retryAfterSeconds: retry };
 
   if (policy?.emailMax) {
     const email = await requestEmail(request);

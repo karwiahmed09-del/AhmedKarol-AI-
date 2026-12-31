@@ -92,7 +92,7 @@ test("rate-limit storage contains only HMAC digests, not raw IP or email", async
     3_000_000,
   );
   const keys = [...db.rows.keys()];
-  assert.equal(keys.length, 3);
+  assert.equal(keys.length, 2);
   assert.ok(keys.every((key) => /^[a-f0-9]{64}$/.test(key)));
   assert.ok(!keys.some((key) => key.includes("198.51.100.24")));
   assert.ok(!keys.some((key) => key.includes("private.person@example.test")));
@@ -119,4 +119,12 @@ test("expired rate-limit rows can be pruned by the daily scheduled task", async 
   const db = fakeD1();
   await pruneAuthRateLimits(db, 5_000_000);
   assert.match(db.statements[0].sql, /DELETE FROM auth_rate_limits/);
+});
+
+test("session lifecycle endpoints do not write authentication rate-limit rows", async () => {
+  const db = fakeD1();
+  const result = await checkAuthRateLimit(authRequest("sign-out"), db, SECRET, 6_000_000);
+  assert.deepEqual(result, { limited: false, retryAfterSeconds: 0 });
+  assert.equal(db.rows.size, 0);
+  assert.equal(db.statements.length, 0);
 });
