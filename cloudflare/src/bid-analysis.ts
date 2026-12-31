@@ -339,7 +339,7 @@ function bidEvidenceMatch(requirement: string, offerText: string): string | null
     if (line.length < 8) continue;
     const lower = line.toLocaleLowerCase();
     const matched = tokens.filter((token) => lower.includes(token)).length;
-    if (matched >= Math.max(1, Math.min(2, Math.ceil(tokens.length / 4)))) return line.slice(0, 700);
+    if (matched >= (tokens.length === 1 ? 1 : Math.max(2, Math.ceil(tokens.length * 0.6)))) return line.slice(0, 700);
   }
   return null;
 }
