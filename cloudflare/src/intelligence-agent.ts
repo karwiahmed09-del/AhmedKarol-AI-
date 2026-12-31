@@ -185,7 +185,14 @@ export async function getHistoricalIntelligenceInsights(
   learned_opportunities: number;
   total_patterns: number;
   last_run_at: string | null;
-  patterns: Array<{ kind: string; label: string; sample_count: number; last_seen_at: string; evidence_ids: number[] }>;
+  patterns: Array<{
+    kind: string;
+    label: string;
+    sample_count: number;
+    last_seen_at: string;
+    evidence_ids: number[];
+    evidence: Array<{ id: number; title: string; source: string; url: string; deadline: string | null; status: string }>;
+  }>;
 }> {
   const boundedLimit = Math.max(1, Math.min(30, Math.trunc(limit) || 8));
   const [state, count, rows] = await Promise.all([
@@ -202,23 +209,42 @@ export async function getHistoricalIntelligenceInsights(
       kind: string; label: string; sample_count: number; last_seen_at: string; evidence_ids_json: string;
     }>(),
   ]);
+  const patterns = rows.results.map((row) => {
+    let evidenceIds: number[] = [];
+    try {
+      const parsed: unknown = JSON.parse(row.evidence_ids_json);
+      if (Array.isArray(parsed)) evidenceIds = parsed.filter((value): value is number => Number.isSafeInteger(value));
+    } catch { /* invalid historical evidence is omitted */ }
+    return {
+      kind: row.kind,
+      label: row.label,
+      sample_count: Number(row.sample_count),
+      last_seen_at: row.last_seen_at,
+      evidence_ids: evidenceIds,
+      evidence: [] as Array<{ id: number; title: string; source: string; url: string; deadline: string | null; status: string }>,
+    };
+  });
+  const evidenceIds = [...new Set(patterns.flatMap((pattern) => pattern.evidence_ids))];
+  if (evidenceIds.length) {
+    const placeholders = evidenceIds.map(() => "?").join(", ");
+    const evidenceRows = await db.prepare(`
+      SELECT id, title, source, url, deadline, status
+      FROM opportunities
+      WHERE id IN (${placeholders})
+    `).bind(...evidenceIds).all<{
+      id: number; title: string; source: string; url: string; deadline: string | null; status: string;
+    }>();
+    const evidenceById = new Map(evidenceRows.results.map((item) => [item.id, item]));
+    for (const pattern of patterns) {
+      pattern.evidence = pattern.evidence_ids
+        .map((id) => evidenceById.get(id))
+        .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    }
+  }
   return {
     learned_opportunities: Number(state?.processed_count || 0),
     total_patterns: Number(count?.total || 0),
     last_run_at: state?.last_run_at || null,
-    patterns: rows.results.map((row) => {
-      let evidenceIds: number[] = [];
-      try {
-        const parsed: unknown = JSON.parse(row.evidence_ids_json);
-        if (Array.isArray(parsed)) evidenceIds = parsed.filter((value): value is number => Number.isSafeInteger(value));
-      } catch { /* invalid historical evidence is omitted */ }
-      return {
-        kind: row.kind,
-        label: row.label,
-        sample_count: Number(row.sample_count),
-        last_seen_at: row.last_seen_at,
-        evidence_ids: evidenceIds,
-      };
-    }),
+    patterns,
   };
 }
