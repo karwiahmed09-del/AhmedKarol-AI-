@@ -184,16 +184,16 @@ test("sync imports official result pages incrementally and is idempotent by Awar
     assert.equal(calls.length, 3);
     const firstPage = await getHaicopOutcomeSummary(db);
     assert.deepEqual(
-      { total: firstPage.total_results, awarded: firstPage.awarded, unsuccessful: firstPage.unsuccessful, cancelled: firstPage.cancelled },
-      { total: 2, awarded: 1, unsuccessful: 1, cancelled: 0 },
+      { total: firstPage.total_results, source: firstPage.source_total, progress: firstPage.import_progress_percent, awarded: firstPage.awarded, unsuccessful: firstPage.unsuccessful, cancelled: firstPage.cancelled },
+      { total: 2, source: 3, progress: 66.7, awarded: 1, unsuccessful: 1, cancelled: 0 },
     );
 
     const second = await syncHaicopAwardResults(db, new Date("2026-12-31T20:05:00Z"), fetcher, 2);
     assert.deepEqual(second, { status: "success", records_processed: 1, total_available: 3, next_offset: 0 });
     const summary = await getHaicopOutcomeSummary(db);
     assert.deepEqual(
-      { total: summary.total_results, awarded: summary.awarded, unsuccessful: summary.unsuccessful, cancelled: summary.cancelled },
-      { total: 3, awarded: 1, unsuccessful: 1, cancelled: 1 },
+      { total: summary.total_results, source: summary.source_total, progress: summary.import_progress_percent, awarded: summary.awarded, unsuccessful: summary.unsuccessful, cancelled: summary.cancelled },
+      { total: 3, source: 3, progress: 100, awarded: 1, unsuccessful: 1, cancelled: 1 },
     );
     const award = db.sqlite.prepare("SELECT awardee,amount_ht,outcome FROM haicop_award_results WHERE result_id='Award-209129'").get();
     assert.deepEqual({ ...award }, { awardee: "Société Exemple", amount_ht: "1 000.000 TND", outcome: "awarded" });
