@@ -285,7 +285,7 @@ export async function learnHistoricalOutcomes(
   }>();
 
   const timestamp = now.toISOString();
-  const groups: Array<{resultId:string;statements:BoundStatement[];patternCount:number}> = [];
+  const groups: Array<{resultId:string;observationToken:string;statements:BoundStatement[];patternCount:number}> = [];
   for (const result of rows.results) {
     const candidates: Array<{kind:"buyer"|"category"|"region"|"keyword";value:string;label:string}> = [];
     for (const [kind, raw] of [
@@ -334,7 +334,7 @@ export async function learnHistoricalOutcomes(
         result.result_id,timestamp,result.result_id,observationToken,result.result_id,
       )),
     ];
-    groups.push({resultId:result.result_id,statements,patternCount:unique.size});
+    groups.push({resultId:result.result_id,observationToken,statements,patternCount:unique.size});
   }
 
   let processed = 0;
@@ -344,7 +344,21 @@ export async function learnHistoricalOutcomes(
     const chunk = groups.slice(index,index + 50);
     // 50 records x (one observation + at most 11 pattern writes) stays below
     // D1's per-batch statement limit while keeping each chunk atomic.
-    const batch = await db.batch(chunk.flatMap((group) => group.statements));
+    const tokens = chunk.map((group) => group.observationToken);
+    const stateUpdate = db.prepare(`
+      UPDATE intelligence_outcome_learning_state
+      SET last_run_at=?,
+          processed_count=processed_count+(
+            SELECT COUNT(*) FROM intelligence_outcome_observations
+            WHERE observation_token IN (${tokens.map(() => "?").join(",")})
+          ),
+          last_error=NULL,updated_at=?
+      WHERE id=1
+    `).bind(timestamp,...tokens,timestamp);
+    const batch = await db.batch([
+      ...chunk.flatMap((group) => group.statements),
+      stateUpdate,
+    ]);
     let cursor = 0;
     for (const group of chunk) {
       const marker = batch[cursor++];
@@ -358,11 +372,13 @@ export async function learnHistoricalOutcomes(
     }
   }
 
-  await db.prepare(`
-    UPDATE intelligence_outcome_learning_state
-    SET last_run_at=?,processed_count=processed_count+?,last_error=NULL,updated_at=?
-    WHERE id=1
-  `).bind(timestamp,processed,timestamp).run();
+  if (groups.length === 0) {
+    await db.prepare(`
+      UPDATE intelligence_outcome_learning_state
+      SET last_run_at=?,last_error=NULL,updated_at=?
+      WHERE id=1
+    `).bind(timestamp,timestamp).run();
+  }
 
   return {
     processed,
