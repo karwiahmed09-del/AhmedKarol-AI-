@@ -31,7 +31,7 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["financial_capacity", /financial capacity|annual turnover|chiffre d.affaires|capacité financière|رقم المعاملات|القدرة المالية|القوائم المالية|رأس المال الاجتماعي|الموازنة المالية|إمكانيات مالية|الإمكانيات المالية|القيمة الدنيا/i],
   ["technical_specifications", /technical specifications?|technical requirement|spécifications? techniques?|fiches? techniques?|المواصفات الفنية|الشروط الفنية|الخصائص الفنية|اختبار فني|اختبارات فنية|كتيبات فنية|شهادة مطابقة/i],
   ["bid_security", /bid security|tender guarantee|caution(?:nement)? provisoire|garantie provisoire|ضمان مؤقت|ضمان وقتي|الضمان الوقتي|كفالة المشاركة/i],
-  ["performance_security", /performance security|performance bond|cautionnement définitif|garantie de bonne exécution|ضمان نهائي|الضمان النهائي|حسن التنفيذ/i],
+  ["performance_security", /performance security|performance bond|caution(?:nement)? définitiv(?:e|f)|garantie de bonne exécution|ضمان نهائي|الضمان النهائي|حسن التنفيذ/i],
   ["delivery", /delivery period|delivery date|délai de livraison|délai maximum de livraison|lieu de livraison|مدة التسليم|آجال التسليم|مكان التسليم/i],
   ["experience", /relevant experience|similar contracts|références techniques|marchés similaires|expérience professionnelle|expérience similaire|au moins [0-9]+ ans|الخبرة السابقة|الصفقات المماثلة|خبرة لا تقل|خبرة مهنية/i],
   ["bankruptcy_status", /bankruptcy|insolvency|non-bankruptcy|non-faillite|absence de faillite|عدم الإفلاس|عدم التفليس|عدم الخضوع لإجراءات الإفلاس/i],
