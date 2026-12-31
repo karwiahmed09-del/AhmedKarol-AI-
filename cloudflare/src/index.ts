@@ -19,6 +19,7 @@ import { authPage } from "./auth-page.ts";
 import { accountSecurityPage } from "./account-security-page.ts";
 import { noStoreResponse } from "./cache-policy.ts";
 import { bidComparisonPage } from "./bid-comparison-page.ts";
+import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities } from "./intelligence-agent.ts";
 
 export interface Env {
   DB: D1Database;
@@ -497,6 +498,17 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/intelligence/insights") {
+      try {
+        const limit = Math.max(1, boundedInteger(url.searchParams.get("limit"), 8, 30));
+        return json(await getHistoricalIntelligenceInsights(env.DB, limit), 200, {
+          "Cache-Control": "public, s-maxage=300, max-age=0",
+        });
+      } catch {
+        return json({ error: "Historical intelligence is temporarily unavailable" }, 503);
+      }
+    }
+
     // Private business routes remain closed until session validation and
     // organization-membership authorization tests pass for multiple tenants.
     return json({ error: "Not found" }, 404);
@@ -505,6 +517,13 @@ export default {
     ctx.waitUntil(
       pruneAuthRateLimits(env.DB).catch((error) => {
         console.error("Authentication rate-limit cleanup failed", error);
+      }),
+    );
+    ctx.waitUntil(
+      learnHistoricalOpportunities(env.DB).then((result) => {
+        console.log(JSON.stringify({ event: "historical_intelligence_learning", ...result }));
+      }).catch((error) => {
+        console.error("Historical intelligence learning failed", error);
       }),
     );
     ctx.waitUntil(
