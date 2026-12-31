@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { noStoreResponse } from "../src/cache-policy.ts";
+
+test("authentication responses are marked no-store without dropping cookies or bodies", async () => {
+  const response = new Response(JSON.stringify({ user: null }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "private",
+      "Set-Cookie": "bidlens.session=opaque; Path=/; HttpOnly; Secure; SameSite=Lax",
+    },
+  });
+  const safe = noStoreResponse(response);
+  assert.equal(safe.headers.get("Cache-Control"), "no-store");
+  assert.match(safe.headers.get("Set-Cookie") || "", /bidlens\.session=opaque/);
+  assert.deepEqual(await safe.json(), { user: null });
+});
