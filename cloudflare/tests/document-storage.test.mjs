@@ -167,6 +167,17 @@ test("rejects unsupported extensions and empty documents", async () => {
     );
     await assert.rejects(
       storeDocument(db, {
+        id: "doc-legacy-word",
+        organizationId: "org-alpha",
+        uploaderId: "user-alice",
+        fileName: "legacy.doc",
+        mimeType: "application/msword",
+        bytes: new Uint8Array([1]),
+      }),
+      /UNSUPPORTED_DOCUMENT_TYPE/,
+    );
+    await assert.rejects(
+      storeDocument(db, {
         id: "doc-empty",
         organizationId: "org-alpha",
         uploaderId: "user-alice",

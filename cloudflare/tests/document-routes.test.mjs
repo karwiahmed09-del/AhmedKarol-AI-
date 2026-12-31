@@ -171,7 +171,7 @@ test("only the uploader or organization admin can delete a document", async () =
   } finally { sqlite.close(); }
 });
 
-test("rejects unsupported uploads and declared bodies over the 50 MiB limit", async () => {
+test("rejects unsupported uploads and declared bodies over the 25 MiB limit", async () => {
   const { db, sqlite } = setup();
   try {
     const unsupported = await call(db, "alice", "POST", "org-alpha", null, new Uint8Array([1]), {
@@ -182,13 +182,13 @@ test("rejects unsupported uploads and declared bodies over the 50 MiB limit", as
     const tooLarge = await call(db, "alice", "POST", "org-alpha", null, new Uint8Array([1]), {
       "content-type": "application/pdf",
       "x-file-name": "large.pdf",
-      "content-length": String(50 * 1024 * 1024 + 1),
+      "content-length": String(25 * 1024 * 1024 + 1),
     });
     assert.equal(tooLarge.status, 413);
   } finally { sqlite.close(); }
 });
 
-test("rejects streamed uploads over 50 MiB even when Content-Length is absent", async () => {
+test("rejects streamed uploads over 25 MiB even when Content-Length is absent", async () => {
   const { db, sqlite } = setup();
   try {
     let chunksSent = 0;

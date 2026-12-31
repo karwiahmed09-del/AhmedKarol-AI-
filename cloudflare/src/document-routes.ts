@@ -55,7 +55,7 @@ function parseBoundedQuery(value: string | null, fallback: number, max: number):
 /**
  * Read an upload incrementally so a missing or dishonest Content-Length header
  * cannot make the Worker buffer an unbounded request body before enforcing the
- * documented 50 MiB limit.
+ * documented 25 MiB limit.
  */
 async function readBoundedRequestBody(request: Request, maxBytes: number): Promise<Uint8Array> {
   if (!request.body) return new Uint8Array();
@@ -156,7 +156,7 @@ export async function handlePrivateDocumentRequest(
           return respond({ error: "Invalid content length" }, 400);
         }
         if (declaredLength > DOCUMENT_MAX_BYTES) {
-          return respond({ error: "Document exceeds the 50 MiB limit" }, 413);
+          return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
         }
       }
 
@@ -165,13 +165,13 @@ export async function handlePrivateDocumentRequest(
         bytes = await readBoundedRequestBody(request, DOCUMENT_MAX_BYTES);
       } catch (error) {
         if (error instanceof Error && error.message === "DOCUMENT_TOO_LARGE") {
-          return respond({ error: "Document exceeds the 50 MiB limit" }, 413);
+          return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
         }
         return respond({ error: "Unable to read document body" }, 400);
       }
       if (bytes.byteLength < 1) return respond({ error: "Empty document" }, 400);
       if (bytes.byteLength > DOCUMENT_MAX_BYTES) {
-        return respond({ error: "Document exceeds the 50 MiB limit" }, 413);
+        return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
       }
 
       let fileName: string;
@@ -199,7 +199,7 @@ export async function handlePrivateDocumentRequest(
           return respond({ error: "Private document storage quota reached" }, 507);
         }
         if (reason === "DOCUMENT_TOO_LARGE") {
-          return respond({ error: "Document exceeds the 50 MiB limit" }, 413);
+          return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
         }
         if (reason === "EMPTY_DOCUMENT") return respond({ error: "Empty document" }, 400);
         return respond({ error: "Unable to store document" }, 503);
