@@ -39,6 +39,8 @@ jobs:
         run: npm run test:worker
       - name: Apply all D1 migrations to an isolated local database
         run: npx wrangler d1 migrations apply bidlens-ai-dev --local --config ../wrangler.bidlens.toml
+      - name: Validate isolated preview D1 migration configuration
+        run: npx wrangler d1 migrations apply bidlens-ai-preview --local --config wrangler.preview-migrations.toml
       - name: Validate Wrangler configuration
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
       - name: Verify Cloudflare deadline-expiry schedule
