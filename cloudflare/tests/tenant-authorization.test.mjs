@@ -29,6 +29,9 @@ function realSqliteD1() {
             async first() {
               return sqlite.prepare(sql).get(...values) ?? null;
             },
+            async all() {
+              return { results: sqlite.prepare(sql).all(...values) };
+            },
           };
         },
       };
