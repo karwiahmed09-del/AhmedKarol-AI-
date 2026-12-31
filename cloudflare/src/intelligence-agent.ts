@@ -265,9 +265,9 @@ export interface OutcomeLearningResult {
 export async function learnHistoricalOutcomes(
   db: IntelligenceDatabase,
   now = new Date(),
-  batchSize = 80,
+  batchSize = 500,
 ): Promise<OutcomeLearningResult> {
-  const limit = Math.max(1, Math.min(80, Math.trunc(batchSize) || 80));
+  const limit = Math.max(1, Math.min(500, Math.trunc(batchSize) || 500));
   const rows = await db.prepare(`
     SELECT r.result_id, r.outcome, r.tender_title, r.lot_title, r.buyer, r.reason,
            o.category, o.region
@@ -284,14 +284,9 @@ export async function learnHistoricalOutcomes(
     reason: string | null; category: string | null; region: string | null;
   }>();
 
-  let processed = 0;
-  let alreadyKnown = 0;
-  let patternsUpdated = 0;
-  let lastResultId: string | null = null;
   const timestamp = now.toISOString();
-
+  const groups: Array<{resultId:string;statements:BoundStatement[];patternCount:number}> = [];
   for (const result of rows.results) {
-    lastResultId = result.result_id;
     const candidates: Array<{kind:"buyer"|"category"|"region"|"keyword";value:string;label:string}> = [];
     for (const [kind, raw] of [
       ["buyer", result.buyer],
@@ -315,7 +310,7 @@ export async function learnHistoricalOutcomes(
         INSERT OR IGNORE INTO intelligence_outcome_observations
           (result_id,outcome,learned_at,observation_token)
         VALUES (?,?,?,?)
-      `).bind(result.result_id,result.outcome,observationToken,observationToken),
+      `).bind(result.result_id,result.outcome,timestamp,observationToken),
       ...[...unique.values()].map((pattern) => db.prepare(`
         INSERT INTO intelligence_outcome_patterns
           (kind,normalized_value,label,outcome,sample_count,first_seen_at,last_seen_at,
@@ -339,13 +334,28 @@ export async function learnHistoricalOutcomes(
         result.result_id,timestamp,result.result_id,observationToken,result.result_id,
       )),
     ];
-    const batch = await db.batch(statements);
-    if ((batch[0]?.meta?.changes ?? 0) !== 1) {
-      alreadyKnown += 1;
-      continue;
+    groups.push({resultId:result.result_id,statements,patternCount:unique.size});
+  }
+
+  let processed = 0;
+  let alreadyKnown = 0;
+  let patternsUpdated = 0;
+  for (let index = 0; index < groups.length; index += 50) {
+    const chunk = groups.slice(index,index + 50);
+    // 50 records x (one observation + at most 11 pattern writes) stays below
+    // D1's per-batch statement limit while keeping each chunk atomic.
+    const batch = await db.batch(chunk.flatMap((group) => group.statements));
+    let cursor = 0;
+    for (const group of chunk) {
+      const marker = batch[cursor++];
+      for (let i = 0; i < group.patternCount; i++) cursor++;
+      if ((marker?.meta?.changes ?? 0) === 1) {
+        processed++;
+        patternsUpdated += group.patternCount;
+      } else {
+        alreadyKnown++;
+      }
     }
-    processed += 1;
-    patternsUpdated += unique.size;
   }
 
   await db.prepare(`
@@ -354,5 +364,10 @@ export async function learnHistoricalOutcomes(
     WHERE id=1
   `).bind(timestamp,processed,timestamp).run();
 
-  return {processed,alreadyKnown,patternsUpdated,lastResultId};
+  return {
+    processed,
+    alreadyKnown,
+    patternsUpdated,
+    lastResultId: rows.results.length ? rows.results[rows.results.length - 1].result_id : null,
+  };
 }
