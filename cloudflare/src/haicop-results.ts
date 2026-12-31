@@ -140,8 +140,9 @@ function resultsListUrl(start: number, length: number, draw: number): string {
     params.set(`columns[${index}][search][value]`, "");
     params.set(`columns[${index}][search][regex]`, "false");
   });
-  params.set("order[0][column]", "0");
-  params.set("order[0][dir]", "asc");
+  // HAICOP currently returns its own newest-first ordering even when an ascending
+  // DataTables order is requested. The cursor therefore advances by page rows;
+  // Award IDs are unique and previously imported rows are skipped on overlap.
   params.set("_", String(Date.now()));
   return url.toString();
 }
@@ -194,7 +195,7 @@ export async function syncHaicopAwardResults(
   fetcher: typeof fetch = fetch,
   batchSize = 10,
 ): Promise<HaicopResultsSyncResult> {
-  const limit = Math.max(1, Math.min(20, Math.trunc(batchSize) || 10));
+  const limit = Math.max(1, Math.min(40, Math.trunc(batchSize) || 20));
   await db.prepare("INSERT OR IGNORE INTO haicop_results_sync_state(id) VALUES (1)").bind().run();
   const startedAt = now.toISOString();
   const lockUntil = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
@@ -214,14 +215,27 @@ export async function syncHaicopAwardResults(
     const listing = await fetchResultsPage(fetcher, start, limit);
     const total = Math.max(0, Number(listing.recordsFiltered || 0));
     const verifiedAt = now.toISOString();
+    const resultIds = listing.data!
+      .map((row) => typeof row.id === "string" ? row.id : "")
+      .filter((id) => /^Award-[A-Za-z0-9-]+$/.test(id));
+    const known = resultIds.length
+      ? await db.prepare(
+          "SELECT result_id FROM haicop_award_results WHERE result_id IN (" +
+          resultIds.map(() => "?").join(",") + ")",
+        ).bind(...resultIds).all<{result_id:string}>()
+      : {results:[] as {result_id:string}[]};
+    const knownIds = new Set(known.results.map((row) => row.result_id));
+    const newRows = listing.data!.filter((row) =>
+      typeof row.id === "string" && !knownIds.has(row.id),
+    );
     const results: HaicopAwardResult[] = [];
-    for (let index = 0; index < listing.data!.length; index += 4) {
-      const group = listing.data!.slice(index, index + 4);
+    for (let index = 0; index < newRows.length; index += 4) {
+      const group = newRows.slice(index, index + 4);
       results.push(...await Promise.all(group.map((row) => fetchAwardResult(fetcher, row, verifiedAt))));
     }
 
-    const reachedEnd = results.length === 0 || start + results.length >= total;
-    const nextOffset = reachedEnd ? 0 : start + results.length;
+    const reachedEnd = listing.data!.length === 0 || start + listing.data!.length >= total;
+    const nextOffset = reachedEnd ? 0 : start + listing.data!.length;
     const statements: Bound[] = results.map((result) => db.prepare(`
       INSERT INTO haicop_award_results
         (result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,publication_date,
