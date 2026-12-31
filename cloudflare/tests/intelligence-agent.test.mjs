@@ -88,6 +88,82 @@ test("learns recurring buyers, categories and Arabic keywords from closed opport
   }
 });
 
+test("learns recurring signals from source-backed HAICOP historical tender records", async () => {
+  const db = database();
+  try {
+    // Public HAICOP records captured from the official tender detail pages.
+    // Their deadlines had elapsed by 2026-12-31; no award winner or price is inferred.
+    const records = [
+      {
+        id: 10, source_id: "Tender-97341",
+        title: "Acquisition d'équipements et matériels informatique",
+        category: "Biens/ Matériels informatiques",
+        published_at: "2025-05-28", deadline: "2025-07-02",
+        url: "https://www.marchespublics.gov.tn/fr/appels-doffres/Tender-97341",
+        summary: "Six lots : ordinateurs, sauvegarde, RFID et imprimantes.",
+      },
+      {
+        id: 11, source_id: "Tender-97714",
+        title: "Acquisition et mise en place d'un ERP et d'une solution de gestion du SMI",
+        category: "Biens/ Matériels informatiques",
+        published_at: "2025-06-27", deadline: "2025-08-11",
+        url: "https://www.marchespublics.gov.tn/fr/appels-doffres/Tender-97714",
+        summary: "Acquisition, mise en place et maintenance de solutions intégrées.",
+      },
+      {
+        id: 12, source_id: "Tender-98561",
+        title: "Renouvellement de licences pour équipements et logiciels",
+        category: "Biens/ Autres Fournitures",
+        published_at: "2025-09-12", deadline: "2025-11-03",
+        url: "https://www.marchespublics.gov.tn/fr/appels-doffres/Tender-98561",
+        summary: "Renouvellement de licences de plateformes et équipements.",
+      },
+      {
+        id: 13, source_id: "Tender-99751",
+        title: "Conception et développement d'une solution de génération et vérification de cachets électroniques",
+        category: "Etudes/ Autres études",
+        published_at: "2025-12-04", deadline: "2026-01-20",
+        url: "https://www.marchespublics.gov.tn/fr/appels-doffres/Tender-99751",
+        summary: "Plateforme de sécurisation des documents et application mobile.",
+      },
+    ];
+
+    for (const item of records) {
+      db.sqlite.prepare(
+        "INSERT INTO opportunities " +
+        "(id,source,source_id,title,buyer,category,region,published_at,deadline,url,summary,status) " +
+        "VALUES (?, 'HAICOP', ?, ?, ?, ?, 'ARIANA', ?, ?, ?, ?, 'closed')",
+      ).run(
+        item.id, item.source_id, item.title,
+        "Agence Nationale de Certification Electronique", item.category,
+        item.published_at, item.deadline, item.url, item.summary,
+      );
+    }
+
+    const result = await learnHistoricalOpportunities(db, new Date("2026-12-31T20:00:00Z"), 80);
+    assert.equal(result.processed, 4);
+    const insights = await getHistoricalIntelligenceInsights(db, 30);
+    const buyer = insights.patterns.find(
+      (pattern) => pattern.kind === "buyer" &&
+        pattern.label === "Agence Nationale de Certification Electronique",
+    );
+    assert.equal(buyer?.sample_count, 4);
+    assert.deepEqual(buyer?.evidence_ids, [10, 11, 12, 13]);
+    assert.equal(
+      insights.patterns.find(
+        (pattern) => pattern.kind === "category" &&
+          pattern.label === "Biens/ Matériels informatiques",
+      )?.sample_count,
+      2,
+    );
+    assert.equal(buyer?.evidence[0]?.url,
+      "https://www.marchespublics.gov.tn/fr/appels-doffres/Tender-97341");
+    assert.equal(insights.learned_opportunities, 6);
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("concurrent learning attempts do not double-count the same notices", async () => {
   const db = database();
   try {
