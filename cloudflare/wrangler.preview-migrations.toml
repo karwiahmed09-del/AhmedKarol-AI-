@@ -1,3 +1,4 @@
+# This config targets the isolated preview D1 database only; never use it for dev or production.
 name = "bidlens-ai-preview-migrations"
 main = "src/index.ts"
 compatibility_date = "2026-12-26"
