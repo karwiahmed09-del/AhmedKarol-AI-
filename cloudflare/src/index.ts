@@ -532,7 +532,7 @@ export default {
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     // A one-shot, development-only cron can run the HAICOP archive importer
     // without triggering the other scheduled procurement collectors.
-    if (controller.cron === "0 22 31 12 *") {
+    if (controller.cron === "* * * * *") {
       ctx.waitUntil(
         syncHaicopAwardResults(env.DB).then(async (sync) => {
           const learning = await learnHistoricalOutcomes(env.DB);
