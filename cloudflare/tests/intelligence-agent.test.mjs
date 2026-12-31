@@ -346,3 +346,56 @@ test("outcome learner chunks large result sets atomically without exceeding D1 b
     db.sqlite.close();
   }
 });
+
+
+test("outcome learning progress remains accurate when a later D1 chunk fails and retries", async () => {
+  const db = database();
+  try {
+    const insert = db.sqlite.prepare(
+      "INSERT INTO haicop_award_results (result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,source_url,verified_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?)",
+    );
+    for (let index = 0; index < 51; index++) {
+      insert.run(
+        "Award-retry-" + index,
+        "Tender-retry-" + index,
+        "Medical devices",
+        "Procurement of medical equipment",
+        "Central Buyer",
+        "Attribué",
+        "awarded",
+        "https://www.marchespublics.gov.tn/fr/resultats/Award-retry-" + index,
+        "2026-12-31",
+      );
+    }
+    const originalBatch = db.batch.bind(db);
+    let batchCalls = 0;
+    db.batch = async (statements) => {
+      batchCalls++;
+      if (batchCalls === 2) throw new Error("simulated second chunk failure");
+      return originalBatch(statements);
+    };
+    await assert.rejects(
+      learnHistoricalOutcomes(db, new Date("2026-12-31T20:00:00Z"), 100),
+      /simulated second chunk failure/,
+    );
+    assert.equal(
+      db.sqlite.prepare("SELECT processed_count FROM intelligence_outcome_learning_state WHERE id=1").get().processed_count,
+      50,
+    );
+    assert.equal(
+      db.sqlite.prepare("SELECT COUNT(*) AS total FROM intelligence_outcome_observations").get().total,
+      50,
+    );
+
+    db.batch = originalBatch;
+    const retry = await learnHistoricalOutcomes(db, new Date("2026-12-31T20:05:00Z"), 100);
+    assert.equal(retry.processed, 1);
+    assert.equal(
+      db.sqlite.prepare("SELECT processed_count FROM intelligence_outcome_learning_state WHERE id=1").get().processed_count,
+      51,
+    );
+  } finally {
+    db.sqlite.close();
+  }
+});
