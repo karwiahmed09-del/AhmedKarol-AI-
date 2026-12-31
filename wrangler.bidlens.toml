@@ -3,6 +3,9 @@ main = "cloudflare/src/index.ts"
 compatibility_date = "2026-12-26"
 compatibility_flags = ["nodejs_compat"]
 
+[cache]
+enabled = true
+
 [vars]
 APP_URL = "https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev"
 TURNSTILE_SITEKEY = "0x4AAAAAAHCZ_9tAMkEk-xsi"

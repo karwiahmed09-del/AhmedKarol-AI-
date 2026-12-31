@@ -17,6 +17,7 @@ import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
 import { verifyTurnstileToken } from "./turnstile.ts";
 import { authPage } from "./auth-page.ts";
 import { accountSecurityPage } from "./account-security-page.ts";
+import { noStoreResponse } from "./cache-policy.ts";
 
 export interface Env {
   DB: D1Database;
@@ -355,7 +356,7 @@ export default {
             );
           }
         }
-        return await auth.handler(request);
+        return noStoreResponse(await auth.handler(request));
       } catch (error) {
         const reason = error instanceof Error ? error.message : "";
         if (
@@ -463,7 +464,7 @@ export default {
             has_more: hasMore,
           },
           filters: { q: query, region, source, status },
-        });
+        }, 200, { "Cache-Control": "public, s-maxage=30, max-age=0" });
       } catch {
         return json({ error: "Unable to query public opportunities" }, 503);
       }

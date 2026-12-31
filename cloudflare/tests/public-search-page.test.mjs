@@ -28,3 +28,31 @@ test("Cloudflare Worker serves a multilingual public tender search page", async 
   assert.doesNotMatch(html, /onerror\s*=/i);
   assert.doesNotMatch(html, /onclick\s*=/i);
 });
+
+test("public tender API responses are edge-cacheable for a short bounded interval", async () => {
+  const DB = {
+    prepare() {
+      return {
+        bind() {
+          return {
+            async all() {
+              return { results: [] };
+            },
+          };
+        },
+      };
+    },
+  };
+  const response = await worker.fetch(
+    new Request("https://worker.test/api/opportunities?status=open"),
+    { DB },
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "public, s-maxage=30, max-age=0");
+  assert.deepEqual(await response.json(), {
+    data: [],
+    pagination: { limit: 20, offset: 0, has_more: false },
+    filters: { q: "", region: "", source: "", status: "open" },
+  });
+});
