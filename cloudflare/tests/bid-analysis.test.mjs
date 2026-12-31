@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeExtractedText, extractSupportedText, handleBidAnalysisRequest } from "../src/bid-analysis.ts";
+import { analyzeExtractedText, compareBidDocuments, extractSupportedText, handleBidAnalysisRequest, handleBidComparisonRequest } from "../src/bid-analysis.ts";
 
 test("extracts UTF-8 text and preserves Arabic evidence", () => {
   const bytes = new TextEncoder().encode("آخر أجل لتقديم العروض هو 2027-02-12\nيجب تقديم الضمان الوقتي.");
@@ -158,4 +158,60 @@ test("extrait une échéance arabe tunisienne sans modifier la langue du code", 
   const categories = new Set(resultat.requirements.map((exigence) => exigence.category));
   assert.ok(categories.has("tax_compliance"));
   assert.ok(categories.has("social_security_compliance"));
+});
+
+test("bid comparison scores mandatory, technical, delivery and comparable commercial evidence", () => {
+  const tender = {
+    truncated: false,
+    requirements: [
+      { id: "REQ-001", category: "bid_security", description: "The bidder must provide a bid security guarantee", mandatory: true, evidence: { document: "tender.txt", excerpt: "The bidder must provide a bid security guarantee" } },
+      { id: "REQ-002", category: "technical_specifications", description: "Provide medical equipment with ISO 9001 certification", mandatory: false, evidence: { document: "tender.txt", excerpt: "Provide medical equipment with ISO 9001 certification" } },
+    ],
+  };
+  const bids = [
+    { name: "bid-a.txt", text: "The bidder must provide a bid security guarantee.\nMedical equipment with ISO 9001 certification.\nDelivery within 30 days.\nGrand total: 12,000 TND." },
+    { name: "bid-b.txt", text: "The bidder must provide a bid security guarantee.\nMedical equipment without certification.\nDelivery within 60 days.\nGrand total: 15,000 TND." },
+  ];
+  const result = compareBidDocuments(tender, bids);
+  assert.equal(result.price_comparison_enabled, true);
+  assert.equal(result.currency, "TND");
+  const ranked = result.bids;
+  assert.equal(ranked[0].bid_name, "bid-a.txt");
+  assert.equal(ranked[0].rank, 1);
+  assert.equal(ranked[0].score, 100);
+  assert.equal(ranked[1].rank, 2);
+  assert.equal(ranked[1].score, 66);
+  assert.equal(ranked[1].eligibility_screening.status, "no_missing_mandatory_evidence_detected");
+  assert.match(result.disclaimer, /not proof of compliance/);
+});
+
+test("bid comparison disables price ranking for mixed currencies", () => {
+  const tender = {
+    requirements: [{ id: "REQ-001", category: "eligibility", description: "The bidder must submit company registration", mandatory: true, evidence: { document: "tender.txt", excerpt: "The bidder must submit company registration" } }],
+  };
+  const result = compareBidDocuments(tender, [
+    { name: "a.txt", text: "The bidder must submit company registration. Grand total: 100 TND." },
+    { name: "b.txt", text: "The bidder must submit company registration. Grand total: 90 EUR." },
+  ]);
+  assert.equal(result.price_comparison_enabled, false);
+  assert.equal(result.currency, null);
+  assert.ok(result.bids.every((bid) => bid.rank === null));
+  assert.ok(result.bids.every((bid) => bid.risks.some((risk) => risk.code === "PRICE_NOT_COMPARABLE")));
+});
+
+test("bid comparison refuses to rank when the tender has no extracted requirements", () => {
+  assert.throws(() => compareBidDocuments({ requirements: [] }, [{ name: "bid.txt", text: "Offer" }]), /TENDER_REQUIREMENTS_NOT_EXTRACTED/);
+});
+
+test("bid comparison endpoint rejects anonymous callers before reading D1", async () => {
+  let touched = false;
+  const db = { prepare() { touched = true; throw new Error("must not query"); } };
+  const request = new Request("https://dev.example/api/bid-analysis/compare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ organization_id: "org-a", tender_document_id: "tender-a", bid_document_ids: ["bid-a"] }),
+  });
+  const response = await handleBidComparisonRequest(request, db, async () => null);
+  assert.equal(response.status, 401);
+  assert.equal(touched, false);
 });

@@ -294,6 +294,139 @@ export async function analyzeExtractedText(
   };
 }
 
+
+const PRICE_CURRENCY: Array<[string, RegExp]> = [
+  ["TND", /\b(?:TND|DT|dinars?\s*(?:tunisiens?)?)\b|دينار(?:\s*تونسي)?/i],
+  ["EUR", /\bEUR\b|€|euros?/i],
+  ["USD", /\bUSD\b|US\$|dollars?/i],
+  ["GBP", /\bGBP\b|£|pounds?/i],
+  ["MAD", /\bMAD\b|dirhams?/i],
+  ["SAR", /\bSAR\b|riyals?/i],
+];
+function offerPrice(text: string): { total: number | null; currency: string | null } {
+  const currencies = PRICE_CURRENCY.filter(([, pattern]) => pattern.test(text)).map(([code]) => code);
+  const currency = currencies.length === 1 ? currencies[0] : null;
+  const totals: number[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!/grand total|total\s+(?:amount|price)|montant total|total général|المبلغ الجملي|المجموع العام|الإجمالي/i.test(line)) continue;
+    const matches = line.match(/(?:\d{1,3}(?:[ ,.]\d{3})+|\d+)(?:[,.]\d{1,2})?/g) || [];
+    for (const raw of matches) {
+      const compact = raw.replace(/[ \u00a0]/g, "");
+      let normalized = compact;
+      if (compact.includes(",") && compact.includes(".")) {
+        const decimal = compact.lastIndexOf(",") > compact.lastIndexOf(".") ? "," : ".";
+        const thousands = decimal === "," ? "." : ",";
+        normalized = compact.split(thousands).join("").replace(decimal, ".");
+      } else if (compact.includes(",")) {
+        const tail = compact.split(",").pop() || "";
+        normalized = compact.replace(/,/g, tail.length <= 2 ? "." : "");
+      } else if (compact.includes(".")) {
+        const tail = compact.split(".").pop() || "";
+        if (tail.length === 3) normalized = compact.replace(/\./g, "");
+      }
+      const value = Number(normalized);
+      if (Number.isFinite(value) && value > 0) totals.push(value);
+    }
+  }
+  return { total: totals.length ? Math.max(...totals) : null, currency };
+}
+function bidEvidenceMatch(requirement: string, offerText: string): string | null {
+  const stop = new Set(["must", "shall", "required", "with", "from", "that", "this", "the", "and", "for", "les", "des", "une", "dans", "avec", "pour", "التي", "من", "على", "يجب"]);
+  const tokens = [...new Set((requirement.toLocaleLowerCase().match(/[\w\u0600-\u06ff]{4,}/g) || []).filter((token) => !stop.has(token)))];
+  if (!tokens.length) return null;
+  for (const raw of offerText.split(/\r?\n/)) {
+    const line = normalize(raw);
+    if (line.length < 8) continue;
+    // A matching phrase inside an explicit denial is not positive compliance evidence.
+    if (/\b(?:no|not|without|lacks?|missing|failed|non-compliant)\b|\b(?:غير|لا|دون|بدون|لم|ليس)\b/i.test(line)) continue;
+    const lower = line.toLocaleLowerCase();
+    const matched = tokens.filter((token) => lower.includes(token)).length;
+    if (matched >= (tokens.length === 1 ? 1 : Math.max(2, Math.ceil(tokens.length * 0.6)))) return line.slice(0, 700);
+  }
+  return null;
+}
+
+/** Explainable, deterministic shortlist comparison. Missing evidence is never treated as proof of non-compliance. */
+export function compareBidDocuments(
+  tender: Record<string, unknown>,
+  bids: Array<{ name: string; text: string }>,
+): Record<string, unknown> {
+  if (!Array.isArray(bids) || bids.length < 1 || bids.length > 10) throw new Error("COMPARE_REQUIRES_ONE_TO_TEN_BIDS");
+  const requirements = Array.isArray(tender.requirements) ? tender.requirements as Array<Record<string, unknown>> : [];
+  if (!requirements.length) throw new Error("TENDER_REQUIREMENTS_NOT_EXTRACTED");
+  const priced = bids.map((bid) => ({ ...bid, ...offerPrice(bid.text) }));
+  const currencies = new Set(priced.map((bid) => bid.currency).filter((value): value is string => Boolean(value)));
+  const comparable = currencies.size === 1 && priced.every((bid) => bid.total !== null);
+  const minimum = comparable ? Math.min(...priced.map((bid) => bid.total as number)) : null;
+  const technicalCategories = new Set(["technical_specifications", "experience", "certifications", "training_support", "equipment_and_assets", "human_resources"]);
+  const results = priced.map((bid) => {
+    const checks = requirements.map((requirement) => {
+      const evidence = requirement.evidence && typeof requirement.evidence === "object"
+        ? requirement.evidence as Record<string, unknown> : {};
+      const excerpt = bidEvidenceMatch(String(requirement.description || ""), bid.text);
+      return {
+        requirement_id: requirement.id,
+        category: requirement.category,
+        mandatory: requirement.mandatory === true,
+        status: excerpt ? "evidence_found" : "not_verified",
+        tender_evidence: evidence,
+        bid_evidence: excerpt ? { document: bid.name, excerpt } : null,
+      };
+    });
+    const mandatory = checks.filter((item) => item.mandatory);
+    const technical = checks.filter((item) => technicalCategories.has(String(item.category)));
+    const complianceRate = mandatory.length ? mandatory.filter((item) => item.status === "evidence_found").length / mandatory.length : 0;
+    const technicalRate = technical.length ? technical.filter((item) => item.status === "evidence_found").length / technical.length : 0;
+    const complianceScore = Math.round(complianceRate * 40);
+    const technicalScore = Math.round(technicalRate * 30);
+    const commercialScore = comparable && bid.total && minimum ? Math.round((minimum / bid.total) * 2000) / 100 : 0;
+    const deliveryScore = /delivery|livraison|التسليم|délai|days|jours|أيام/i.test(bid.text) ? 10 : 0;
+    const score = Math.min(100, complianceScore + technicalScore + commercialScore + deliveryScore);
+    const missing = mandatory.filter((item) => item.status !== "evidence_found").map((item) => item.requirement_id);
+    const risks: Array<Record<string, string>> = [];
+    if (!mandatory.length) risks.push({ severity: "medium", code: "MANDATORY_CRITERIA_NOT_EXTRACTED", detail: "No mandatory tender requirements were extracted; compliance cannot be scored reliably." });
+    if (!technical.length) risks.push({ severity: "medium", code: "TECHNICAL_CRITERIA_NOT_EXTRACTED", detail: "No technical criteria were extracted; technical fit cannot be scored reliably." });
+    if (missing.length) risks.push({ severity: "high", code: "MANDATORY_REQUIREMENTS_UNVERIFIED", detail: "Mandatory requirements lack matching evidence in this offer; manual review is required." });
+    if (bid.total === null) risks.push({ severity: "high", code: "PRICE_NOT_VERIFIED", detail: "A clearly labelled total bid price could not be extracted." });
+    if (!comparable) risks.push({ severity: "medium", code: "PRICE_NOT_COMPARABLE", detail: "Offer totals are missing or use different/unidentified currencies; commercial ranking is disabled." });
+    if (tender.truncated === true) risks.push({ severity: "high", code: "TENDER_EXTRACTION_INCOMPLETE", detail: "Tender extraction was truncated; comparison is incomplete." });
+    return {
+      bid_name: bid.name,
+      score,
+      readiness: bid.total === null || !requirements.length ? "insufficient_data" : score >= 80 && !risks.some((risk) => risk.severity === "high") ? "strong_fit" : score < 50 ? "weak_fit" : "review_required",
+      eligibility_screening: {
+        status: !mandatory.length ? "not_assessed" : missing.length ? "disqualification_review_required" : "no_missing_mandatory_evidence_detected",
+        missing_mandatory_requirement_ids: missing,
+        decision: "manual_legal_review_required",
+      },
+      price: { total: bid.total, currency: bid.currency, comparable },
+      score_breakdown: {
+        mandatory_compliance: { score: complianceScore, max: 40 },
+        technical: { score: technicalScore, max: 30 },
+        commercial: { score: commercialScore, max: 20 },
+        delivery: { score: deliveryScore, max: 10 },
+      },
+      requirements: checks,
+      risks,
+    };
+  });
+  results.sort((a, b) => Number(b.score) - Number(a.score) ||
+    (comparable ? Number((a.price as Record<string, unknown>).total) - Number((b.price as Record<string, unknown>).total) : 0) ||
+    String(a.bid_name).localeCompare(String(b.bid_name)));
+  results.forEach((bid, index) => { (bid as Record<string, unknown>).rank = comparable ? index + 1 : null; });
+  return {
+    scoring_method: "deterministic_v1",
+    weights: { mandatory_compliance: 40, technical: 30, commercial: 20, delivery: 10 },
+    price_comparison_enabled: comparable,
+    currency: comparable ? [...currencies][0] : null,
+    recommendation: comparable
+      ? "Highest-scoring bid is a preliminary shortlist candidate only; verify all mandatory clauses and original documents before award."
+      : "No defensible commercial ranking: normalize all offer totals to one currency and verify missing prices.",
+    bids: results,
+    disclaimer: "Scores are explainable screening indicators, not legal eligibility findings or an award decision. Evidence found is not proof of compliance.",
+  };
+}
+
 async function readBoundedAnalysisBody(request: Request): Promise<Uint8Array> {
   if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
@@ -320,6 +453,68 @@ async function readBoundedAnalysisBody(request: Request): Promise<Uint8Array> {
     offset += chunk.byteLength;
   }
   return bytes;
+}
+
+
+export async function handleBidComparisonRequest(
+  request: Request,
+  db: D1Database,
+  getSession: SessionLookup,
+  ai?: AiBinding,
+  allowedOrigin?: string,
+): Promise<Response> {
+  const respond = (data: unknown, status = 200) => json(data, status, request, allowedOrigin);
+  if (request.method !== "POST") return respond({ error: "Method not allowed" }, 405);
+  let body: Record<string, unknown>;
+  try {
+    const bytes = await readBoundedAnalysisBody(request);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return respond({ error: "Invalid JSON request" }, 400);
+    body = parsed as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof Error && error.message === "ANALYSIS_REQUEST_TOO_LARGE") return respond({ error: "Comparison request exceeds the 16 KiB limit" }, 413);
+    return respond({ error: "Invalid JSON request" }, 400);
+  }
+  const organizationId = typeof body.organization_id === "string" ? body.organization_id : "";
+  const tenderDocumentId = typeof body.tender_document_id === "string" ? body.tender_document_id : "";
+  const bidDocumentIds = body.bid_document_ids;
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(organizationId) ||
+      !/^[A-Za-z0-9_-]{1,160}$/.test(tenderDocumentId) ||
+      !Array.isArray(bidDocumentIds) || bidDocumentIds.length < 1 || bidDocumentIds.length > 10 ||
+      bidDocumentIds.some((id) => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(id)) ||
+      new Set(bidDocumentIds).size !== bidDocumentIds.length || bidDocumentIds.includes(tenderDocumentId)) {
+    return respond({ error: "Provide one tender document and one to ten distinct bid document IDs" }, 400);
+  }
+  const session = await getSession(request.headers);
+  const userId = session?.user?.id;
+  if (!userId) return respond({ error: "Authentication required" }, 401);
+  const membership = await findOrganizationMembership(db, organizationId, userId);
+  if (!membership) return respond({ error: "Not found" }, 404);
+  try {
+    const loadText = async (id: string): Promise<{ name: string; text: string; truncated: boolean }> => {
+      const stored = await readDocumentBytes(db, organizationId, id);
+      if (!stored) throw new Error("DOCUMENT_NOT_FOUND");
+      const extracted = await extractDocumentText(stored.metadata.file_name, stored.bytes, ai);
+      return { name: stored.metadata.file_name, text: extracted.text, truncated: extracted.truncated };
+    };
+    const tenderFile = await loadText(tenderDocumentId);
+    const tender = await analyzeExtractedText(tenderFile.name, tenderFile.text, ai, tenderFile.truncated);
+    const bidFiles = await Promise.all((bidDocumentIds as string[]).map(loadText));
+    const comparison = compareBidDocuments(tender, bidFiles);
+    return respond({
+      tender_document: { id: tenderDocumentId, name: tenderFile.name, requirements_extracted: Array.isArray(tender.requirements) ? tender.requirements.length : 0 },
+      compared_documents: bidFiles.map((file, index) => ({ id: bidDocumentIds[index], name: file.name, extracted_characters: file.text.length, truncated: file.truncated })),
+      comparison,
+    });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "COMPARISON_FAILED";
+    if (code === "DOCUMENT_NOT_FOUND") return respond({ error: "One or more documents were not found in this organization" }, 404);
+    if (code === "TENDER_REQUIREMENTS_NOT_EXTRACTED") return respond({ error: "Tender requirements could not be extracted; manual review is required" }, 422);
+    if (code === "DOCUMENT_FORMAT_UNSUPPORTED") return respond({ error: "One or more documents use an unsupported format" }, 415);
+    if (code === "DOCUMENT_PROCESSING_LIMIT_EXCEEDED" || code === "SCANNED_PDF_OCR_LIMIT_EXCEEDED") return respond({ error: "A document exceeds safe extraction/OCR limits" }, 413);
+    if (code === "SCANNED_PDF_OCR_NOT_CONFIGURED") return respond({ error: "Cloudflare OCR is not available for a scanned document" }, 503);
+    return respond({ error: "Unable to extract or compare the private documents safely" }, 422);
+  }
 }
 
 export async function handleBidAnalysisRequest(
