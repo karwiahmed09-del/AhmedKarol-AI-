@@ -178,7 +178,7 @@ test("sync imports official result pages incrementally and is idempotent by Awar
       { total: 3, awarded: 1, unsuccessful: 1, cancelled: 1 },
     );
     const award = db.sqlite.prepare("SELECT awardee,amount_ht,outcome FROM haicop_award_results WHERE result_id='Award-209129'").get();
-    assert.deepEqual(award, { awardee: "Société Exemple", amount_ht: "1 000.000 TND", outcome: "awarded" });
+    assert.deepEqual({ ...award }, { awardee: "Société Exemple", amount_ht: "1 000.000 TND", outcome: "awarded" });
   } finally {
     db.sqlite.close();
   }
