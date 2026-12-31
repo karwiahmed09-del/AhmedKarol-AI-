@@ -84,6 +84,26 @@ test("learns recurring buyers, categories and Arabic keywords from closed opport
   }
 });
 
+test("concurrent learning attempts do not double-count the same notices", async () => {
+  const db = database();
+  try {
+    const [first, second] = await Promise.all([
+      learnHistoricalOpportunities(db, new Date("2026-12-31T20:00:00Z")),
+      learnHistoricalOpportunities(db, new Date("2026-12-31T20:00:00Z")),
+    ]);
+    assert.equal(first.processed + second.processed, 2);
+    const insights = await getHistoricalIntelligenceInsights(db);
+    assert.equal(insights.learned_opportunities, 2);
+    assert.equal(insights.patterns.find((pattern) => pattern.kind === "category")?.sample_count, 2);
+    assert.equal(
+      db.sqlite.prepare("SELECT COUNT(*) AS total FROM intelligence_observations").get().total,
+      2,
+    );
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("learning is idempotent and does not double-count the same historical notices", async () => {
   const db = database();
   try {
