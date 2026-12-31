@@ -27,6 +27,8 @@ footer{text-align:center;color:#82919c;font-size:12px;padding:22px}
 </div><div class="actions" style="margin-top:15px"><button id="refresh" class="primary">تحديث البيانات</button></div><p id="status" role="status" aria-live="polite">جارٍ تحميل بيانات الذاكرة…</p></section>
 <section class="panel"><h2>نتائج الصفقات المنشورة رسمياً</h2><p class="muted">هذه الأعداد مستخرجة من صفحات نتائج HAICOP، وليست استنتاجاً من انتهاء آجال المناقصات.</p><div class="outcome-stats">
 <div class="outcome-stat"><small>إجمالي النتائج المستوردة</small><strong id="outcomeTotal">—</strong></div>
+<div class="outcome-stat"><small>إجمالي النتائج لدى HAICOP</small><strong id="outcomeSourceTotal">—</strong></div>
+<div class="outcome-stat"><small>نسبة تغطية المصدر</small><strong id="outcomeProgress">—</strong></div>
 <div class="outcome-stat"><small>مسندة</small><strong id="outcomeAwarded">—</strong></div>
 <div class="outcome-stat"><small>غير مثمرة</small><strong id="outcomeUnsuccessful">—</strong></div>
 <div class="outcome-stat"><small>ملغاة</small><strong id="outcomeCancelled">—</strong></div>
@@ -56,6 +58,8 @@ el("learned").textContent=fmt(data.learned_opportunities);
 el("patterns").textContent=fmt(data.total_patterns);
 el("lastRun").textContent=data.last_run_at?new Date(data.last_run_at).toLocaleString("ar-TN"):"لم تبدأ بعد";
 el("outcomeTotal").textContent=fmt(outcomes.total_results);
+el("outcomeSourceTotal").textContent=fmt(outcomes.source_total);
+el("outcomeProgress").textContent=(Number(outcomes.import_progress_percent)||0).toLocaleString("ar-TN")+"٪";
 el("outcomeAwarded").textContent=fmt(outcomes.awarded);
 el("outcomeUnsuccessful").textContent=fmt(outcomes.unsuccessful);
 el("outcomeCancelled").textContent=fmt(outcomes.cancelled);
