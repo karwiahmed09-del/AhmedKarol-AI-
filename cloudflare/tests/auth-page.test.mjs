@@ -9,6 +9,8 @@ test("login page renders the configured Turnstile site key and strict challenge 
   assert.match(body, /challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/);
   assert.match(body, /0x4AAAAAAHCZ_9tAMkEk-xsi/);
   assert.match(body, /X-Turnstile-Token/);
+  assert.match(body, /new URL\(requested,window.location.origin\)/);
+  assert.match(body, /callbackURL:redirectTo/);
   assert.match(response.headers.get("Content-Security-Policy"), /frame-src https:\/\/challenges\.cloudflare\.com/);
 });
 

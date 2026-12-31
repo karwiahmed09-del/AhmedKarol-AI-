@@ -16,6 +16,7 @@ import { tenderAnalysisPage } from "./tender-analysis-page.ts";
 import { verifyGitHubActionsOidcToken } from "./github-oidc.ts";
 import { verifyTurnstileToken } from "./turnstile.ts";
 import { authPage } from "./auth-page.ts";
+import { accountSecurityPage } from "./account-security-page.ts";
 
 export interface Env {
   DB: D1Database;
@@ -210,6 +211,10 @@ export default {
 
     if (url.pathname === "/__internal/agent-inference") {
       return handleAgentInference(request, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/account/security") {
+      return accountSecurityPage(env.TURNSTILE_SITEKEY ?? "");
     }
 
     if (request.method === "GET" && url.pathname === "/login") {
