@@ -89,11 +89,11 @@ const OUTCOME_BY_CATEGORY_ID: Record<number, {label:string;outcome:HaicopOutcome
   158: {label:"Infructueux",outcome:"unsuccessful"},
 };
 
-function normalizeListedResult(row: ResultListRow, verifiedAt: string): HaicopAwardResult {
+function normalizeListedResult(row: ResultListRow, verifiedAt: string): HaicopAwardResult | null {
   const resultId = typeof row.id === "string" ? row.id : "";
   const tenderId = typeof row.lot?.TenderID === "string" ? row.lot.TenderID : "";
   if (!/^Award-[A-Za-z0-9-]+$/.test(resultId) || !/^Tender-[A-Za-z0-9-]+$/.test(tenderId)) {
-    throw new Error("HAICOP results listing contained an invalid award or tender identifier");
+    return null;
   }
   const categoryId = Number(row.award_category);
   const category = OUTCOME_BY_CATEGORY_ID[categoryId] || {
@@ -189,7 +189,7 @@ async function fetchResultsPage(fetcher: typeof fetch, start: number, length: nu
   const response = await fetcher(resultsListUrl(start, length, Math.floor(start / length) + 1), {
     method: "GET",
     headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error("HAICOP results listing HTTP " + response.status);
   const payload = await response.json() as ResultsPayload;
@@ -213,7 +213,7 @@ async function fetchAwardResult(
   const url = HAICOP_ORIGIN + RESULTS_PATH + "/" + resultId;
   const response = await fetcher(url, {
     headers: { Accept: "text/html", "User-Agent": "BidLensAI/1.0" },
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) throw new Error("HAICOP award detail HTTP " + response.status + " for " + resultId);
   const parsed = parseHaicopAwardDetail(await response.text(), resultId, tenderId, verifiedAt);
@@ -226,6 +226,8 @@ export interface HaicopResultsSyncResult {
   records_processed: number;
   total_available: number;
   next_offset: number;
+  invalid_rows_skipped?: number;
+  detail_errors?: number;
 }
 
 export async function syncHaicopAwardResults(
@@ -254,9 +256,9 @@ export async function syncHaicopAwardResults(
     const listing = await fetchResultsPage(fetcher, start, limit);
     const total = Math.max(0, Number(listing.recordsFiltered || 0));
     const verifiedAt = now.toISOString();
-    const resultIds = listing.data!
-      .map((row) => typeof row.id === "string" ? row.id : "")
-      .filter((id) => /^Award-[A-Za-z0-9-]+$/.test(id));
+    const validRows = listing.data!.filter((row) => normalizeListedResult(row, verifiedAt) !== null);
+    const invalidRowsSkipped = listing.data!.length - validRows.length;
+    const resultIds = validRows.map((row) => row.id as string);
     // D1 limits the number of bound variables per statement. A full
     // 500-row catalogue page must therefore be checked in smaller chunks.
     const knownIds = new Set<string>();
@@ -268,25 +270,29 @@ export async function syncHaicopAwardResults(
       ).bind(...idChunk).all<{result_id:string}>();
       for (const row of known.results) knownIds.add(row.result_id);
     }
-    const newRows = listing.data!.filter((row) =>
-      typeof row.id === "string" && !knownIds.has(row.id),
-    );
-    const baseResults = newRows.map((row) => normalizeListedResult(row, verifiedAt));
+    const newRows = validRows.filter((row) => !knownIds.has(row.id as string));
+    const baseResults = newRows
+      .map((row) => normalizeListedResult(row, verifiedAt))
+      .filter((result): result is HaicopAwardResult => result !== null);
     // Store the outcome for every lot from the verified catalogue code. Enrich a
     // balanced sample of each outcome with the official detail page's reason,
     // awardee and price fields, keeping subrequests below the Workers free limit.
     const sampleRows: ResultListRow[] = [];
     for (const outcome of ["awarded","unsuccessful","cancelled","unknown"] as const) {
       const matching = newRows.filter((row) =>
-        normalizeListedResult(row, verifiedAt).outcome === outcome,
+        normalizeListedResult(row, verifiedAt)?.outcome === outcome,
       );
       sampleRows.push(...matching.slice(0, outcome === "unknown" ? 1 : 4));
     }
     const details = new Map<string, HaicopAwardResult>();
+    let detailErrors = 0;
     for (let index = 0; index < sampleRows.length; index += 4) {
       const group = sampleRows.slice(index, index + 4);
-      const enriched = await Promise.all(group.map((row) => fetchAwardResult(fetcher, row, verifiedAt)));
-      for (const item of enriched) details.set(item.result_id, item);
+      const enriched = await Promise.allSettled(group.map((row) => fetchAwardResult(fetcher, row, verifiedAt)));
+      for (const item of enriched) {
+        if (item.status === "fulfilled") details.set(item.value.result_id, item.value);
+        else detailErrors++;
+      }
     }
     const results = baseResults.map((base) => ({
       ...base,
@@ -318,7 +324,14 @@ export async function syncHaicopAwardResults(
       WHERE id=1
     `).bind(nextOffset,total,verifiedAt));
     await db.batch(statements);
-    return { status: "success", records_processed: results.length, total_available: total, next_offset: nextOffset };
+    return {
+      status: "success",
+      records_processed: results.length,
+      total_available: total,
+      next_offset: nextOffset,
+      ...(invalidRowsSkipped ? { invalid_rows_skipped: invalidRowsSkipped } : {}),
+      ...(detailErrors ? { detail_errors: detailErrors } : {}),
+    };
   } catch (error) {
     await db.prepare(`
       UPDATE haicop_results_sync_state SET last_status='error',last_error=?,lock_until=NULL WHERE id=1
