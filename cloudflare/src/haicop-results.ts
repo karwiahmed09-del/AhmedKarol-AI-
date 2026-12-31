@@ -193,8 +193,9 @@ async function fetchResultsPage(fetcher: typeof fetch, start: number, length: nu
   });
   if (!response.ok) throw new Error("HAICOP results listing HTTP " + response.status);
   const payload = await response.json() as ResultsPayload;
-  if (!Array.isArray(payload.data) || !Number.isFinite(Number(payload.recordsFiltered))) {
-    throw new Error("HAICOP results listing returned an invalid response");
+  if (payload.authorized !== true || !Array.isArray(payload.data) ||
+      !Number.isFinite(Number(payload.recordsFiltered))) {
+    throw new Error("HAICOP results listing returned an invalid or unauthorized response");
   }
   return payload;
 }
