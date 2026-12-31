@@ -27,7 +27,7 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["professional_insurance", /professional liability insurance|civil liability insurance|assurance responsabilité civile|عقد تأمين|المسؤولية المدنية|تأمين المسؤولية|التأمين العشري/i],
   ["professional_obligations", /professional obligations|occupational safety|الواجبات المهنية|الالتزامات المهنية|السلامة المهنية|الحفاظ على سر|احترام الآجال التعاقدية/i],
   ["sanctions", /sanctions|temporary suspension|withdrawal of authorization|العقوبات|التجميد الوقتي|السحب النهائي|سحب الترخيص|سحب كراس الشروط/i],
-  ["eligibility", /eligib|qualification|conditions? de participation|conditions? d.admission|شروط المشاركة|شروط الأهلية|شروط القبول|شروط ممارسة النشاط|تتوفر فيه الشروط|يشترط|شروط المشاركة/i],
+  ["eligibility", /eligib|qualification|conditions? de participation|conditions? d.admission|candidat.{0,50}(?:doit|devra)|soumissionnaire.{0,50}(?:doit|devra)|شروط المشاركة|شروط الأهلية|شروط القبول|شروط ممارسة النشاط|تتوفر فيه الشروط|يشترط|شروط المشاركة/i],
   ["financial_capacity", /financial capacity|annual turnover|chiffre d.affaires|capacité financière|رقم المعاملات|القدرة المالية|القوائم المالية|رأس المال الاجتماعي|الموازنة المالية|إمكانيات مالية|الإمكانيات المالية|القيمة الدنيا/i],
   ["technical_specifications", /technical specifications?|technical requirement|spécifications? techniques?|fiches? techniques?|المواصفات الفنية|الشروط الفنية|الخصائص الفنية|اختبار فني|اختبارات فنية|كتيبات فنية|شهادة مطابقة/i],
   ["bid_security", /bid security|tender guarantee|cautionnement provisoire|garantie provisoire|ضمان مؤقت|ضمان وقتي|الضمان الوقتي|كفالة المشاركة/i],
