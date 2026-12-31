@@ -1,5 +1,6 @@
 const GENERAL_WINDOW_MS = 10 * 60 * 1000;
 const GENERAL_MAX_ATTEMPTS = 60;
+const MAX_EMAIL_BODY_BYTES = 16_384;
 
 type RoutePolicy = {
   name: string;
@@ -43,21 +44,50 @@ async function opaqueRateLimitKey(secret: string, value: string): Promise<string
   return hex(new Uint8Array(signature));
 }
 
-function routePolicy(pathname: string): RoutePolicy {
-  return ROUTE_POLICIES.find(({ suffix }) => pathname.endsWith(suffix))?.policy ?? {
-    name: "other-auth-post",
-    windowMs: GENERAL_WINDOW_MS,
-    ipMax: GENERAL_MAX_ATTEMPTS,
-  };
+function routePolicy(pathname: string): RoutePolicy | null {
+  return ROUTE_POLICIES.find(({ suffix }) => pathname.endsWith(suffix))?.policy ?? null;
 }
 
 async function requestEmail(request: Request): Promise<string | null> {
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) return null;
-  const declaredLength = Number(request.headers.get("content-length") ?? "0");
-  if (declaredLength > 16_384) return null;
+
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const parsedLength = Number(declaredLength);
+    if (!Number.isSafeInteger(parsedLength) || parsedLength < 0 || parsedLength > MAX_EMAIL_BODY_BYTES) {
+      return null;
+    }
+  }
+
+  const reader = request.clone().body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
   try {
-    const body = await request.clone().json() as Record<string, unknown>;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_EMAIL_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    const body = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     return email.length > 0 && email.length <= 320 && !/\s/.test(email) ? email : null;
   } catch {
@@ -118,39 +148,46 @@ export async function checkAuthRateLimit(
   secret: string,
   now = Date.now(),
 ): Promise<AuthRateLimitResult> {
-  if (request.method !== "POST" || !new URL(request.url).pathname.startsWith("/api/auth/")) {
+  const pathname = new URL(request.url).pathname;
+  if (
+    request.method !== "POST" ||
+    (pathname !== "/api/auth" && !pathname.startsWith("/api/auth/"))
+  ) {
     return { limited: false, retryAfterSeconds: 0 };
   }
   if (!secret || secret.length < 32) throw new Error("AUTH_RATE_LIMIT_SECRET_UNAVAILABLE");
 
-  const pathname = new URL(request.url).pathname;
   const policy = routePolicy(pathname);
   const ip = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
-  const email = await requestEmail(request);
-
-  const buckets: Array<{ name: string; value: string; windowMs: number; max: number }> = [
-    { name: "all-posts-ip", value: ip, windowMs: GENERAL_WINDOW_MS, max: GENERAL_MAX_ATTEMPTS },
-    { name: `${policy.name}-ip`, value: ip, windowMs: policy.windowMs, max: policy.ipMax },
+  const ipBuckets: Array<{ name: string; windowMs: number; max: number }> = [
+    { name: "all-posts-ip", windowMs: GENERAL_WINDOW_MS, max: GENERAL_MAX_ATTEMPTS },
   ];
-  if (email && policy.emailMax) {
-    buckets.push({ name: `${policy.name}-email`, value: email, windowMs: policy.windowMs, max: policy.emailMax });
+  if (policy) {
+    ipBuckets.push({ name: `${policy.name}-ip`, windowMs: policy.windowMs, max: policy.ipMax });
   }
 
-  let retryAfterSeconds = 0;
-  for (const bucket of buckets) {
-    const retry = await consumeBucket(
-      db,
-      secret,
-      bucket.name,
-      bucket.value,
-      now,
-      bucket.windowMs,
-      bucket.max,
-    );
-    retryAfterSeconds = Math.max(retryAfterSeconds, retry);
+  for (const bucket of ipBuckets) {
+    const retry = await consumeBucket(db, secret, bucket.name, ip, now, bucket.windowMs, bucket.max);
+    if (retry > 0) return { limited: true, retryAfterSeconds: retry };
   }
 
-  return { limited: retryAfterSeconds > 0, retryAfterSeconds };
+  if (policy?.emailMax) {
+    const email = await requestEmail(request);
+    if (email) {
+      const retry = await consumeBucket(
+        db,
+        secret,
+        `${policy.name}-email`,
+        email,
+        now,
+        policy.windowMs,
+        policy.emailMax,
+      );
+      if (retry > 0) return { limited: true, retryAfterSeconds: retry };
+    }
+  }
+
+  return { limited: false, retryAfterSeconds: 0 };
 }
 
 export async function pruneAuthRateLimits(db: D1Database, now = Date.now()): Promise<void> {
