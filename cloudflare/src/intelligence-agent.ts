@@ -166,13 +166,16 @@ export async function getHistoricalIntelligenceInsights(
   limit = 8,
 ): Promise<{
   learned_opportunities: number;
+  total_patterns: number;
   last_run_at: string | null;
   patterns: Array<{ kind: string; label: string; sample_count: number; last_seen_at: string; evidence_ids: number[] }>;
 }> {
   const boundedLimit = Math.max(1, Math.min(30, Math.trunc(limit) || 8));
-  const [state, rows] = await Promise.all([
+  const [state, count, rows] = await Promise.all([
     db.prepare("SELECT processed_count, last_run_at FROM intelligence_learning_state WHERE id = 1")
       .bind().first<{ processed_count: number; last_run_at: string | null }>(),
+    db.prepare("SELECT COUNT(*) AS total FROM intelligence_patterns")
+      .bind().first<{ total: number }>(),
     db.prepare(`
       SELECT kind, label, sample_count, last_seen_at, evidence_ids_json
       FROM intelligence_patterns
@@ -184,6 +187,7 @@ export async function getHistoricalIntelligenceInsights(
   ]);
   return {
     learned_opportunities: Number(state?.processed_count || 0),
+    total_patterns: Number(count?.total || 0),
     last_run_at: state?.last_run_at || null,
     patterns: rows.results.map((row) => {
       let evidenceIds: number[] = [];
