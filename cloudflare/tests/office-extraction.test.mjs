@@ -24,6 +24,7 @@ function makeZip(files) {
     const data = Buffer.from(source);
     const compressed = deflateRawSync(data);
     const crc = crc32(data);
+    const localOffset = offset;
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
@@ -45,7 +46,7 @@ function makeZip(files) {
     central.writeUInt32LE(compressed.length, 20);
     central.writeUInt32LE(data.length, 24);
     central.writeUInt16LE(nameBytes.length, 28);
-    central.writeUInt32LE(0, 42);
+    central.writeUInt32LE(localOffset, 42);
     centralParts.push(central, nameBytes);
     offset += local.length + nameBytes.length + compressed.length;
   }
