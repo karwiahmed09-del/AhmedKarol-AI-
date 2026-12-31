@@ -19,7 +19,7 @@ import { authPage } from "./auth-page.ts";
 import { accountSecurityPage } from "./account-security-page.ts";
 import { noStoreResponse } from "./cache-policy.ts";
 import { bidComparisonPage } from "./bid-comparison-page.ts";
-import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities } from "./intelligence-agent.ts";
+import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities, learnHistoricalOutcomes } from "./intelligence-agent.ts";
 import { historicalIntelligencePage } from "./historical-intelligence-page.ts";
 import { getHaicopOutcomeSummary, syncHaicopAwardResults } from "./haicop-results.ts";
 
@@ -583,10 +583,15 @@ export default {
         }),
     );
     ctx.waitUntil(
-      syncHaicopAwardResults(env.DB).then((sync) => {
-        console.log(JSON.stringify({ event: "haicop_award_results_sync", ...sync }));
+      syncHaicopAwardResults(env.DB).then(async (sync) => {
+        const learning = await learnHistoricalOutcomes(env.DB);
+        console.log(JSON.stringify({
+          event: "haicop_award_results_sync",
+          ...sync,
+          outcome_learning: learning,
+        }));
       }).catch((error) => {
-        console.error("HAICOP award result sync failed", error);
+        console.error("HAICOP award result sync or outcome learning failed", error);
       }),
     );
     ctx.waitUntil(
