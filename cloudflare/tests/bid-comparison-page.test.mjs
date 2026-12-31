@@ -27,10 +27,10 @@ test("CSV export reads the same requirement evidence field returned by the compa
 
 test("language dictionaries initialize without self-references and comparison output is localized", async () => {
   const html = await bidComparisonPage().text();
-  assert.doesNotMatch(html, /noRisks:i18n\\[lang\\]\\.noRisks/);
-  assert.match(html, /noRisks:"لم تُرجع المقارنة تنبيهات آلية/);
-  assert.match(html, /noRisks:"Aucune alerte automatique/);
-  assert.match(html, /noRisks:"No automated alerts were returned/);
-  assert.match(html, /if\\(last\\)render\\(last\\)/);
-  assert.match(html, /compareFailed/);
+  assert.ok(!html.includes("noRisks:i18n[lang].noRisks"));
+  assert.ok(html.includes('noRisks:"لم تُرجع المقارنة تنبيهات آلية'));
+  assert.ok(html.includes('noRisks:"Aucune alerte automatique'));
+  assert.ok(html.includes('noRisks:"No automated alerts were returned'));
+  assert.ok(html.includes("if(last)render(last)"));
+  assert.ok(html.includes("compareFailed"));
 });
