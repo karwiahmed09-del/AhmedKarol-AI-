@@ -4,6 +4,7 @@ const RESULT_COLUMNS = [
   "id", "tender_id", "organization_name", "objet",
   "objet_lot_article", "award_category", "publication_date",
 ] as const;
+const RETRYABLE_HAICOP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
 
 type ResultListRow = {
   id?: unknown;
@@ -206,7 +207,6 @@ function resultsListUrl(start: number, length: number, draw: number): string {
 
 async function fetchResultsPage(fetcher: typeof fetch, start: number, length: number): Promise<ResultsPayload> {
   const url = resultsListUrl(start, length, Math.floor(start / length) + 1);
-  const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
   let response: Response | undefined;
   let lastError: unknown;
 
@@ -231,7 +231,7 @@ async function fetchResultsPage(fetcher: typeof fetch, start: number, length: nu
     const status = response.status;
     const responseBody = (await response.text()).slice(0, 300);
     const retryAfter = response.headers.get("retry-after") || "";
-    if (!retryableStatuses.has(status) || attempt === 3) {
+    if (!RETRYABLE_HAICOP_STATUSES.has(status) || attempt === 3) {
       throw new Error("HAICOP results listing HTTP " + status +
         (retryAfter ? " (retry-after=" + retryAfter + ")" : "") +
         (responseBody ? ": " + responseBody : ""));
@@ -271,14 +271,38 @@ async function fetchAwardResult(
     throw new Error("HAICOP results listing contained an invalid award or tender identifier");
   }
   const url = HAICOP_ORIGIN + RESULTS_PATH + "/" + resultId;
-  const response = await fetcher(url, {
-    headers: { Accept: "text/html", "User-Agent": "BidLensAI/1.0" },
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (!response.ok) throw new Error("HAICOP award detail HTTP " + response.status + " for " + resultId);
-  const parsed = parseHaicopAwardDetail(await response.text(), resultId, tenderId, verifiedAt);
-  if (!parsed) throw new Error("HAICOP award detail did not match listing record " + resultId);
-  return parsed;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let response: Response;
+    try {
+      response = await fetcher(url, {
+        headers: {
+          Accept: "text/html",
+          "User-Agent": "BidLensAI/1.0",
+          Referer: HAICOP_ORIGIN + RESULTS_PATH,
+        },
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch (error) {
+      if (attempt === 1) {
+        throw new Error("HAICOP award detail request failed after retry for " + resultId + ": " + String(error).slice(0, 300));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      continue;
+    }
+    if (!response.ok) {
+      const responseBody = (await response.text()).slice(0, 200);
+      if (!RETRYABLE_HAICOP_STATUSES.has(response.status) || attempt === 1) {
+        throw new Error("HAICOP award detail HTTP " + response.status + " for " + resultId +
+          (responseBody ? ": " + responseBody : ""));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      continue;
+    }
+    const parsed = parseHaicopAwardDetail(await response.text(), resultId, tenderId, verifiedAt);
+    if (!parsed) throw new Error("HAICOP award detail did not match listing record " + resultId);
+    return parsed;
+  }
+  throw new Error("HAICOP award detail request exhausted retries for " + resultId);
 }
 
 async function enrichExistingAwardDetails(
