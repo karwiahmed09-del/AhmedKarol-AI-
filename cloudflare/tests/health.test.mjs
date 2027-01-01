@@ -8,6 +8,9 @@ test("health endpoint exposes tracked status for every official procurement sour
       return {
         async first() {
           if (sql === "SELECT 1") return { ok: 1 };
+          if (sql.includes("haicop_results_sync_state")) {
+            return { next_offset: 4500, total_available: 57795, last_run_at: "2026-01-01T00:00:00Z", last_status: "error", last_error: "HTTP 522", lock_until: null };
+          }
           return null;
         },
         async all() {
@@ -46,6 +49,8 @@ test("health endpoint exposes tracked status for every official procurement sour
   const body = await response.json();
   assert.equal(body.status, "ok");
   assert.equal(body.database, "connected");
+  assert.equal(body.haicop_results_sync.last_status, "error");
+  assert.equal(body.haicop_results_sync.last_error, "HTTP 522");
   assert.deepEqual(body.global_sources.map((source) => source.source), ["PNCP", "TED"]);
   assert.equal(body.global_sources[0].last_status, "never");
   assert.equal(body.global_sources[1].last_error, "HTTP 429");
