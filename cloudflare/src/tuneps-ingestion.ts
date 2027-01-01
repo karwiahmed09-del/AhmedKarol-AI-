@@ -48,14 +48,16 @@ function text(value: unknown): string {
 }
 
 function decodeHtml(value: string): string {
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ")
-    .trim();
+  const entities: Record<string, string> = {
+    "&amp;": "&",
+    "&quot;": '"',
+    "&#39;": "'",
+    "&lt;": "<",
+    "&gt;": ">",
+    "&nbsp;": " ",
+  };
+  // Decode exactly one entity layer; do not recursively interpret escaped text.
+  return value.replace(/&(?:amp|quot|#39|lt|gt|nbsp);/g, (entity) => entities[entity]).trim();
 }
 
 function tunisDate(value: Date): string {
