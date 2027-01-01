@@ -194,3 +194,34 @@ export async function pruneAuthRateLimits(db: D1Database, now = Date.now()): Pro
     "DELETE FROM auth_rate_limits WHERE window_started_at < ? AND blocked_until < ?",
   ).bind(now - 48 * 60 * 60 * 1000, now).run();
 }
+
+
+/**
+ * Protect the compute-intensive, authenticated tender parser. The IP and user
+ * identifiers are HMACed before storage; raw identifiers never enter D1.
+ * A short per-IP ceiling limits anonymous/session-churn abuse while the
+ * per-user ceiling prevents one account exhausting the shared AI allowance.
+ */
+export async function checkTenderAnalysisRateLimit(
+  request: Request,
+  db: D1Database,
+  secret: string,
+  userId: string,
+  now = Date.now(),
+): Promise<AuthRateLimitResult> {
+  if (!secret || secret.length < 32 || !userId) {
+    throw new Error("TENDER_ANALYSIS_RATE_LIMIT_CONFIGURATION_UNAVAILABLE");
+  }
+  const ip = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+  const windowMs = 15 * 60 * 1000;
+  const ipRetry = await consumeBucket(
+    db, secret, "tender-analysis-ip", ip, now, windowMs, 12,
+  );
+  if (ipRetry > 0) return { limited: true, retryAfterSeconds: ipRetry };
+  const userRetry = await consumeBucket(
+    db, secret, "tender-analysis-user", userId, now, windowMs, 20,
+  );
+  return userRetry > 0
+    ? { limited: true, retryAfterSeconds: userRetry }
+    : { limited: false, retryAfterSeconds: 0 };
+}

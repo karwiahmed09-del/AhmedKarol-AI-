@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkAuthRateLimit, pruneAuthRateLimits } from "../src/auth-rate-limit.ts";
+import { checkAuthRateLimit, checkTenderAnalysisRateLimit, pruneAuthRateLimits } from "../src/auth-rate-limit.ts";
 
 const SECRET = "a-test-only-better-auth-secret-with-32-plus-characters";
 
@@ -127,4 +127,28 @@ test("session lifecycle endpoints do not write authentication rate-limit rows", 
   assert.deepEqual(result, { limited: false, retryAfterSeconds: 0 });
   assert.equal(db.rows.size, 0);
   assert.equal(db.statements.length, 0);
+});
+
+
+test("tender analysis applies separate per-IP and per-user ceilings using opaque D1 keys", async () => {
+  const db = fakeD1();
+  const request = new Request("https://bidlens.example/api/tools/tender-analysis", {
+    method: "POST", headers: { "CF-Connecting-IP": "203.0.113.77" },
+  });
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    assert.equal((await checkTenderAnalysisRateLimit(request, db, SECRET, "user-1", 7_000_000)).limited, false);
+  }
+  const ipBlocked = await checkTenderAnalysisRateLimit(request, db, SECRET, "user-1", 7_000_000);
+  assert.equal(ipBlocked.limited, true);
+  assert.equal(ipBlocked.retryAfterSeconds, 900);
+  assert.ok([...db.rows.keys()].every((key) => /^[a-f0-9]{64}$/.test(key)));
+  assert.ok(![...db.rows.keys()].some((key) => key.includes("203.0.113.77") || key.includes("user-1")));
+});
+
+test("tender analysis throttling fails closed if D1 cannot persist its counters", async () => {
+  const request = new Request("https://bidlens.example/api/tools/tender-analysis", { method: "POST" });
+  await assert.rejects(
+    checkTenderAnalysisRateLimit(request, fakeD1({ fail: true }), SECRET, "user-2"),
+    /D1 unavailable/,
+  );
 });

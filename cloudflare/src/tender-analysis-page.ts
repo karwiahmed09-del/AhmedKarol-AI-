@@ -30,12 +30,12 @@ footer{text-align:center;color:#82919c;font-size:12px;padding:24px}
 </style>
 </head>
 <body>
-<header><div class="brand">BidLens <span>AI</span></div><nav><a href="/">العودة إلى البحث عن المناقصات</a> · <a href="/tools/bid-comparison">مقارنة العروض المحفوظة</a></nav></header>
+<header><div class="brand">BidLens <span>AI</span></div><nav><a href="/login">تسجيل الدخول</a> · <a href="/">العودة إلى البحث عن المناقصات</a> · <a href="/tools/bid-comparison">مقارنة العروض المحفوظة</a></nav></header>
 <main>
 <section class="intro"><div class="eyebrow">أداة تحليل الوثائق — Cloudflare</div><h1>فاحص كراس الشروط والمناقصات</h1><p>ارفع الوثيقة أو ألصق نصها لاستخراج الآجال والمتطلبات والأدلة والتنبيهات في تقرير منظم.</p></section>
 <section class="panel" aria-labelledby="inputTitle">
 <h2 id="inputTitle">1. أدخل وثيقة المناقصة</h2>
-<p class="hint">الصيغ المدعومة: PDF وDOCX وXLSX وXLS وCSV وTXT. الحد الأقصى 25 ميغابايت. لا يتم حفظ الملف أو النص.</p>
+<p class="hint">يتطلب تسجيل الدخول. الصيغ المدعومة: PDF وDOCX وXLSX وXLS وCSV وTXT. الحد الأقصى 25 ميغابايت. لا يتم حفظ الملف أو النص.</p>
 <label for="document">رفع ملف</label><input id="document" type="file" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,application/pdf">
 <label for="source">أو ألصق النص هنا</label><textarea id="source" maxlength="1200000" placeholder="ألصق نص الإعلان أو كراس الشروط هنا…"></textarea>
 <div class="actions">

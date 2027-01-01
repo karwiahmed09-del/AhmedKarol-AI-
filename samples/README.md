@@ -1,20 +1,11 @@
-# BidLens analysis fixtures
+# عينات اختبار تحليل العروض
 
-These plain-text files are synthetic and contain no real buyer, supplier, tender, or pricing data.
+هذه الملفات نصوص اصطناعية لا تحتوي على بيانات مشترين أو موردين أو مناقصات أو أسعار حقيقية.
 
-- `mock_tender.txt`: example requirements, a submission deadline, a delivery term, warranty, and a TND budget estimate.
-- `mock_bid_alpha.txt`: a mock offer with evidence excerpts, a shorter delivery period, and a labelled TND grand total.
-- `mock_bid_beta.txt`: a mock offer with a lower quoted total but a longer delivery period and a shorter warranty.
+- `mock_tender.txt`: شروط تجريبية وأجل تقديم ومدة تسليم وضمان وميزانية تقديرية بالدينار التونسي.
+- `mock_bid_alpha.txt`: عرض افتراضي يتضمن أدلة على بعض المتطلبات ومدة تسليم أقصر وسعراً إجمالياً معلّماً.
+- `mock_bid_beta.txt`: عرض افتراضي بسعر إجمالي أقل ومدة تسليم أطول وضمان أقصر.
 
-Use them to exercise the analysis and comparison API:
+تُستخدم هذه الملفات لاختبار محرك التحليل المحلي في `app/bid_analysis/`، ولا تمثل بيانات حقيقية ولا تُرسل تلقائياً إلى Worker.
 
-```bash
-curl -X POST http://localhost:10000/api/bid-analysis/compare \
-  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-  -F "organization_id=$BIDLENS_ORGANIZATION_ID" \
-  -F "tender=@samples/mock_tender.txt" \
-  -F "bids=@samples/mock_bid_alpha.txt" \
-  -F "bids=@samples/mock_bid_beta.txt"
-```
-
-The engine only compares labelled grand totals when all bids use the same identified currency. The example prices are fictional and must not be used as market estimates.
+يقارن المحرك المجاميع النهائية المعلّمة فقط عندما تتوفر لكل العروض عملة واحدة معروفة. الأسعار افتراضية تماماً ولا يجوز استخدامها كتقديرات سوقية أو كمرجع لتسعير العطاءات.

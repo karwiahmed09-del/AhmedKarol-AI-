@@ -3,6 +3,5 @@ pypdf==7.4.2
 python-docx==1.2.0
 openpyxl==3.1.5
 python-multipart==0.0.37
-python-dotenv==1.2.1
 pypdfium2==5.16.1
 pytesseract==0.3.13

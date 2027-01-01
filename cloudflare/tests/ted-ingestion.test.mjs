@@ -84,6 +84,52 @@ test("date-only TED deadlines with offsets are normalized to inclusive calendar 
   assert.ok(tedDeadlineTimestamp("2027-01-08+02:00") > Date.parse("2026-12-27T12:00:00Z"));
 });
 
+test("TED far-future sentinel dates are not presented as open submission deadlines", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const fetcher = async () => Response.json(tedPayload([
+      notice("open-house", { "deadline-receipt-tender-date-lot": ["2099-12-31"] }),
+      notice("far-future-2100", { "deadline-receipt-tender-date-lot": ["2100-01-01"] }),
+    ]));
+    await syncTedOpportunities(db, new Date("2026-12-27T12:00:00Z"), fetcher, 1);
+    const rows = sqlite.prepare(
+      "SELECT source_id,status,deadline FROM opportunities WHERE source='TED' ORDER BY source_id"
+    ).all().map((row) => ({ ...row }));
+    assert.deepEqual(rows, [
+      { source_id: "far-future-2100", status: "review_required", deadline: "" },
+      { source_id: "open-house", status: "review_required", deadline: "" },
+    ]);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("TED uses request-to-participate deadline only when no real tender deadline exists", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const fetcher = async () => Response.json(tedPayload([
+      notice("restricted-procedure", {
+        "deadline-receipt-tender-date-lot": ["2099-12-31"],
+        "deadline-receipt-request-date-lot": ["2027-01-10"],
+      }),
+      notice("tender-deadline-takes-precedence", {
+        "deadline-receipt-tender-date-lot": ["2026-12-20", "2027-01-08"],
+        "deadline-receipt-request-date-lot": ["2027-01-10"],
+      }),
+    ]));
+    await syncTedOpportunities(db, new Date("2026-12-27T12:00:00Z"), fetcher, 1);
+    const rows = sqlite.prepare(
+      "SELECT source_id,status,deadline FROM opportunities WHERE source='TED' ORDER BY source_id"
+    ).all().map((row) => ({ ...row }));
+    assert.deepEqual(rows, [
+      { source_id: "restricted-procedure", status: "open", deadline: "2027-01-10" },
+      { source_id: "tender-deadline-takes-precedence", status: "open", deadline: "2027-01-08" },
+    ]);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("TED sync calls the public Search API and refreshes stale source records", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
@@ -209,6 +255,76 @@ test("TED sync marks missing or invalid lot deadlines for manual review", async 
       { source_id: "invalid-deadline", status: "review_required" },
       { source_id: "missing-deadline", status: "review_required" },
     ]);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("TED retries gateway 522 and rate-limit 429 responses while honoring Retry-After", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    let calls = 0;
+    const fetcher = async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response("gateway unavailable", {
+          status: 522,
+          headers: { "Retry-After": "0.001" },
+        });
+      }
+      if (calls === 2) {
+        return new Response("rate limited", {
+          status: 429,
+          headers: { "Retry-After": "0.001" },
+        });
+      }
+      return Response.json(tedPayload([notice("retry-success")], 1));
+    };
+    const result = await syncTedOpportunities(
+      db,
+      new Date("2026-12-27T12:00:00Z"),
+      fetcher,
+      1,
+    );
+    assert.equal(calls, 3);
+    assert.equal(result.status, "success");
+    assert.equal(result.cycle_completed, true);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED' AND source_id='retry-success'").get().count,
+      1,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("TED falls back to the official secondary Search API hostname after primary rate limiting", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const requestedUrls = [];
+    const fetcher = async (url) => {
+      requestedUrls.push(String(url));
+      if (requestedUrls.length === 1) {
+        return new Response("rate limited", { status: 429, headers: { "Retry-After": "0.001" } });
+      }
+      return Response.json(tedPayload([notice("secondary-host-success")], 1));
+    };
+    const result = await syncTedOpportunities(
+      db,
+      new Date("2026-12-27T12:00:00Z"),
+      fetcher,
+      1,
+    );
+    assert.equal(result.status, "success");
+    assert.equal(result.cycle_completed, true);
+    assert.deepEqual(requestedUrls, [
+      "https://api.ted.europa.eu/v3/notices/search",
+      "https://tedweb.api.ted.europa.eu/v3/notices/search",
+    ]);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED' AND source_id='secondary-host-success'").get().count,
+      1,
+    );
   } finally {
     sqlite.close();
   }

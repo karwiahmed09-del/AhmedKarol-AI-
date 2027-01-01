@@ -83,7 +83,7 @@ test("sync fetches the official newest-first World Bank procurement feed", async
   );
   assert.equal(requested?.hostname, "search.worldbank.org");
   assert.equal(requested?.searchParams.get("format"), "json");
-  assert.equal(requested?.searchParams.get("rows"), "25");
+  assert.equal(requested?.searchParams.get("rows"), "100");
   assert.ok(["Invitation for Bids", "Request for Expression of Interest", "Invitation for Prequalification", "General Procurement Notice", "Contract Award"].includes(requested?.searchParams.get("notice_type_exact")));
   assert.equal(requested?.searchParams.get("srt"), "noticedate");
   assert.equal(requested?.searchParams.get("order"), "desc");
@@ -95,13 +95,55 @@ test("sync fetches the official newest-first World Bank procurement feed", async
 });
 
 
+test("imports a full 100-row page for each World Bank notice category", async () => {
+  let nextId = 0;
+  let batchSize = 0;
+  const db = {
+    prepare() {
+      return {
+        async first() { return { next_offset: 0 }; },
+        bind() {
+          return {
+            async run() { return { meta: { changes: 1 } }; },
+          };
+        },
+      };
+    },
+    async batch(statements) {
+      batchSize = statements.length;
+      return [];
+    },
+  };
+  const result = await (await import("../src/worldbank-ingestion.ts")).syncWorldBankOpportunities(
+    db,
+    new Date("2027-01-01T04:00:00.000Z"),
+    async (url) => {
+      const noticeType = new URL(url).searchParams.get("notice_type_exact");
+      return new Response(JSON.stringify({
+        total: 100,
+        procnotices: Array.from({ length: 100 }, () => ({
+          id: "OP" + String(++nextId).padStart(8, "0"),
+          notice_type: noticeType,
+          noticedate: "31-Dec-2026",
+          submission_deadline_date: "15-Jan-2027",
+        })),
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  );
+  assert.equal(result.status, "success");
+  assert.equal(result.pages_processed, 5);
+  assert.equal(result.notices_processed, 500);
+  assert.equal(batchSize, 500);
+});
+
+
 test("continues World Bank pagination and does not mark a partial cycle complete", async () => {
   const calls = [];
   let stateUpdate;
   const db = {
     prepare(sql) {
       return {
-        async first() { return { next_offset: 25 }; },
+        async first() { return { next_offset: 100 }; },
         bind(...values) {
           return {
             async run() {
@@ -122,7 +164,7 @@ test("continues World Bank pagination and does not mark a partial cycle complete
       const endpoint = new URL(url);
       calls.push({ type: endpoint.searchParams.get("notice_type_exact"), offset: endpoint.searchParams.get("os") });
       return new Response(JSON.stringify({
-        total: 60,
+        total: 250,
         procnotices: [{
           id: "OP00000" + String(100 + Number(endpoint.searchParams.get("os")) + calls.length).slice(-3),
           notice_type: endpoint.searchParams.get("notice_type_exact"),
@@ -135,11 +177,11 @@ test("continues World Bank pagination and does not mark a partial cycle complete
   const offsets = calls.filter((call) => call.type).map((call) => call.offset);
   assert.equal(offsets.length, 10);
   assert.equal(offsets.filter((offset) => offset === "0").length, 5);
-  assert.equal(offsets.filter((offset) => offset === "25").length, 5);
+  assert.equal(offsets.filter((offset) => offset === "100").length, 5);
   assert.equal(result.status, "partial");
   assert.equal(result.date_completed, false);
   assert.equal(result.pages_processed, 10);
-  assert.equal(stateUpdate.values[1], 50);
+  assert.equal(stateUpdate.values[1], 200);
   assert.equal(stateUpdate.values[3], "partial");
 });
 
@@ -148,7 +190,7 @@ test("resets the World Bank cursor only after the final page is reached", async 
   const db = {
     prepare(sql) {
       return {
-        async first() { return { next_offset: 25 }; },
+        async first() { return { next_offset: 100 }; },
         bind(...values) {
           return {
             async run() {
@@ -166,7 +208,7 @@ test("resets the World Bank cursor only after the final page is reached", async 
     db,
     new Date("2026-12-31T04:00:00.000Z"),
     async () => new Response(JSON.stringify({
-      total: 30,
+      total: 105,
       procnotices: Array.from({ length: 5 }, (_, index) => ({
         id: "OP00001" + String(index).padStart(2, "0"),
         notice_type: "Invitation for Bids",

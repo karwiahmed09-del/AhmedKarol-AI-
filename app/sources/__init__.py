@@ -1,1 +1,0 @@
-"""Official procurement source connectors."""

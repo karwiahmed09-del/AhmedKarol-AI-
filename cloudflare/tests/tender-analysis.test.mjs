@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import worker from "../src/index.ts";
 import { pdfTextLines } from "../src/pdf-text.ts";
+import { handleTenderAnalysisRequest } from "../src/tender-analysis.ts";
 
 const context = { waitUntil() {} };
 const request = (url, init) => new Request("https://worker.test" + url, init);
@@ -31,14 +32,14 @@ test("rebuilt analysis page is served with restrictive CSP and all seven actions
 });
 
 test("JSON text analysis extracts deadline and source-backed requirements without persistence", async () => {
-  const response = await worker.fetch(request("/api/tools/tender-analysis", {
+  const response = await handleTenderAnalysisRequest(request("/api/tools/tender-analysis", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       file_name: "notice.txt",
       text: "طلب عروض لتجهيزات طبية.\nآخر أجل لقبول العروض: 2027-02-15.\nيجب على المشارك تقديم نسخة من السجل التجاري.\nيلتزم العارض بتقديم ضمان مؤقت.",
     }),
-  }), {}, context);
+  }));
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.persistence, "not_stored");
@@ -50,7 +51,7 @@ test("JSON text analysis extracts deadline and source-backed requirements withou
 test("multipart upload extracts a real TXT file through the shared document pipeline", async () => {
   const form = new FormData();
   form.append("document", new Blob(["طلب عروض\nيجب تقديم شهادة جبائية وسجل تجاري."], { type: "text/plain" }), "notice.txt");
-  const response = await worker.fetch(request("/api/tools/tender-analysis", { method: "POST", body: form }), {}, context);
+  const response = await handleTenderAnalysisRequest(request("/api/tools/tender-analysis", { method: "POST", body: form }));
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.persistence, "not_stored");
@@ -58,14 +59,23 @@ test("multipart upload extracts a real TXT file through the shared document pipe
   assert.equal(result.data.document_name, "notice.txt");
 });
 
-test("API rejects wrong methods, unsupported media and unsafe file extensions", async () => {
-  assert.equal((await worker.fetch(request("/api/tools/tender-analysis"), {}, context)).status, 405);
-  assert.equal((await worker.fetch(request("/api/tools/tender-analysis", {
+test("public analysis route requires an authenticated session before parsing", async () => {
+  const missingConfig = await worker.fetch(request("/api/tools/tender-analysis", { method: "POST" }), {}, context);
+  assert.equal(missingConfig.status, 503);
+  const unauthenticated = await worker.fetch(request("/api/tools/tender-analysis", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "ignored" }),
+  }), { BETTER_AUTH_SECRET: "a-test-secret-that-is-long-enough-for-better-auth", APP_URL: "https://worker.test", DB: {} }, context);
+  assert.equal(unauthenticated.status, 401);
+});
+
+test("analysis parser rejects wrong methods, unsupported media and unsafe file extensions", async () => {
+  assert.equal((await handleTenderAnalysisRequest(request("/api/tools/tender-analysis"))).status, 405);
+  assert.equal((await handleTenderAnalysisRequest(request("/api/tools/tender-analysis", {
     method: "POST", headers: { "Content-Type": "text/plain" }, body: "text",
-  }), {}, context)).status, 415);
+  }))).status, 415);
   const form = new FormData();
   form.append("document", new Blob(["not a binary executable"], { type: "application/octet-stream" }), "payload.exe");
-  assert.equal((await worker.fetch(request("/api/tools/tender-analysis", { method: "POST", body: form }), {}, context)).status, 415);
+  assert.equal((await handleTenderAnalysisRequest(request("/api/tools/tender-analysis", { method: "POST", body: form }))).status, 415);
 });
 
 function fakeElement(id) {

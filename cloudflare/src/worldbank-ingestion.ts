@@ -1,5 +1,5 @@
 const WORLD_BANK_API = "https://search.worldbank.org/api/v2/procnotices";
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 100;
 const NOTICE_TYPES = [
   "Invitation for Bids",
   "Request for Expression of Interest",
