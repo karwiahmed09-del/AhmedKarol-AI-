@@ -5,7 +5,7 @@ import { runGlobalCollectorCycle, GLOBAL_PROCUREMENT_SOURCES } from "../src/glob
 test("registers all enabled official procurement source connectors", () => {
   assert.deepEqual(
     GLOBAL_PROCUREMENT_SOURCES.map((source) => source.id),
-    ["TED", "WORLDBANK", "HAICOP", "BOAMP", "CanadaBuys", "UK Find a Tender", "UK Contracts Finder"],
+    ["TED", "WORLDBANK", "HAICOP", "BOAMP", "CanadaBuys", "CanadaBuys Awards", "UK Find a Tender", "UK Contracts Finder"],
   );
   assert.ok(GLOBAL_PROCUREMENT_SOURCES.every((source) =>
     source.official_url.startsWith("https://") && source.country_coverage.length > 0));
@@ -17,6 +17,7 @@ test("isolates a failing source and continues successful country/portal collecto
   const result = await runGlobalCollectorCycle({
     boamp: async () => { calls.push("BOAMP"); return { status: "success", pages_processed: 1, notices_processed: 4, cycle_completed: true }; },
     canadaBuys: async () => { calls.push("CanadaBuys"); return { status: "success", pages_processed: 1, notices_processed: 6, cycle_completed: true }; },
+    canadaBuysAwards: async () => { calls.push("CanadaBuys Awards"); return { status: "success", pages_processed: 1, notices_processed: 8, cycle_completed: true }; },
     ted: async () => {
       calls.push("TED");
       return { status: "success", pages_processed: 2, notices_processed: 15, cycle_completed: true };
@@ -43,11 +44,11 @@ test("isolates a failing source and continues successful country/portal collecto
     },
   }, new Date("2027-01-01T10:00:00.000Z"));
 
-  assert.deepEqual(calls.sort(), ["HAICOP", "TED", "WORLDBANK", "BOAMP", "CanadaBuys", "UK Contracts Finder", "UK Find a Tender"].sort());
-  assert.deepEqual(expiryCalls.sort(), ["TED", "BOAMP", "CanadaBuys", "UK Find a Tender", "UK Contracts Finder"].sort());
-  assert.equal(result.successful_sources, 6);
+  assert.deepEqual(calls.sort(), ["HAICOP", "TED", "WORLDBANK", "BOAMP", "CanadaBuys", "CanadaBuys Awards", "UK Contracts Finder", "UK Find a Tender"].sort());
+  assert.deepEqual(expiryCalls.sort(), ["TED", "BOAMP", "CanadaBuys", "CanadaBuys Awards", "UK Find a Tender", "UK Contracts Finder"].sort());
+  assert.equal(result.successful_sources, 7);
   assert.equal(result.failed_sources, 1);
-  assert.equal(result.notices_processed, 37);
+  assert.equal(result.notices_processed, 45);
   assert.equal(result.sources.find((source) => source.source === "HAICOP")?.status, "error");
   assert.match(result.sources.find((source) => source.source === "HAICOP")?.error ?? "", /522/);
 });
@@ -57,6 +58,7 @@ test("does not close expired notices until each source confirms a complete refre
   const result = await runGlobalCollectorCycle({
     boamp: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, cycle_completed: true }),
     canadaBuys: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, cycle_completed: true }),
+    canadaBuysAwards: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, cycle_completed: true }),
     ted: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, cycle_completed: false }),
     haicop: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, latest_window_complete: true }),
     worldbank: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, date_completed: true }),
@@ -67,7 +69,7 @@ test("does not close expired notices until each source confirms a complete refre
       return 1;
     },
   });
-  assert.deepEqual(expiryCalls.sort(), ["HAICOP", "WORLDBANK", "BOAMP", "CanadaBuys", "UK Find a Tender", "UK Contracts Finder"].sort());
+  assert.deepEqual(expiryCalls.sort(), ["HAICOP", "WORLDBANK", "BOAMP", "CanadaBuys", "CanadaBuys Awards", "UK Find a Tender", "UK Contracts Finder"].sort());
   assert.equal(result.failed_sources, 0);
-  assert.equal(result.notices_processed, 35);
+  assert.equal(result.notices_processed, 40);
 });
