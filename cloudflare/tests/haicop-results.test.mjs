@@ -243,7 +243,7 @@ test("retries HAICOP 523 and honors a short Retry-After before importing", async
 test("logs a structured event and stores state for a permanent HAICOP listing failure", async () => {
   const db = database();
   const originalConsoleError = console.error;
-  const logged: string[] = [];
+  const logged = [];
   console.error = (...args) => logged.push(args.join(" "));
   try {
     let listingCalls = 0;
