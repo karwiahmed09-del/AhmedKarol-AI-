@@ -73,7 +73,7 @@ test("does not close expired notices until each source confirms a complete refre
       return 1;
     },
   });
-  assert.deepEqual(expiryCalls.sort(), ["HAICOP", "WORLDBANK", "PNCP", "BOAMP", "CanadaBuys", "CanadaBuys Awards", "UK Find a Tender", "UK Contracts Finder"].sort());
+  assert.deepEqual(expiryCalls.sort(), ["HAICOP", "WORLDBANK", "PNCP", "TUNEPS", "BOAMP", "CanadaBuys", "CanadaBuys Awards", "UK Find a Tender", "UK Contracts Finder"].sort());
   assert.equal(result.failed_sources, 0);
   assert.equal(result.notices_processed, 50);
 });
