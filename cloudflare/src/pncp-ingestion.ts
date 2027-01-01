@@ -238,7 +238,7 @@ export async function syncPncpOpportunities(
 
   return {
     status: "success",
-    pages_processed: pages.length + 1,
+    pages_processed: pages.length + (firstLatestPage === 1 ? 0 : 1),
     notices_processed: normalized.length,
     latest_window_complete: true,
   };
