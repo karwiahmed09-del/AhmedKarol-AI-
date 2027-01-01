@@ -260,3 +260,58 @@ test("HAICOP sync does not overwrite an existing notice when the public source r
     sqlite.close();
   }
 });
+
+
+test("HAICOP listing retries a transient Cloudflare 522 and then imports the page", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    let calls = 0;
+    const fetcher = async () => {
+      calls++;
+      if (calls === 1) return new Response("origin unavailable", { status: 522 });
+      return Response.json({
+        authorized: true,
+        recordsTotal: 1,
+        recordsFiltered: 1,
+        data: [tender("Tender-522-retry")],
+      });
+    };
+    const result = await syncHaicopOpportunities(
+      db,
+      new Date("2027-01-01T10:00:00Z"),
+      fetcher,
+      1,
+    );
+    assert.equal(calls, 2);
+    assert.equal(result.status, "success");
+    assert.equal(result.notices_processed, 1);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS total FROM opportunities WHERE source='HAICOP'").get().total,
+      1,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("HAICOP listing does not retry a permanent HTTP 404 response", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    let calls = 0;
+    await assert.rejects(
+      syncHaicopOpportunities(
+        db,
+        new Date("2027-01-01T10:00:00Z"),
+        async () => {
+          calls++;
+          return new Response("not found", { status: 404 });
+        },
+        1,
+      ),
+      /HAICOP listing HTTP 404/,
+    );
+    assert.equal(calls, 1);
+  } finally {
+    sqlite.close();
+  }
+});
