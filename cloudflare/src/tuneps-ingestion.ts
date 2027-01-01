@@ -88,7 +88,7 @@ export function normalizeTunepsOpportunity(
 ): NormalizedTunepsOpportunity | null {
   const sourceId = text(item.epBidMasterId);
   const bidNo = text(item.bidNo);
-  if (!/^\d+$/.test(sourceId) || !/^\d{11}$/.test(bidNo)) return null;
+  if (!/^\d+$/.test(sourceId) || !/^\d{8,20}$/.test(bidNo)) return null;
 
   const publishedAt = tunisTimestamp(item.publicDt);
   const deadline = tunisTimestamp(item.bdRecvEndDt);
