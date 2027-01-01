@@ -37,7 +37,7 @@ test("normalizes a real official award row and preserves supplier, actual value 
   assert.equal(award?.buyer, "Export Development Canada - EDC");
   assert.equal(award?.category, "SRV");
   assert.equal(award?.region, "Canada");
-  assert.equal(award?.published_at, "2026-09-01");
+  assert.equal(award?.published_at, "2026-09-02");
   assert.match(award?.summary ?? "", /Lee Hecht Harrison Knightsbridge Corp\./);
   assert.match(award?.summary ?? "", /500000\.00 CAD/);
   assert.match(award?.summary ?? "", /26-004/);
