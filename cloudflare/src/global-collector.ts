@@ -6,6 +6,7 @@ import { syncFindTenderOpportunities, syncContractsFinderOpportunities } from ".
 import { syncBoampOpportunities } from "./boamp-ingestion.ts";
 import { syncCanadaBuysOpportunities } from "./canadabuys-ingestion.ts";
 import { syncCanadaBuysAwards } from "./canadabuys-awards-ingestion.ts";
+import { syncPncpOpportunities } from "./pncp-ingestion.ts";
 
 export const GLOBAL_PROCUREMENT_SOURCES = [
   {
@@ -13,6 +14,12 @@ export const GLOBAL_PROCUREMENT_SOURCES = [
     name: "Tenders Electronic Daily",
     country_coverage: "European Union and participating TED publication jurisdictions",
     official_url: "https://ted.europa.eu/",
+  },
+  {
+    id: "PNCP",
+    name: "Brazil National Public Procurement Portal",
+    country_coverage: "Brazil — federal, state, district and municipal public procurement",
+    official_url: "https://pncp.gov.br/",
   },
   {
     id: "WORLDBANK",
@@ -82,6 +89,7 @@ export interface GlobalCollectorDependencies {
   ted: () => Promise<CollectorAdapterResult>;
   haicop: () => Promise<CollectorAdapterResult>;
   worldbank: () => Promise<CollectorAdapterResult>;
+  pncp: () => Promise<CollectorAdapterResult>;
   findTender: () => Promise<CollectorAdapterResult>;
   contractsFinder: () => Promise<CollectorAdapterResult>;
   boamp: () => Promise<CollectorAdapterResult>;
@@ -116,6 +124,7 @@ export async function runGlobalCollectorCycle(
     { source: "TED", run: dependencies.ted, isComplete: (result) => result.cycle_completed === true },
     { source: "HAICOP", run: dependencies.haicop, isComplete: (result) => result.latest_window_complete === true },
     { source: "WORLDBANK", run: dependencies.worldbank, isComplete: (result) => result.date_completed === true },
+    { source: "PNCP", run: dependencies.pncp, isComplete: (result) => result.latest_window_complete === true },
     { source: "BOAMP", run: dependencies.boamp, isComplete: (result) => result.cycle_completed === true },
     { source: "CanadaBuys", run: dependencies.canadaBuys, isComplete: (result) => result.cycle_completed === true },
     { source: "CanadaBuys Awards", run: dependencies.canadaBuysAwards, isComplete: (result) => result.cycle_completed === true },
@@ -222,6 +231,7 @@ export async function runGlobalProcurementCollectors(
     ted: () => runTrackedSource(db, "TED", now, () => syncTedOpportunities(db, now)),
     haicop: () => runTrackedSource(db, "HAICOP", now, () => syncHaicopOpportunities(db, now)),
     worldbank: () => runTrackedSource(db, "WORLDBANK", now, () => syncWorldBankOpportunities(db, now)),
+    pncp: () => runTrackedSource(db, "PNCP", now, () => syncPncpOpportunities(db, now)),
     findTender: () => runTrackedSource(db, "UK Find a Tender", now, () => syncFindTenderOpportunities(db, now)),
     contractsFinder: () => runTrackedSource(db, "UK Contracts Finder", now, () => syncContractsFinderOpportunities(db, now)),
     boamp: () => runTrackedSource(db, "BOAMP", now, () => syncBoampOpportunities(db, now)),
