@@ -399,3 +399,31 @@ test("outcome learning progress remains accurate when a later D1 chunk fails and
     db.sqlite.close();
   }
 });
+
+
+test("recovers evidence links when old opportunity IDs were replaced during source deduplication", async () => {
+  const db = database();
+  try {
+    db.sqlite.exec(`
+      INSERT INTO intelligence_observations
+        (opportunity_id,source,observed_status,buyer_norm,category_norm,region_norm,keywords_json,learned_at)
+      VALUES
+        (1,'HAICOP','closed','وزارة الصحة','تجهيزات طبية','تونس','["معدات","طبية"]','2026-12-31T20:00:00.000Z'),
+        (2,'HAICOP','completed','وزارة الصحة','تجهيزات طبية','تونس','["معدات","طبية"]','2026-12-31T20:00:00.000Z');
+      INSERT INTO intelligence_patterns
+        (kind,normalized_value,label,sample_count,first_seen_at,last_seen_at,evidence_ids_json,updated_at)
+      VALUES
+        ('buyer','وزارة الصحة','وزارة الصحة',99,'2026-01-01','2026-12-31','[999]','2026-12-31');
+    `);
+
+    const insights = await getHistoricalIntelligenceInsights(db, 30);
+    const buyer = insights.patterns.find(
+      (pattern) => pattern.kind === "buyer" && pattern.label === "وزارة الصحة",
+    );
+    assert.deepEqual(buyer?.evidence.map((item) => item.id), [1, 2]);
+    assert.deepEqual(buyer?.evidence_ids, [1, 2]);
+    assert.equal(buyer?.evidence[0]?.url, "https://example.test/1");
+  } finally {
+    db.sqlite.close();
+  }
+});
