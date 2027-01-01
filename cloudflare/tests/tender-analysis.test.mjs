@@ -51,7 +51,7 @@ test("JSON text analysis extracts deadline and source-backed requirements withou
 test("multipart upload extracts a real TXT file through the shared document pipeline", async () => {
   const form = new FormData();
   form.append("document", new Blob(["طلب عروض\nيجب تقديم شهادة جبائية وسجل تجاري."], { type: "text/plain" }), "notice.txt");
-  const response = await worker.fetch(request("/api/tools/tender-analysis", { method: "POST", body: form }), {}, context);
+  const response = await handleTenderAnalysisRequest(request("/api/tools/tender-analysis", { method: "POST", body: form }));
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.persistence, "not_stored");
