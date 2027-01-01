@@ -92,8 +92,8 @@ export async function runGlobalCollectorCycle(
     { source: "TED", run: dependencies.ted, isComplete: (result) => result.cycle_completed === true },
     { source: "HAICOP", run: dependencies.haicop, isComplete: (result) => result.latest_window_complete === true },
     { source: "WORLDBANK", run: dependencies.worldbank, isComplete: (result) => result.date_completed === true },
-    { source: "UK_FIND_TENDER", run: dependencies.findTender, isComplete: (result) => result.cycle_completed === true },
-    { source: "UK_CONTRACTS_FINDER", run: dependencies.contractsFinder, isComplete: (result) => result.cycle_completed === true },
+    { source: "UK Find a Tender", run: dependencies.findTender, isComplete: (result) => result.cycle_completed === true },
+    { source: "UK Contracts Finder", run: dependencies.contractsFinder, isComplete: (result) => result.cycle_completed === true },
   ];
 
   const sources = await Promise.all(connectors.map(async (connector): Promise<GlobalCollectorRun> => {
