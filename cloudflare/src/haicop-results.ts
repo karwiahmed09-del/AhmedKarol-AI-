@@ -151,7 +151,8 @@ export function parseHaicopAwardDetail(
 ): HaicopAwardResult | null {
   if (!/^Award-[A-Za-z0-9-]+$/.test(resultId) || !/^Tender-[A-Za-z0-9-]+$/.test(expectedTenderId)) return null;
   const fields = new Map<string, string>();
-  const rowPattern = /<tr\b[^>]*>\s*<th\b[^>]*>([\s\S]*?)<\/th>\s*<td\b[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/gi;
+  // HAICOP templates can render the label cell as either <th> or <td>.
+  const rowPattern = /<tr\b[^>]*>\s*<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>\s*<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>\s*<\/tr>/gi;
   for (const match of html.matchAll(rowPattern)) fields.set(cleanHtml(match[1]), cleanHtml(match[2]));
   const tenderId = fields.get("Id") || "";
   const category = fields.get("Catégorie de résultat") || "";
