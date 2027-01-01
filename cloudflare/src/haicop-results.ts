@@ -204,12 +204,31 @@ function resultsListUrl(start: number, length: number, draw: number): string {
 }
 
 async function fetchResultsPage(fetcher: typeof fetch, start: number, length: number): Promise<ResultsPayload> {
-  const response = await fetcher(resultsListUrl(start, length, Math.floor(start / length) + 1), {
-    method: "GET",
-    headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) throw new Error("HAICOP results listing HTTP " + response.status);
+  const url = resultsListUrl(start, length, Math.floor(start / length) + 1);
+  const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504, 522, 524]);
+  let response: Response | undefined;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      response = await fetcher(url, {
+        method: "GET",
+        headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (response.ok) break;
+      if (!retryableStatuses.has(response.status) || attempt === 2) {
+        throw new Error("HAICOP results listing HTTP " + response.status);
+      }
+      lastError = new Error("HAICOP results listing HTTP " + response.status);
+    } catch (error) {
+      lastError = error;
+      if (attempt === 2 || (error instanceof Error && /^HAICOP results listing HTTP (?!408|425|429|500|502|503|504|522|524)\\d+/.test(error.message))) {
+        throw error;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+  }
+  if (!response?.ok) throw lastError instanceof Error ? lastError : new Error("HAICOP results listing failed after retries");
   const payload = await response.json() as ResultsPayload;
   if (payload.authorized !== true || !Array.isArray(payload.data) ||
       !Number.isFinite(Number(payload.recordsFiltered))) {
