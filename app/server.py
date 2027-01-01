@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.responses import JSONResponse, RedirectResponse
 
 from app.remote import remote_health, remote_search
 
@@ -44,6 +44,7 @@ def project_status() -> dict:
         "database": "Cloudflare D1",
         "authentication": "Better Auth",
         "ai": "Cloudflare Workers AI (quota-limited)",
+        "intelligence_agent": "Historical procurement intelligence only",
         "source_of_truth": "GitHub main",
         "deployment_target": "Cloudflare development Worker",
         "production_deployment_enabled_by_this_server": False,
