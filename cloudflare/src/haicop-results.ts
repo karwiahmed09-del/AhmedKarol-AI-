@@ -293,9 +293,9 @@ export async function syncHaicopAwardResults(
   db: HaicopResultsDatabase,
   now = new Date(),
   fetcher: typeof fetch = fetch,
-  batchSize = 500,
+  batchSize = 100,
 ): Promise<HaicopResultsSyncResult> {
-  const limit = Math.max(1, Math.min(500, Math.trunc(batchSize) || 500));
+  const limit = Math.max(1, Math.min(500, Math.trunc(batchSize) || 100));
   await db.prepare("INSERT OR IGNORE INTO haicop_results_sync_state(id) VALUES (1)").bind().run();
   const startedAt = now.toISOString();
   const lockUntil = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
