@@ -258,6 +258,24 @@ export async function syncHaicopOpportunities(
       pagesProcessed += 1;
       cyclePagesProcessed += 1;
       nextOffset += PAGE_SIZE;
+
+      // Persist the continuation cursor after every committed page. If a later
+      // page fails (for example, HAICOP returns HTTP 522), the next scheduled
+      // run resumes after the pages already stored instead of re-fetching them.
+      const checkpointLockUntil = new Date(Date.now() + 12 * 60 * 1000).toISOString();
+      await db.prepare(
+        "UPDATE haicop_sync_state SET next_offset = ?, cycle_started_at = ?, " +
+        "cycle_pages_processed = ?, cycle_notices_processed = ?, total_available = ?, " +
+        "lock_until = ?, last_status = 'running', last_error = NULL WHERE id = 1",
+      ).bind(
+        nextOffset,
+        cycleStartedAt,
+        cyclePagesProcessed,
+        cycleNoticesProcessed,
+        totalAvailable,
+        checkpointLockUntil,
+      ).run();
+
       if (result.items.length < PAGE_SIZE || nextOffset >= totalAvailable) {
         cycleCompleted = true;
         break;
