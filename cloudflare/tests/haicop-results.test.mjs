@@ -103,6 +103,21 @@ test("parses an official awarded result without losing price, currency or awarde
   assert.equal(result.source_url, "https://www.marchespublics.gov.tn/fr/resultats/Award-209129");
 });
 
+test("parses HAICOP result rows when both label and value cells use td elements", () => {
+  const html = "<table><tbody>" +
+    "<tr><td>Id</td><td>Tender-td-1</td></tr>" +
+    "<tr><td>Catégorie de résultat</td><td>Attribué</td></tr>" +
+    "<tr><td>Montant HT</td><td>250.000 TND</td></tr>" +
+    "<tr><td>Montant TTC</td><td>297.500 TND</td></tr>" +
+    "<tr><td>Raison sociale fr</td><td>Fournisseur TD</td></tr>" +
+    "</tbody></table>";
+  const parsed = parseHaicopAwardDetail(html, "Award-td-1", "Tender-td-1");
+  assert.equal(parsed?.outcome, "awarded");
+  assert.equal(parsed?.amount_ht, "250.000 TND");
+  assert.equal(parsed?.amount_ttc, "297.500 TND");
+  assert.equal(parsed?.awardee, "Fournisseur TD");
+});
+
 test("classifies unsuccessful and cancelled results and retains their official reasons", () => {
   const unsuccessful = parseHaicopAwardDetail(
     makeDetail({ tender: "Tender-102128", category: "Infructueux", reason: "Aucune offre reçue." }),
