@@ -31,9 +31,8 @@ const CANADABUYS_OPEN_CSV = "https://canadabuys.canada.ca/opendata/pub/openTende
 const CANADABUYS_MAX_ROWS = 1_200;
 const CANADABUYS_BATCH_SIZE = 80;
 
-function csvCell(rows: string[][], row: string[], field: string): void {
+function csvCell(row: string[], field: string): void {
   row.push(field);
-  rows.push(row);
 }
 
 /** RFC 4180 parser: handles escaped quotes, commas and embedded CR/LF in quoted cells. */
@@ -62,10 +61,10 @@ export function parseCanadaBuysCsv(input: string): Record<string, string>[] {
     if (character === '"' && field.length === 0) {
       quoted = true;
     } else if (character === ",") {
-      csvCell(rows, row, field);
+      csvCell(row, field);
       field = "";
     } else if (character === "\n" || character === "\r") {
-      csvCell(rows, row, field);
+      csvCell(row, field);
       field = "";
       if (row.some((value) => value.length > 0)) rows.push(row);
       row = [];
@@ -76,7 +75,7 @@ export function parseCanadaBuysCsv(input: string): Record<string, string>[] {
   }
   if (quoted) throw new Error("CanadaBuys CSV contains an unterminated quoted field");
   if (field.length || row.length) {
-    csvCell(rows, row, field);
+    csvCell(row, field);
     if (row.some((value) => value.length > 0)) rows.push(row);
   }
   if (!rows.length) return [];
