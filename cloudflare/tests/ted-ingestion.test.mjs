@@ -84,6 +84,52 @@ test("date-only TED deadlines with offsets are normalized to inclusive calendar 
   assert.ok(tedDeadlineTimestamp("2027-01-08+02:00") > Date.parse("2026-12-27T12:00:00Z"));
 });
 
+test("TED far-future sentinel dates are not presented as open submission deadlines", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const fetcher = async () => Response.json(tedPayload([
+      notice("open-house", { "deadline-receipt-tender-date-lot": ["2099-12-31"] }),
+      notice("far-future-2100", { "deadline-receipt-tender-date-lot": ["2100-01-01"] }),
+    ]));
+    await syncTedOpportunities(db, new Date("2026-12-27T12:00:00Z"), fetcher, 1);
+    const rows = sqlite.prepare(
+      "SELECT source_id,status,deadline FROM opportunities WHERE source='TED' ORDER BY source_id"
+    ).all();
+    assert.deepEqual(rows, [
+      { source_id: "far-future-2100", status: "review_required", deadline: "" },
+      { source_id: "open-house", status: "review_required", deadline: "" },
+    ]);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("TED uses request-to-participate deadline only when no real tender deadline exists", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const fetcher = async () => Response.json(tedPayload([
+      notice("restricted-procedure", {
+        "deadline-receipt-tender-date-lot": ["2099-12-31"],
+        "deadline-receipt-request-date-lot": ["2027-01-10"],
+      }),
+      notice("tender-deadline-takes-precedence", {
+        "deadline-receipt-tender-date-lot": ["2026-12-20", "2027-01-08"],
+        "deadline-receipt-request-date-lot": ["2027-01-10"],
+      }),
+    ]));
+    await syncTedOpportunities(db, new Date("2026-12-27T12:00:00Z"), fetcher, 1);
+    const rows = sqlite.prepare(
+      "SELECT source_id,status,deadline FROM opportunities WHERE source='TED' ORDER BY source_id"
+    ).all();
+    assert.deepEqual(rows, [
+      { source_id: "restricted-procedure", status: "open", deadline: "2027-01-10" },
+      { source_id: "tender-deadline-takes-precedence", status: "open", deadline: "2027-01-08" },
+    ]);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("TED sync calls the public Search API and refreshes stale source records", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
