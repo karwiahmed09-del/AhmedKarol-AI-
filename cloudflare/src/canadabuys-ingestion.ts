@@ -180,7 +180,7 @@ export function normalizeCanadaBuysNotice(
     estimated_value: "",
     url,
     summary: [
-      "Official Government of Canada procurement notice.",
+      "Official Government of Canada procurement notice. Source: CanadaBuys, Government of Canada (Open Government Licence — Canada).",
       solicitation ? "Solicitation number: " + solicitation + "." : "",
       description || "Consult the official notice for specifications and submission instructions.",
     ].filter(Boolean).join(" ").slice(0, 2000),
@@ -234,7 +234,7 @@ export async function syncCanadaBuysOpportunities(
         "region=CASE WHEN excluded.region<>'Canada' THEN excluded.region ELSE opportunities.region END," +
         "published_at=COALESCE(NULLIF(excluded.published_at,''),opportunities.published_at)," +
         "deadline=COALESCE(NULLIF(excluded.deadline,''),opportunities.deadline)," +
-        "url=CASE WHEN excluded.url LIKE 'https://canadabuys.canada.ca/%' OR excluded.url LIKE 'https://www.merx.com/%' OR excluded.url LIKE 'https://portal.%' THEN excluded.url ELSE opportunities.url END," +
+        "url=CASE WHEN excluded.url LIKE 'https://%' THEN excluded.url ELSE opportunities.url END," +
         "summary=CASE WHEN excluded.summary<>'' THEN excluded.summary ELSE opportunities.summary END," +
         "status=excluded.status " +
         "WHERE opportunities.title IS NOT excluded.title OR opportunities.buyer IS NOT excluded.buyer " +
