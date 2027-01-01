@@ -29,6 +29,9 @@ test("Cloudflare Worker serves a multilingual public tender search page", async 
   assert.match(html, /UK Find a Tender/);
   assert.match(html, /UK Contracts Finder/);
   assert.match(html, /sourceChoices/);
+  const script = html.match(/<script nonce="[^"]+">([\\s\\S]*?)<\\/script>/);
+  assert.ok(script, "public search page should include its nonce-protected script");
+  assert.doesNotThrow(() => new Function(script[1]), "public search page script should parse");
   assert.match(html, /منتهية|Expired/);
 
   assert.doesNotMatch(html, /onerror\s*=/i);
