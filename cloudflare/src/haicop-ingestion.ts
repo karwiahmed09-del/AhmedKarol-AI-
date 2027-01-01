@@ -138,15 +138,24 @@ async function fetchHaicopPage(
         };
       }
       const body = (await response.text()).slice(0, 400);
-      const retryable = [429, 500, 502, 503, 504].includes(response.status);
+      const retryable = [429, 500, 502, 503, 504, 520, 521, 522, 523, 524].includes(response.status);
       if (!retryable || attempt === 2) {
-        throw new Error("HAICOP listing HTTP " + response.status + ": " + body);
+        lastError = new Error("HAICOP listing HTTP " + response.status + ": " + body);
+        break;
       }
-      await new Promise((resolve) => setTimeout(resolve, 1_000 * (attempt + 1)));
+      const retryAfter = response.headers.get("retry-after") || "";
+      const retrySeconds = Number(retryAfter);
+      const retryDate = Date.parse(retryAfter);
+      const retryDelay = Number.isFinite(retrySeconds) && retrySeconds > 0
+        ? retrySeconds * 1000
+        : Number.isFinite(retryDate) && retryDate > Date.now()
+          ? retryDate - Date.now()
+          : Math.min(15_000, (response.status === 429 ? 2_000 : 1_000) * (2 ** attempt));
+      await new Promise((resolve) => setTimeout(resolve, Math.min(30_000, retryDelay)));
     } catch (error) {
       lastError = error;
       if (attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      await new Promise((resolve) => setTimeout(resolve, Math.min(8_000, 500 * (2 ** attempt))));
     }
   }
   throw new Error("HAICOP public listing request failed: " + String(lastError).slice(0, 600));
