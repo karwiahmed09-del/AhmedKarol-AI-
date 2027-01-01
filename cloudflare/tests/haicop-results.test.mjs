@@ -551,6 +551,52 @@ test("backfills missing awardee and price evidence for previously imported HAICO
   }
 });
 
+test("retries a transient network timeout while backfilling an existing HAICOP award detail", async () => {
+  const db = database();
+  try {
+    db.sqlite.prepare(
+      "INSERT INTO haicop_award_results " +
+      "(result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,source_url,verified_at) " +
+      "VALUES ('Award-retry','Tender-retry','','','Buyer','Attribué','awarded','https://www.marchespublics.gov.tn/fr/resultats/Award-retry','2026-12-01')",
+    ).run();
+    let detailCalls = 0;
+    const fetcher = async (url) => {
+      if (url.includes("/fr/resultats?")) {
+        return Response.json({ authorized: true, recordsTotal: 0, recordsFiltered: 0, data: [] });
+      }
+      detailCalls++;
+      if (detailCalls === 1) throw new Error("temporary network timeout");
+      return new Response(makeDetail({
+        tender: "Tender-retry",
+        category: "Attribué",
+        amount: "12 500.000 TND",
+        winner: "Fournisseur après nouvelle tentative",
+      }));
+    };
+    const result = await syncHaicopAwardResults(
+      db, new Date("2027-01-01T14:15:00Z"), fetcher, 10,
+    );
+    assert.deepEqual(result, {
+      status: "success",
+      records_processed: 0,
+      total_available: 0,
+      next_offset: 0,
+      detail_backfill_processed: 1,
+    });
+    assert.equal(detailCalls, 2);
+    const stored = db.sqlite.prepare(
+      "SELECT awardee,amount_ht,detail_checked_at FROM haicop_award_results WHERE result_id='Award-retry'",
+    ).get();
+    assert.deepEqual({ ...stored }, {
+      awardee: "Fournisseur après nouvelle tentative",
+      amount_ht: "12 500.000 TND",
+      detail_checked_at: "2027-01-01T14:15:00.000Z",
+    });
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("new results at the top cause safe overlap without skipping older offset pages", async () => {
   const db = database();
   try {
