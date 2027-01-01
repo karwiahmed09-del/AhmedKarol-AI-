@@ -491,7 +491,7 @@ export default {
 
         const rows = await env.DB.prepare(
           `SELECT id, source, source_id, title, buyer, category, region,
-                  published_at, deadline, estimated_value, url, summary, status
+                  published_at, deadline, estimated_value, awardee, award_amount, award_currency, url, summary, status
            FROM opportunities WHERE ${where}
            ORDER BY published_at DESC, id DESC LIMIT ? OFFSET ?`,
         ).bind(...params, limit + 1, offset).all();
