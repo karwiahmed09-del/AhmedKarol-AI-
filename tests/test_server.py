@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import patch
 
-from app.server import mcp
+from app.server import mcp, worker_origin
 
 
 class ServerTests(unittest.TestCase):
@@ -19,6 +20,11 @@ class ServerTests(unittest.TestCase):
         self.assertIn("database_health", names)
         self.assertIn("database_overview", names)
         self.assertIn("list_supported_sources", names)
+
+    @patch.dict("os.environ", {"BIDLENS_CLOUDFLARE_API_URL": "http://unsafe.example"})
+    def test_worker_origin_rejects_non_https_urls(self):
+        with self.assertRaisesRegex(RuntimeError, "HTTPS Worker origin"):
+            worker_origin()
 
     def test_public_mcp_does_not_expose_privileged_writes(self):
         names = {tool.name for tool in mcp._tool_manager.list_tools()}
