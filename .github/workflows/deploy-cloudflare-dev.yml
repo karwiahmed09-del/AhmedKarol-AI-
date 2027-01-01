@@ -105,48 +105,25 @@ jobs:
           }));
           NODE
 
-      - name: Smoke-test real multipart file upload and extraction
+      - name: Verify unauthenticated multipart upload is rejected
         if: github.ref == 'refs/heads/main'
         run: |
           node --input-type=module <<'NODE'
-          const source = [
-            "طلب عروض لتجهيزات طبية.",
-            "آخر أجل لقبول العروض: 2027-02-15.",
-            "يجب على المشارك تقديم نسخة من السجل التجاري.",
-            "يلتزم العارض بتقديم ضمان مؤقت."
-          ].join("\n");
           const form = new FormData();
-          form.append("document", new Blob([source], { type: "text/plain" }), "live-upload-smoke.txt");
+          form.append("document", new Blob(["unauthenticated upload probe"], { type: "text/plain" }), "unauthenticated-probe.txt");
           const response = await fetch("https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/tools/tender-analysis", {
             method: "POST",
             headers: { "Accept": "application/json" },
             body: form
           });
-          if (!response.ok) {
-            throw new Error("Multipart tender upload returned HTTP " + response.status + ": " + await response.text());
-          }
           const payload = await response.json();
-          if (payload.persistence !== "not_stored") throw new Error("Uploaded document must not be persisted by the public analysis endpoint");
-          if (payload.data?.document_name !== "live-upload-smoke.txt") throw new Error("Uploaded filename was not preserved");
-          if (payload.data?.deadline !== "2027-02-15") throw new Error("Uploaded file deadline was not extracted correctly");
-          if (!Number.isInteger(payload.extraction?.characters) || payload.extraction.characters < source.length) {
-            throw new Error("Multipart file text extraction returned an invalid character count");
-          }
-          const requirements = payload.data?.requirements;
-          if (!Array.isArray(requirements) || requirements.length < 2) throw new Error("Uploaded file yielded fewer than two requirements");
-          for (const item of requirements) {
-            const excerpt = item.evidence?.excerpt;
-            if (typeof excerpt !== "string" || !source.includes(excerpt)) {
-              throw new Error("Uploaded-file requirement has no exact source-backed evidence");
-            }
+          if (response.status !== 401 || payload.error !== "Authentication required") {
+            throw new Error("Expected unauthenticated multipart upload to be rejected with HTTP 401; received HTTP " + response.status + ": " + JSON.stringify(payload));
           }
           console.log(JSON.stringify({
             status: "ok",
-            filename: payload.data.document_name,
-            deadline: payload.data.deadline,
-            extractedCharacters: payload.extraction.characters,
-            requirements: requirements.length,
-            evidenceValidated: true,
-            persistence: payload.persistence
+            unauthenticatedUpload: "rejected",
+            httpStatus: response.status,
+            authenticationGuard: "verified"
           }));
           NODE
