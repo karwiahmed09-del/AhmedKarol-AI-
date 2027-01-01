@@ -16,6 +16,10 @@ const outcomeMigration = readFileSync(
   new URL("../migrations/0016_intelligence_outcome_learning.sql", import.meta.url),
   "utf8",
 );
+const detailBackfillMigration = readFileSync(
+  new URL("../migrations/0021_haicop_award_detail_backfill.sql", import.meta.url),
+  "utf8",
+);
 
 function makeDetail({ tender, category, reason = "", amount = "", winner = "" }) {
   const rows = [
@@ -39,6 +43,7 @@ function database() {
   sqlite.exec("CREATE TABLE opportunities (id INTEGER PRIMARY KEY, source TEXT, source_id TEXT, UNIQUE(source,source_id));");
   sqlite.exec(migration);
   sqlite.exec(outcomeMigration);
+  sqlite.exec(detailBackfillMigration);
   const db = {
     sqlite,
     prepare(sql) {
@@ -469,13 +474,62 @@ test("failed award detail enrichment does not block importing verified catalogue
 });
 
 
-test("new results at the top cause safe overlap without skipping older offset pages", async () => {
+test("backfills missing awardee and price evidence for previously imported HAICOP results", async () => {
   const db = database();
   try {
     db.sqlite.prepare(
       "INSERT INTO haicop_award_results " +
       "(result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,source_url,verified_at) " +
-      "VALUES ('Award-100','Tender-100','','','Buyer','Attribué','awarded','https://example.test/100','2026-12-31')",
+      "VALUES ('Award-old','Tender-old','','','Buyer','Attribué','awarded','https://www.marchespublics.gov.tn/fr/resultats/Award-old','2026-12-01')",
+    ).run();
+    const fetchCalls = [];
+    const fetcher = async (url) => {
+      fetchCalls.push(url);
+      if (url.includes("/fr/resultats?")) {
+        return Response.json({ authorized: true, recordsTotal: 0, recordsFiltered: 0, data: [] });
+      }
+      if (url.endsWith("/Award-old")) {
+        return new Response(makeDetail({
+          tender: "Tender-old",
+          category: "Attribué",
+          amount: "42 000.000 TND",
+          winner: "Fournisseur historique",
+        }));
+      }
+      throw new Error("Unexpected URL " + url);
+    };
+    const result = await syncHaicopAwardResults(
+      db, new Date("2027-01-01T13:15:00Z"), fetcher, 10,
+    );
+    assert.deepEqual(result, {
+      status: "success",
+      records_processed: 0,
+      total_available: 0,
+      next_offset: 0,
+      detail_backfill_processed: 1,
+    });
+    assert.equal(fetchCalls.length, 2);
+    const stored = db.sqlite.prepare(
+      "SELECT awardee,amount_ht,currency,detail_checked_at FROM haicop_award_results WHERE result_id='Award-old'",
+    ).get();
+    assert.deepEqual({ ...stored }, {
+      awardee: "Fournisseur historique",
+      amount_ht: "42 000.000 TND",
+      currency: "TND",
+      detail_checked_at: "2027-01-01T13:15:00.000Z",
+    });
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+test("new results at the top cause safe overlap without skipping older offset pages", async () => {
+  const db = database();
+  try {
+    db.sqlite.prepare(
+      "INSERT INTO haicop_award_results " +
+      "(result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,source_url,verified_at,detail_checked_at) " +
+      "VALUES ('Award-100','Tender-100','','','Buyer','Attribué','awarded','https://example.test/100','2026-12-31','2026-12-31')",
     ).run();
     const calls = [];
     const fetcher = async (url) => {
