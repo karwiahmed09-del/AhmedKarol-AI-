@@ -13,6 +13,9 @@ database_name = "bidlens-ai-production"
 database_id = "461cae1c-4f3e-4df7-aaf3-f107318c2417"
 migrations_dir = "cloudflare/migrations"
 
+[ai]
+binding = "AI"
+
 [observability]
 enabled = true
 head_sampling_rate = 1
@@ -22,8 +25,10 @@ redact_query_string = true
 enabled = true
 head_sampling_rate = 1
 
+# Keep production scheduling aligned with the historical outcome importer and
+# the daily official-source refresh. This is configuration only; no deployment.
 [triggers]
-crons = ["0 4 * * *"]
+crons = ["0 15 * * *", "15 * * * *"]
 
 # BETTER_AUTH_SECRET doit être défini séparément comme secret Worker.
 # L'inscription reste désactivée tant que la vérification e-mail n'est pas opérationnelle.
