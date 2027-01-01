@@ -35,6 +35,7 @@ test("classifies awarded, cancelled, expired and ambiguous OCDS notices conserva
   assert.equal(normalize("cancel-1", ["tender"], "cancelled", "2027-02-01")?.status, "closed");
   assert.equal(normalize("expired-1", ["tender"], "active", "2026-12-01")?.status, "closed");
   assert.equal(normalize("unknown-1", ["tender"], "active", "")?.status, "review_required");
+  assert.equal(normalize("date-only-1", ["tender"], "active", "2027-01-01")?.status, "open");
 });
 
 test("rejects notices without a stable ID or title", () => {
