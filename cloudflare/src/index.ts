@@ -565,18 +565,9 @@ export default {
         console.error("Global procurement collector cycle failed", error);
       }),
     );
-    ctx.waitUntil(
-      syncHaicopAwardResults(env.DB).then(async (sync) => {
-        const learning = await learnHistoricalOutcomes(env.DB);
-        console.log(JSON.stringify({
-          event: "haicop_award_results_sync",
-          ...sync,
-          outcome_learning: learning,
-        }));
-      }).catch((error) => {
-        console.error("HAICOP award result sync or outcome learning failed", error);
-      }),
-    );
+    // Award-result synchronization is handled by the dedicated hourly cron
+    // above, avoiding a duplicate external-fetch burst during the daily cycle.
+
 
   },
 };
