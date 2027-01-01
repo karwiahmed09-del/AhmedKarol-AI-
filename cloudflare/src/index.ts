@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { hashPassword, verifyPassword } from "./password-hashing.ts";
 import { listUserOrganizations, resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
-import { checkAuthRateLimit, pruneAuthRateLimits } from "./auth-rate-limit.ts";
+import { checkAuthRateLimit, checkTenderAnalysisRateLimit, pruneAuthRateLimits } from "./auth-rate-limit.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
 import { handleBidAnalysisRequest, handleBidComparisonRequest } from "./bid-analysis.ts";
@@ -318,6 +318,35 @@ export default {
       return tenderAnalysisPage();
     }
     if (url.pathname === "/api/tools/tender-analysis") {
+      if (request.method !== "POST") {
+        return json({ error: "Method not allowed" }, 405);
+      }
+      if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32 || !env.APP_URL) {
+        return json({ error: "Authentication is not configured" }, 503);
+      }
+      let session: Awaited<ReturnType<typeof getRequestSession>>;
+      try {
+        session = await getRequestSession(request.headers, env);
+      } catch {
+        return json({ error: "Authentication service unavailable" }, 503);
+      }
+      const userId = session?.user?.id;
+      if (!userId) return json({ error: "Authentication required" }, 401);
+      try {
+        const limit = await checkTenderAnalysisRateLimit(
+          request, env.DB, env.BETTER_AUTH_SECRET, userId,
+        );
+        if (limit.limited) {
+          return json(
+            { error: "تم بلوغ حد تحليل الوثائق مؤقتاً. حاول مجدداً لاحقاً." },
+            429,
+            { "Retry-After": String(limit.retryAfterSeconds) },
+          );
+        }
+      } catch {
+        // Fail closed: do not consume Workers AI when the abuse-control store is unavailable.
+        return json({ error: "تعذر التحقق من حد الاستخدام. حاول لاحقاً." }, 503);
+      }
       return handleTenderAnalysisRequest(request, env.AI);
     }
 
