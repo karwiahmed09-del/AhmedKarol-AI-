@@ -12,8 +12,8 @@ test("parses bilingual CanadaBuys CSV with commas, escaped quotes and embedded n
 });
 
 test("accepts the alternate official CanadaBuys closing-date header spelling", () => {
-  const csv = "referenceNumber-numeroReference,title-titre-eng,tenderClosingDate-appelOffresdateCloture\\r\\n" +
-    "CB-ALT,Alternate header notice,2027-02-01T14:00:00.000Z\\r\\n";
+  const csv = "referenceNumber-numeroReference,title-titre-eng,tenderClosingDate-appelOffresdateCloture\r\n" +
+    "CB-ALT,Alternate header notice,2027-02-01T14:00:00.000Z\r\n";
   const rows = parseCanadaBuysCsv(csv);
   assert.equal(rows.length, 1);
   const notice = normalizeCanadaBuysNotice(rows[0], new Date("2027-01-01T10:00:00Z"));
