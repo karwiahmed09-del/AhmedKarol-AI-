@@ -664,7 +664,7 @@ test("failed HAICOP detail attempts rotate to untouched records instead of starv
       "SELECT awardee,detail_checked_at FROM haicop_award_results WHERE result_id='Award-rotate-5'",
     ).get();
     assert.deepEqual({ ...stored }, {
-      awardee: "Fournisseur non bloқ 5",
+      awardee: "Fournisseur non bloqué 5",
       detail_checked_at: "2027-01-01T16:15:00.000Z",
     });
   } finally {
