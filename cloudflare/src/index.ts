@@ -427,6 +427,10 @@ export default {
           "SELECT sync_date, next_offset, last_status, last_started_at, last_finished_at, " +
           "pages_processed, notices_processed FROM worldbank_sync_state WHERE id = 1"
         ).first();
+        const globalSources = await env.DB.prepare(
+          "SELECT source, last_started_at, last_finished_at, last_status, last_error, " +
+          "last_imported, updated_at FROM global_source_sync_state ORDER BY source"
+        ).all();
         return json({
           status: "ok",
           service: "bidlens-ai-cloudflare-dev",
@@ -435,6 +439,7 @@ export default {
           ted_sync: sync ?? { last_status: "not_initialized" },
           haicop_sync: haicopSync ?? { last_status: "not_initialized" },
           worldbank_sync: worldBankSync ?? { last_status: "not_initialized" },
+          global_sources: globalSources.results ?? [],
         });
       } catch {
         return json({ status: "degraded", database: "unavailable" }, 503);
