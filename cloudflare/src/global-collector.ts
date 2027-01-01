@@ -5,6 +5,7 @@ import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { syncFindTenderOpportunities, syncContractsFinderOpportunities } from "./uk-ingestion.ts";
 import { syncBoampOpportunities } from "./boamp-ingestion.ts";
 import { syncCanadaBuysOpportunities } from "./canadabuys-ingestion.ts";
+import { syncCanadaBuysAwards } from "./canadabuys-awards-ingestion.ts";
 
 export const GLOBAL_PROCUREMENT_SOURCES = [
   {
@@ -36,6 +37,12 @@ export const GLOBAL_PROCUREMENT_SOURCES = [
     name: "CanadaBuys Federal Tender Notices",
     country_coverage: "Canada — federal procurement entities",
     official_url: "https://canadabuys.canada.ca/en/tender-opportunities",
+  },
+  {
+    id: "CanadaBuys Awards",
+    name: "CanadaBuys Federal Award Notices",
+    country_coverage: "Canada — federal award notices and contract results",
+    official_url: "https://open.canada.ca/data/en/dataset/a1acb126-9ce8-40a9-b889-5da2b1dd20cb",
   },
   {
     id: "UK Find a Tender",
@@ -79,6 +86,7 @@ export interface GlobalCollectorDependencies {
   contractsFinder: () => Promise<CollectorAdapterResult>;
   boamp: () => Promise<CollectorAdapterResult>;
   canadaBuys: () => Promise<CollectorAdapterResult>;
+  canadaBuysAwards: () => Promise<CollectorAdapterResult>;
   closeExpired: (source: GlobalCollectorSource, now: Date) => Promise<number>;
 }
 
@@ -110,6 +118,7 @@ export async function runGlobalCollectorCycle(
     { source: "WORLDBANK", run: dependencies.worldbank, isComplete: (result) => result.date_completed === true },
     { source: "BOAMP", run: dependencies.boamp, isComplete: (result) => result.cycle_completed === true },
     { source: "CanadaBuys", run: dependencies.canadaBuys, isComplete: (result) => result.cycle_completed === true },
+    { source: "CanadaBuys Awards", run: dependencies.canadaBuysAwards, isComplete: (result) => result.cycle_completed === true },
     { source: "UK Find a Tender", run: dependencies.findTender, isComplete: (result) => result.cycle_completed === true },
     { source: "UK Contracts Finder", run: dependencies.contractsFinder, isComplete: (result) => result.cycle_completed === true },
   ];
@@ -178,6 +187,7 @@ export async function runGlobalProcurementCollectors(
     contractsFinder: () => syncContractsFinderOpportunities(db, now),
     boamp: () => syncBoampOpportunities(db, now),
     canadaBuys: () => syncCanadaBuysOpportunities(db, now),
+    canadaBuysAwards: () => syncCanadaBuysAwards(db, now),
     closeExpired: (source, at) => closeExpiredOpportunities(db, at, source),
   }, now);
 }
