@@ -214,6 +214,44 @@ test("TED sync marks missing or invalid lot deadlines for manual review", async 
   }
 });
 
+test("TED retries gateway 522 and rate-limit 429 responses while honoring Retry-After", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    let calls = 0;
+    const fetcher = async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response("gateway unavailable", {
+          status: 522,
+          headers: { "Retry-After": "0.001" },
+        });
+      }
+      if (calls === 2) {
+        return new Response("rate limited", {
+          status: 429,
+          headers: { "Retry-After": "0.001" },
+        });
+      }
+      return Response.json(tedPayload([notice("retry-success")], 1));
+    };
+    const result = await syncTedOpportunities(
+      db,
+      new Date("2026-12-27T12:00:00Z"),
+      fetcher,
+      1,
+    );
+    assert.equal(calls, 3);
+    assert.equal(result.status, "success");
+    assert.equal(result.cycle_completed, true);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED' AND source_id='retry-success'").get().count,
+      1,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("TED API failures release the lease and preserve the saved cursor", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
