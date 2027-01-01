@@ -298,6 +298,38 @@ test("TED retries gateway 522 and rate-limit 429 responses while honoring Retry-
   }
 });
 
+test("TED falls back to the official secondary Search API hostname after primary rate limiting", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const requestedUrls = [];
+    const fetcher = async (url) => {
+      requestedUrls.push(String(url));
+      if (requestedUrls.length === 1) {
+        return new Response("rate limited", { status: 429, headers: { "Retry-After": "0.001" } });
+      }
+      return Response.json(tedPayload([notice("secondary-host-success")], 1));
+    };
+    const result = await syncTedOpportunities(
+      db,
+      new Date("2026-12-27T12:00:00Z"),
+      fetcher,
+      1,
+    );
+    assert.equal(result.status, "success");
+    assert.equal(result.cycle_completed, true);
+    assert.deepEqual(requestedUrls, [
+      "https://api.ted.europa.eu/v3/notices/search",
+      "https://tedweb.api.ted.europa.eu/v3/notices/search",
+    ]);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS count FROM opportunities WHERE source='TED' AND source_id='secondary-host-success'").get().count,
+      1,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("TED API failures release the lease and preserve the saved cursor", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
