@@ -220,9 +220,8 @@ export default {
       }
     }
 
-    // Session-aware organization membership probe. This endpoint exposes only
-    // the authenticated user's own membership and is useful for validating
-    // tenant boundaries before any private business data routes are enabled.
+    // Session-aware organization membership probe. Only the authenticated user's
+    // own membership is exposed; the browser cannot assert a user identity.
     const membershipMatch = url.pathname.match(
       /^\/api\/organizations\/([^/]+)\/access-check$/,
     );
@@ -365,8 +364,9 @@ export default {
       }
     }
 
-    // Procurement notices are public records. Only this public dataset is exposed here;
-    // all account, document, assessment, and organization routes remain closed.
+    // Public procurement notices and aggregate historical insights are public.
+    // Private account, document, assistant and bid-analysis routes are handled above
+    // and require their own session/tenant checks.
     if (request.method === "GET" && url.pathname === "/api/opportunities") {
       try {
         const query = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
@@ -446,8 +446,7 @@ export default {
       }
     }
 
-    // Private business routes remain closed until session validation and
-    // organization-membership authorization tests pass for multiple tenants.
+    // Any private route not explicitly implemented above remains unavailable.
     return json({ error: "Not found" }, 404);
   },
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
