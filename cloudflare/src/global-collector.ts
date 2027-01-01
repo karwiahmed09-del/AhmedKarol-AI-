@@ -2,6 +2,7 @@ import { closeExpiredOpportunities } from "./expiry.ts";
 import { syncTedOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
+import { syncFindTenderOpportunities, syncContractsFinderOpportunities } from "./uk-ingestion.ts";
 
 export const GLOBAL_PROCUREMENT_SOURCES = [
   {
@@ -21,6 +22,18 @@ export const GLOBAL_PROCUREMENT_SOURCES = [
     name: "Tunisian Public Procurement Portal",
     country_coverage: "Tunisia",
     official_url: "https://www.marchespublics.gov.tn/",
+  },
+  {
+    id: "UK_FIND_TENDER",
+    name: "UK Find a Tender",
+    country_coverage: "United Kingdom",
+    official_url: "https://www.find-tender.service.gov.uk/",
+  },
+  {
+    id: "UK_CONTRACTS_FINDER",
+    name: "UK Contracts Finder",
+    country_coverage: "United Kingdom",
+    official_url: "https://www.contractsfinder.service.gov.uk/",
   },
 ] as const;
 
@@ -48,6 +61,8 @@ export interface GlobalCollectorDependencies {
   ted: () => Promise<CollectorAdapterResult>;
   haicop: () => Promise<CollectorAdapterResult>;
   worldbank: () => Promise<CollectorAdapterResult>;
+  findTender: () => Promise<CollectorAdapterResult>;
+  contractsFinder: () => Promise<CollectorAdapterResult>;
   closeExpired: (source: GlobalCollectorSource, now: Date) => Promise<number>;
 }
 
@@ -77,6 +92,8 @@ export async function runGlobalCollectorCycle(
     { source: "TED", run: dependencies.ted, isComplete: (result) => result.cycle_completed === true },
     { source: "HAICOP", run: dependencies.haicop, isComplete: (result) => result.latest_window_complete === true },
     { source: "WORLDBANK", run: dependencies.worldbank, isComplete: (result) => result.date_completed === true },
+    { source: "UK_FIND_TENDER", run: dependencies.findTender, isComplete: (result) => result.cycle_completed === true },
+    { source: "UK_CONTRACTS_FINDER", run: dependencies.contractsFinder, isComplete: (result) => result.cycle_completed === true },
   ];
 
   const sources = await Promise.all(connectors.map(async (connector): Promise<GlobalCollectorRun> => {
@@ -139,6 +156,8 @@ export async function runGlobalProcurementCollectors(
     ted: () => syncTedOpportunities(db, now),
     haicop: () => syncHaicopOpportunities(db, now),
     worldbank: () => syncWorldBankOpportunities(db, now),
+    findTender: () => syncFindTenderOpportunities(db, now),
+    contractsFinder: () => syncContractsFinderOpportunities(db, now),
     closeExpired: (source, at) => closeExpiredOpportunities(db, at, source),
   }, now);
 }
