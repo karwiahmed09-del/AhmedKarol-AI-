@@ -81,9 +81,12 @@ export function parseCanadaBuysCsv(input: string): Record<string, string>[] {
   if (!rows.length) return [];
 
   const headers = rows.shift()!.map((header) => header.trim());
+  const hasClosingDateHeader =
+    headers.includes("tenderClosingDate-appelOffresDateCloture") ||
+    headers.includes("tenderClosingDate-appelOffresdateCloture");
   if (!headers.includes("referenceNumber-numeroReference") ||
       !headers.includes("title-titre-eng") ||
-      !headers.includes("tenderClosingDate-appelOffresDateCloture")) {
+      !hasClosingDateHeader) {
     throw new Error("CanadaBuys CSV is missing required official columns");
   }
 
