@@ -97,7 +97,7 @@ function looksUnreadable(text: string): boolean {
 }
 
 function hasCompleteOcrPageMarkers(text: string, pageCount: number): boolean {
-  const markers = Array.from(text.matchAll(/^\\[PAGE\\s+(\\d+)\\]\\s*$/gm), (match) => Number(match[1]));
+  const markers = Array.from(text.matchAll(/^\[PAGE\s+(\d+)\]\s*$/gm), (match) => Number(match[1]));
   if (markers.length !== pageCount) return false;
   return markers.every((pageNumber, index) => pageNumber === index + 1);
 }
