@@ -131,7 +131,14 @@ export function normalizeCanadaBuysAward(
     "supplierLegalName-nomLegalFournisseur-eng",
     "supplierLegalName-nomLegalFournisseur-fra",
   );
-  const amount = value(record, "totalContractValue-valeurTotaleContrat", "contractAmount-montantContrat");
+  const totalContractValue = value(record, "totalContractValue-valeurTotaleContrat");
+  const contractAmount = value(record, "contractAmount-montantContrat");
+  // Some official rows publish 0.00 for totalContractValue while contractAmount
+  // contains the actual awarded amount. Prefer a positive total, otherwise fall
+  // back to the contract amount rather than treating zero as a real award value.
+  const amount = totalContractValue && Number(totalContractValue) > 0
+    ? totalContractValue
+    : contractAmount || totalContractValue;
   const currency = value(record, "contractCurrency-contratMonnaie") || "CAD";
   const description = value(
     record,
