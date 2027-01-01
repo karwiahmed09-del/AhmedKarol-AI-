@@ -3,6 +3,7 @@ import { syncTedOpportunities } from "./ted-ingestion.ts";
 import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { syncFindTenderOpportunities, syncContractsFinderOpportunities } from "./uk-ingestion.ts";
+import { syncBoampOpportunities } from "./boamp-ingestion.ts";
 
 export const GLOBAL_PROCUREMENT_SOURCES = [
   {
@@ -22,6 +23,12 @@ export const GLOBAL_PROCUREMENT_SOURCES = [
     name: "Tunisian Public Procurement Portal",
     country_coverage: "Tunisia",
     official_url: "https://www.marchespublics.gov.tn/",
+  },
+  {
+    id: "BOAMP",
+    name: "Bulletin officiel des annonces des marchés publics",
+    country_coverage: "France",
+    official_url: "https://www.boamp.fr/",
   },
   {
     id: "UK Find a Tender",
@@ -63,6 +70,7 @@ export interface GlobalCollectorDependencies {
   worldbank: () => Promise<CollectorAdapterResult>;
   findTender: () => Promise<CollectorAdapterResult>;
   contractsFinder: () => Promise<CollectorAdapterResult>;
+  boamp: () => Promise<CollectorAdapterResult>;
   closeExpired: (source: GlobalCollectorSource, now: Date) => Promise<number>;
 }
 
@@ -92,6 +100,7 @@ export async function runGlobalCollectorCycle(
     { source: "TED", run: dependencies.ted, isComplete: (result) => result.cycle_completed === true },
     { source: "HAICOP", run: dependencies.haicop, isComplete: (result) => result.latest_window_complete === true },
     { source: "WORLDBANK", run: dependencies.worldbank, isComplete: (result) => result.date_completed === true },
+    { source: "BOAMP", run: dependencies.boamp, isComplete: (result) => result.cycle_completed === true },
     { source: "UK Find a Tender", run: dependencies.findTender, isComplete: (result) => result.cycle_completed === true },
     { source: "UK Contracts Finder", run: dependencies.contractsFinder, isComplete: (result) => result.cycle_completed === true },
   ];
@@ -158,6 +167,7 @@ export async function runGlobalProcurementCollectors(
     worldbank: () => syncWorldBankOpportunities(db, now),
     findTender: () => syncFindTenderOpportunities(db, now),
     contractsFinder: () => syncContractsFinderOpportunities(db, now),
+    boamp: () => syncBoampOpportunities(db, now),
     closeExpired: (source, at) => closeExpiredOpportunities(db, at, source),
   }, now);
 }
