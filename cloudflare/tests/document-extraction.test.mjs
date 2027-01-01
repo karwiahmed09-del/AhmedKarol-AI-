@@ -43,7 +43,7 @@ test("rejects empty, oversized and unsupported documents before parsing", async 
 
 test("sends scanned PDF bytes to Cloudflare Clairic and accepts usable transcription", async () => {
   const pdf = makeEmptyPdf();
-  const transcription = "PAGE 1\nيجب على العارض تقديم الضمان الوقتي قبل آخر أجل.";
+  const transcription = "[PAGE 1]\nيجب على العارض تقديم الضمان الوقتي قبل آخر أجل.";
   let call;
   const ai = {
     async run(model, input) {
@@ -63,7 +63,7 @@ test("sends scanned PDF bytes to Cloudflare Clairic and accepts usable transcrip
 });
 
 test("requires explicit sequential page markers for OCR provenance", async () => {
-  const valid = "[PAGE 1]\\nنص الصفحة الأولى يحتوي على شروط المشاركة والضمانات.\\n[PAGE 2]\\nنص الصفحة الثانية يحتوي على آخر أجل.";
+  const valid = "[PAGE 1]\nنص الصفحة الأولى يحتوي على شروط المشاركة والضمانات.\n[PAGE 2]\nنص الصفحة الثانية يحتوي على آخر أجل.";
   const result = await transcribeScannedPdfWithCloudflare(
     new Uint8Array([1, 2, 3]),
     "two-pages.pdf",
@@ -77,7 +77,7 @@ test("requires explicit sequential page markers for OCR provenance", async () =>
       new Uint8Array([1, 2, 3]),
       "two-pages.pdf",
       2,
-      { async run() { return { answers: { transcription: { value: "[PAGE 1]\\nنص الصفحة الأولى والصفحة الثانية مفقودة." } }, truncated: false }; } },
+      { async run() { return { answers: { transcription: { value: "[PAGE 1]\nنص الصفحة الأولى والصفحة الثانية مفقودة." } }, truncated: false }; } },
     ),
     /SCANNED_PDF_OCR_PAGE_BOUNDARIES_MISSING/,
   );
@@ -86,7 +86,7 @@ test("requires explicit sequential page markers for OCR provenance", async () =>
       new Uint8Array([1, 2, 3]),
       "two-pages.pdf",
       2,
-      { async run() { return { answers: { transcription: { value: "[PAGE 1]\\nنص الصفحة الأولى.\\n[PAGE 1]\\nتكرار غير صحيح للصفحة الأولى." } }, truncated: false }; } },
+      { async run() { return { answers: { transcription: { value: "[PAGE 1]\nنص الصفحة الأولى.\n[PAGE 1]\nتكرار غير صحيح للصفحة الأولى." } }, truncated: false }; } },
     ),
     /SCANNED_PDF_OCR_PAGE_BOUNDARIES_MISSING/,
   );
