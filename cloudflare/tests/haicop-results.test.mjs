@@ -175,6 +175,24 @@ test("retries a transient HAICOP 522 gateway failure before importing the page",
   }
 });
 
+test("does not retry a permanent HAICOP listing HTTP 404 response", async () => {
+  const db = database();
+  try {
+    let listingCalls = 0;
+    const fetcher = async () => {
+      listingCalls++;
+      return new Response("not found", { status: 404 });
+    };
+    await assert.rejects(
+      syncHaicopAwardResults(db, new Date("2027-01-01T10:15:00Z"), fetcher, 1),
+      /HAICOP results listing HTTP 404/,
+    );
+    assert.equal(listingCalls, 1);
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("sync imports official result pages incrementally and is idempotent by Award ID", async () => {
   const db = database();
   try {
