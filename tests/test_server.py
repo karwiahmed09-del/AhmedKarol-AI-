@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import patch
 
-from app.server import mcp
+from app.server import mcp, worker_origin
 
 
 class ServerTests(unittest.TestCase):
@@ -9,9 +10,8 @@ class ServerTests(unittest.TestCase):
         paths = {route.path for route in routes}
         self.assertIn("/", paths)
         self.assertIn("/health", paths)
-        self.assertIn("/bid-analysis", paths)
-        self.assertIn("/api/bid-analysis/analyze", paths)
-        self.assertIn("/api/bid-analysis/compare", paths)
+        self.assertNotIn("/api/bid-analysis/analyze", paths)
+        self.assertNotIn("/api/bid-analysis/compare", paths)
 
     def test_procurement_tools_are_registered(self):
         tools = mcp._tool_manager.list_tools()
@@ -19,8 +19,14 @@ class ServerTests(unittest.TestCase):
         self.assertIn("search_opportunities", names)
         self.assertIn("database_health", names)
         self.assertIn("database_overview", names)
+        self.assertIn("list_supported_sources", names)
 
-    def test_public_mcp_does_not_expose_privileged_or_legacy_writes(self):
+    @patch.dict("os.environ", {"BIDLENS_CLOUDFLARE_API_URL": "http://unsafe.example"})
+    def test_worker_origin_rejects_non_https_urls(self):
+        with self.assertRaisesRegex(RuntimeError, "HTTPS Worker origin"):
+            worker_origin()
+
+    def test_public_mcp_does_not_expose_privileged_writes(self):
         names = {tool.name for tool in mcp._tool_manager.list_tools()}
         forbidden = {
             "sync_ted_opportunities",
