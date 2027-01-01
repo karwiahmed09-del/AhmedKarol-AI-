@@ -34,6 +34,15 @@ test("health endpoint exposes tracked status for every official procurement sour
                 last_imported: 0,
                 updated_at: "2027-01-01T04:00:10.000Z",
               },
+              {
+                source: "TUNEPS",
+                last_started_at: null,
+                last_finished_at: null,
+                last_status: "never",
+                last_error: null,
+                last_imported: 0,
+                updated_at: "2027-01-01T00:00:00.000Z",
+              },
             ],
           };
         },
@@ -51,7 +60,7 @@ test("health endpoint exposes tracked status for every official procurement sour
   assert.equal(body.database, "connected");
   assert.equal(body.haicop_results_sync.last_status, "error");
   assert.equal(body.haicop_results_sync.last_error, "HTTP 522");
-  assert.deepEqual(body.global_sources.map((source) => source.source), ["PNCP", "TED"]);
+  assert.deepEqual(body.global_sources.map((source) => source.source), ["PNCP", "TED", "TUNEPS"]);
   assert.equal(body.global_sources[0].last_status, "never");
   assert.equal(body.global_sources[1].last_error, "HTTP 429");
 });
