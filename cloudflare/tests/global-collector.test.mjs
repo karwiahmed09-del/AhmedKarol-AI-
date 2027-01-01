@@ -5,7 +5,7 @@ import { runGlobalCollectorCycle, GLOBAL_PROCUREMENT_SOURCES } from "../src/glob
 test("registers all enabled official procurement source connectors", () => {
   assert.deepEqual(
     GLOBAL_PROCUREMENT_SOURCES.map((source) => source.id),
-    ["TED", "WORLDBANK", "PNCP", "HAICOP", "BOAMP", "CanadaBuys", "CanadaBuys Awards", "UK Find a Tender", "UK Contracts Finder"],
+    ["TED", "PNCP", "WORLDBANK", "HAICOP", "BOAMP", "CanadaBuys", "CanadaBuys Awards", "UK Find a Tender", "UK Contracts Finder"],
   );
   assert.ok(GLOBAL_PROCUREMENT_SOURCES.every((source) =>
     source.official_url.startsWith("https://") && source.country_coverage.length > 0));
