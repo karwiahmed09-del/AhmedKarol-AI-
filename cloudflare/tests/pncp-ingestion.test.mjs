@@ -51,8 +51,14 @@ test("normalizes an official PNCP notice and builds its verified API detail URL"
   assert.equal(result?.deadline, "2027-01-28");
   assert.equal(result?.estimated_value, "BRL 125000.5");
   assert.equal(result?.status, "open");
-  assert.equal(result?.url, "https://pncp.gov.br/api/consulta/v1/orgaos/82508433000117/compras/2027/4");
+  assert.equal(result?.url, "https://licitacoes-e2.bb.com.br/public/processo");
   assert.match(result?.summary ?? "", /Edital e anexos/);
+  assert.match(result?.summary ?? "", /PNCP record: https:\/\/pncp.gov.br\/api\/consulta\/v1\/orgaos\/82508433000117\/compras\/2027\/4/);
+});
+
+test("falls back to the official PNCP record when no original portal link is published", () => {
+  const result = normalizePncpOpportunity(validNotice(4, { linkSistemaOrigem: null }));
+  assert.equal(result?.url, "https://pncp.gov.br/api/consulta/v1/orgaos/82508433000117/compras/2027/4");
 });
 
 test("classifies expired and suspended PNCP notices as closed", () => {
