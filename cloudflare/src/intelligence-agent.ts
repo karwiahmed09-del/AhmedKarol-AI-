@@ -241,6 +241,46 @@ export async function getHistoricalIntelligenceInsights(
         .filter((item): item is NonNullable<typeof item> => Boolean(item));
     }
   }
+
+  // Source consolidation can replace duplicate opportunity IDs while older
+  // pattern rows still reference the removed IDs. Recover equivalent evidence
+  // from the normalized observation fields instead of showing empty references.
+  for (const pattern of patterns) {
+    if (pattern.evidence.length < 5) {
+      const normalized = normalize(pattern.label);
+      const fallback = await db.prepare(`
+        SELECT o.id, o.title, o.source, o.url, o.deadline, o.status
+        FROM opportunities o
+        JOIN intelligence_observations io ON io.opportunity_id = o.id
+        WHERE
+          (? = 'buyer' AND io.buyer_norm = ?)
+          OR (? = 'category' AND io.category_norm = ?)
+          OR (? = 'region' AND io.region_norm = ?)
+          OR (? = 'keyword' AND EXISTS (
+            SELECT 1 FROM json_each(io.keywords_json) keyword
+            WHERE keyword.value = ?
+          ))
+        ORDER BY o.published_at DESC, o.id DESC
+        LIMIT ?
+      `).bind(
+        pattern.kind, normalized,
+        pattern.kind, normalized,
+        pattern.kind, normalized,
+        pattern.kind, normalized,
+        5 - pattern.evidence.length,
+      ).all<{
+        id: number; title: string; source: string; url: string;
+        deadline: string | null; status: string;
+      }>();
+      const knownIds = new Set(pattern.evidence.map((item) => item.id));
+      for (const item of fallback.results) {
+        if (!knownIds.has(item.id)) pattern.evidence.push(item);
+      }
+    }
+    // Expose only evidence IDs that actually resolve to current opportunity rows.
+    pattern.evidence_ids = pattern.evidence.map((item) => item.id);
+  }
+
   return {
     learned_opportunities: Number(state?.processed_count || 0),
     total_patterns: Number(count?.total || 0),
