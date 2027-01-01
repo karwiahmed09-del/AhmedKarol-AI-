@@ -41,3 +41,66 @@ test("rejects records without a stable ID or title", () => {
   assert.equal(normalizeBoampNotice({ idweb: "x", objet: "" }), null);
   assert.equal(normalizeBoampNotice({ objet: "Missing ID" }), null);
 });
+
+
+test("processes ten BOAMP pages per daily cycle so the rolling 30-day window can keep up", async () => {
+  const offsets = [];
+  const stateUpdates = [];
+  const batchSizes = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            async run() {
+              if (sql.includes("UPDATE global_source_sync_state SET cursor=")) {
+                stateUpdates.push({ sql, values });
+              }
+              return { meta: { changes: 1 } };
+            },
+            async first() {
+              if (sql.startsWith("SELECT cursor,page_number")) {
+                return { cursor: null, page_number: 1, window_start: null, window_end: null };
+              }
+              return null;
+            },
+          };
+        },
+        async first() { return null; },
+      };
+    },
+    async batch(statements) {
+      batchSizes.push(statements.length);
+      return [];
+    },
+  };
+  const { syncBoampOpportunities } = await import("../src/boamp-ingestion.ts");
+  const result = await syncBoampOpportunities(
+    db,
+    new Date("2027-01-01T04:00:00.000Z"),
+    async (url) => {
+      const request = new URL(url);
+      offsets.push(request.searchParams.get("offset"));
+      return new Response(JSON.stringify({
+        total_count: 9_397,
+        results: Array.from({ length: 100 }, (_, index) => ({
+          idweb: "26-" + String(offsets.length * 100 + index + 1),
+          objet: "BOAMP procurement notice " + (offsets.length * 100 + index + 1),
+          dateparution: "2026-12-31",
+          datelimitereponse: "2027-02-01T12:00:00+00:00",
+          nature: "APPEL_OFFRE",
+          nature_libelle: "Avis de marché",
+        })),
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  );
+
+  assert.deepEqual(offsets, ["0", "100", "200", "300", "400", "500", "600", "700", "800", "900"]);
+  assert.deepEqual(batchSizes, Array(10).fill(100));
+  assert.equal(result.status, "partial");
+  assert.equal(result.pages_processed, 10);
+  assert.equal(result.notices_processed, 1_000);
+  assert.equal(result.cycle_completed, false);
+  assert.equal(stateUpdates.at(-1)?.values[0], "1000");
+  assert.equal(stateUpdates.at(-1)?.values[1], 11);
+});
