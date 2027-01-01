@@ -228,6 +228,13 @@ test("does not retry a permanent HAICOP listing HTTP 404 response", async () => 
       /HAICOP results listing HTTP 404/,
     );
     assert.equal(listingCalls, 1);
+    const state = db.sqlite.prepare(
+      "SELECT last_run_at,last_status,last_error,lock_until FROM haicop_results_sync_state WHERE id=1",
+    ).get();
+    assert.equal(state.last_run_at, "2027-01-01T10:15:00.000Z");
+    assert.equal(state.last_status, "error");
+    assert.match(state.last_error, /HTTP 404/);
+    assert.equal(state.lock_until, null);
   } finally {
     db.sqlite.close();
   }
