@@ -44,7 +44,8 @@ database_id = "3dd19c7b-af7a-4185-9beb-7180f8313e53"
 [previews.ai]
 binding = "AI"
 
-# Keep full source collection daily. A separate hourly trigger advances only
+# Run the daily source refresh after CanadaBuys publishes its morning CSV update
+# (normally 07:00–08:30 Eastern). The separate hourly trigger advances only
 # HAICOP outcomes so historical import stays within the D1 free write budget.
 [triggers]
-crons = ["0 4 * * *", "15 * * * *"]
+crons = ["0 15 * * *", "15 * * * *"]
