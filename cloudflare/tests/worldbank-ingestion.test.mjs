@@ -95,6 +95,48 @@ test("sync fetches the official newest-first World Bank procurement feed", async
 });
 
 
+test("imports a full 100-row page for each World Bank notice category", async () => {
+  let nextId = 0;
+  let batchSize = 0;
+  const db = {
+    prepare() {
+      return {
+        async first() { return { next_offset: 0 }; },
+        bind() {
+          return {
+            async run() { return { meta: { changes: 1 } }; },
+          };
+        },
+      };
+    },
+    async batch(statements) {
+      batchSize = statements.length;
+      return [];
+    },
+  };
+  const result = await (await import("../src/worldbank-ingestion.ts")).syncWorldBankOpportunities(
+    db,
+    new Date("2027-01-01T04:00:00.000Z"),
+    async (url) => {
+      const noticeType = new URL(url).searchParams.get("notice_type_exact");
+      return new Response(JSON.stringify({
+        total: 100,
+        procnotices: Array.from({ length: 100 }, () => ({
+          id: "OP" + String(++nextId).padStart(8, "0"),
+          notice_type: noticeType,
+          noticedate: "31-Dec-2026",
+          submission_deadline_date: "15-Jan-2027",
+        })),
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  );
+  assert.equal(result.status, "success");
+  assert.equal(result.pages_processed, 5);
+  assert.equal(result.notices_processed, 500);
+  assert.equal(batchSize, 500);
+});
+
+
 test("continues World Bank pagination and does not mark a partial cycle complete", async () => {
   const calls = [];
   let stateUpdate;
