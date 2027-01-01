@@ -72,6 +72,12 @@ test("classifies expired or unpublished TUNEPS notices conservatively", () => {
   assert.equal(missingDeadline?.status, "review_required");
 });
 
+test("accepts TUNEPS procurement numbers with variable numeric lengths", () => {
+  const result = normalizeTunepsOpportunity(notice(6, { bidNo: "202701123456" }));
+  assert.equal(result?.status, "open");
+  assert.equal(result?.url, "https://www.tuneps.tn/portail/offres/details/6/202701123456");
+});
+
 test("rejects malformed TUNEPS notice identifiers", () => {
   assert.equal(normalizeTunepsOpportunity(notice(4, { epBidMasterId: "bad" })), null);
   assert.equal(normalizeTunepsOpportunity(notice(5, { bidNo: "123" })), null);
