@@ -312,19 +312,28 @@ async function enrichExistingAwardDetails(
   limit = 4,
 ): Promise<{ processed: number; errors: number }> {
   const pending = await db.prepare(`
-    SELECT result_id, tender_source_id
+    SELECT result_id, tender_source_id, detail_attempt_count
     FROM haicop_award_results
     WHERE detail_checked_at IS NULL
       AND (
         (outcome = 'awarded' AND (awardee IS NULL OR amount_ht IS NULL OR amount_ttc IS NULL))
         OR (outcome IN ('unsuccessful','cancelled') AND reason IS NULL)
       )
-    ORDER BY publication_date DESC, result_id DESC
+    ORDER BY
+      CASE WHEN detail_attempted_at IS NULL THEN 0 ELSE 1 END ASC,
+      detail_attempted_at ASC,
+      publication_date DESC,
+      result_id DESC
     LIMIT ?
-  `).bind(limit).all<{ result_id: string; tender_source_id: string }>();
+  `).bind(limit).all<{
+    result_id: string;
+    tender_source_id: string;
+    detail_attempt_count: number;
+  }>();
 
   const updates: Bound[] = [];
   let errors = 0;
+  let processed = 0;
   for (let offset = 0; offset < pending.results.length; offset += 4) {
     const group = pending.results.slice(offset, offset + 4);
     const enriched = await Promise.allSettled(group.map((row) =>
@@ -334,17 +343,28 @@ async function enrichExistingAwardDetails(
       }, verifiedAt),
     ));
     for (const [index, item] of enriched.entries()) {
+      const row = group[index];
       if (item.status === "rejected") {
         errors++;
+        const attempt = Number(row?.detail_attempt_count || 0) + 1;
         const reason = item.reason instanceof Error ? item.reason.message : String(item.reason);
         console.warn(JSON.stringify({
           event: "haicop_award_detail_backfill_failed",
-          result_id: group[index]?.result_id ?? "unknown",
+          result_id: row?.result_id ?? "unknown",
+          attempt,
           error: reason.slice(0, 240),
         }));
+        if (row) {
+          updates.push(db.prepare(`
+            UPDATE haicop_award_results
+            SET detail_attempted_at=?, detail_attempt_count=detail_attempt_count+1
+            WHERE result_id=?
+          `).bind(verifiedAt, row.result_id));
+        }
         continue;
       }
       const result = item.value;
+      processed++;
       updates.push(db.prepare(`
         UPDATE haicop_award_results
         SET amount_ht=COALESCE(?,amount_ht),
@@ -352,16 +372,18 @@ async function enrichExistingAwardDetails(
             currency=COALESCE(?,currency),
             awardee=COALESCE(?,awardee),
             reason=COALESCE(?,reason),
-            detail_checked_at=?
+            detail_checked_at=?,
+            detail_attempted_at=?,
+            detail_attempt_count=detail_attempt_count+1
         WHERE result_id=?
       `).bind(
         result.amount_ht, result.amount_ttc, result.currency,
-        result.awardee, result.reason, verifiedAt, result.result_id,
+        result.awardee, result.reason, verifiedAt, verifiedAt, result.result_id,
       ));
     }
   }
   if (updates.length) await db.batch(updates);
-  return { processed: updates.length, errors };
+  return { processed, errors };
 }
 
 export interface HaicopResultsSyncResult {
