@@ -163,7 +163,7 @@ export function normalizeCanadaBuysAward(
     buyer: buyer.slice(0, 500),
     category: [category.replace(/^\*+/, ""), goods].filter(Boolean).join(" · ").slice(0, 500),
     region: region ? "Canada · " + region.slice(0, 450) : "Canada",
-    published_at: awardDate || publicationDate,
+    published_at: publicationDate || awardDate,
     url: "https://canadabuys.canada.ca/en/tender-opportunities/award-notice/" + encodeURIComponent(reference),
     summary,
     status,
