@@ -577,22 +577,6 @@ export default {
         console.error("HAICOP award result sync or outcome learning failed", error);
       }),
     );
-    ctx.waitUntil(
-      syncWorldBankOpportunities(env.DB)
-        .then(async (sync) => {
-          const closed = sync.date_completed
-            ? await closeExpiredOpportunities(env.DB, new Date(), "WORLDBANK")
-            : 0;
-          console.log(JSON.stringify({
-            event: "worldbank_opportunity_sync",
-            ...sync,
-            expired_opportunities_closed: closed,
-          }));
-        })
-        .catch((error) => {
-          console.error("World Bank opportunity sync failed", error);
-          throw error;
-        }),
-    );
+
   },
 };
