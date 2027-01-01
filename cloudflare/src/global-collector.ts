@@ -1,0 +1,144 @@
+import { closeExpiredOpportunities } from "./expiry.ts";
+import { syncTedOpportunities } from "./ted-ingestion.ts";
+import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
+import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
+
+export const GLOBAL_PROCUREMENT_SOURCES = [
+  {
+    id: "TED",
+    name: "Tenders Electronic Daily",
+    country_coverage: "European Union and participating TED publication jurisdictions",
+    official_url: "https://ted.europa.eu/",
+  },
+  {
+    id: "WORLDBANK",
+    name: "World Bank Procurement",
+    country_coverage: "World Bank-financed projects across participating countries",
+    official_url: "https://projects.worldbank.org/en/projects-operations/procurement",
+  },
+  {
+    id: "HAICOP",
+    name: "Tunisian Public Procurement Portal",
+    country_coverage: "Tunisia",
+    official_url: "https://www.marchespublics.gov.tn/",
+  },
+] as const;
+
+export type GlobalCollectorSource = typeof GLOBAL_PROCUREMENT_SOURCES[number]["id"];
+
+export interface CollectorAdapterResult {
+  status: "success" | "partial" | "locked";
+  pages_processed: number;
+  notices_processed: number;
+  cycle_completed?: boolean;
+  latest_window_complete?: boolean;
+  date_completed?: boolean;
+}
+
+export interface GlobalCollectorRun {
+  source: GlobalCollectorSource;
+  status: "success" | "partial" | "locked" | "error";
+  pages_processed: number;
+  notices_processed: number;
+  expired_opportunities_closed: number;
+  error?: string;
+}
+
+export interface GlobalCollectorDependencies {
+  ted: () => Promise<CollectorAdapterResult>;
+  haicop: () => Promise<CollectorAdapterResult>;
+  worldbank: () => Promise<CollectorAdapterResult>;
+  closeExpired: (source: GlobalCollectorSource, now: Date) => Promise<number>;
+}
+
+function errorMessage(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).slice(0, 700);
+}
+
+/**
+ * Runs each official source connector independently. A temporary outage at one
+ * source must not prevent the other countries/portals from refreshing.
+ */
+export async function runGlobalCollectorCycle(
+  dependencies: GlobalCollectorDependencies,
+  now = new Date(),
+): Promise<{
+  event: "global_procurement_collector_cycle";
+  sources: GlobalCollectorRun[];
+  successful_sources: number;
+  failed_sources: number;
+  notices_processed: number;
+}> {
+  const connectors: Array<{
+    source: GlobalCollectorSource;
+    run: () => Promise<CollectorAdapterResult>;
+    isComplete: (result: CollectorAdapterResult) => boolean;
+  }> = [
+    { source: "TED", run: dependencies.ted, isComplete: (result) => result.cycle_completed === true },
+    { source: "HAICOP", run: dependencies.haicop, isComplete: (result) => result.latest_window_complete === true },
+    { source: "WORLDBANK", run: dependencies.worldbank, isComplete: (result) => result.date_completed === true },
+  ];
+
+  const sources = await Promise.all(connectors.map(async (connector): Promise<GlobalCollectorRun> => {
+    try {
+      const result = await connector.run();
+      let expired = 0;
+      if (connector.isComplete(result)) {
+        try {
+          expired = await dependencies.closeExpired(connector.source, now);
+        } catch (error) {
+          return {
+            source: connector.source,
+            status: "error",
+            pages_processed: result.pages_processed,
+            notices_processed: result.notices_processed,
+            expired_opportunities_closed: 0,
+            error: "Expiry reconciliation failed: " + errorMessage(error),
+          };
+        }
+      }
+      return {
+        source: connector.source,
+        status: result.status,
+        pages_processed: result.pages_processed,
+        notices_processed: result.notices_processed,
+        expired_opportunities_closed: expired,
+      };
+    } catch (error) {
+      return {
+        source: connector.source,
+        status: "error",
+        pages_processed: 0,
+        notices_processed: 0,
+        expired_opportunities_closed: 0,
+        error: errorMessage(error),
+      };
+    }
+  }));
+
+  return {
+    event: "global_procurement_collector_cycle",
+    sources,
+    successful_sources: sources.filter((source) => source.status !== "error").length,
+    failed_sources: sources.filter((source) => source.status === "error").length,
+    notices_processed: sources.reduce((total, source) => total + source.notices_processed, 0),
+  };
+}
+
+export async function runGlobalProcurementCollectors(
+  db: D1Database,
+  now = new Date(),
+): Promise<{
+  event: "global_procurement_collector_cycle";
+  sources: GlobalCollectorRun[];
+  successful_sources: number;
+  failed_sources: number;
+  notices_processed: number;
+}> {
+  return runGlobalCollectorCycle({
+    ted: () => syncTedOpportunities(db, now),
+    haicop: () => syncHaicopOpportunities(db, now),
+    worldbank: () => syncWorldBankOpportunities(db, now),
+    closeExpired: (source, at) => closeExpiredOpportunities(db, at, source),
+  }, now);
+}
