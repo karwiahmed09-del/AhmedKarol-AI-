@@ -45,7 +45,7 @@ jobs:
         run: npx wrangler deploy --dry-run --config ../wrangler.bidlens.toml
       - name: Verify Cloudflare development schedules stay within the free-tier cadence
         run: |
-          grep -Fq 'crons = ["0 4 * * *", "15 * * * *"]' ../wrangler.bidlens.toml
+          grep -Fq 'crons = ["0 15 * * *", "15 * * * *"]' ../wrangler.bidlens.toml
           grep -Fq 'controller.cron === "15 * * * *"' src/index.ts
       - name: Verify security headers are defined in Worker source
         run: |
