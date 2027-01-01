@@ -213,15 +213,16 @@ export async function syncTunepsOpportunities(
   const toDate = tunisDate(now);
 
   const first = await fetchPage(fetcher, 0, fromDate, toDate);
-  const pageCount = Math.max(1, Math.min(
-    MAX_PAGES_PER_RUN,
-    Math.ceil(first.total / PAGE_SIZE),
-  ));
   const pages = [first];
+  let nextOffset = first.data.length;
 
-  for (let page = 1; page < pageCount; page++) {
+  for (let page = 1; page < MAX_PAGES_PER_RUN && nextOffset < first.total; page++) {
+    if (nextOffset <= 0) break;
     await new Promise((resolve) => setTimeout(resolve, 200));
-    pages.push(await fetchPage(fetcher, page * PAGE_SIZE, fromDate, toDate));
+    const nextPage = await fetchPage(fetcher, nextOffset, fromDate, toDate);
+    pages.push(nextPage);
+    nextOffset += nextPage.data.length;
+    if (nextPage.data.length === 0) break;
   }
 
   const unique = new Map<string, TunepsNotice>();
