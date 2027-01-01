@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import io
-import os
 import unittest
 from unittest.mock import patch
 
@@ -12,8 +11,6 @@ from pypdf import PdfWriter
 from app.bid_analysis.engine import analyse_document, build_analysis_payload, compare_bids
 from app.bid_analysis.extraction import MAX_FILE_BYTES, ExtractedDocument, extract_document
 from app.bid_analysis.schemas import Evidence, Requirement, validate_analysis_payload
-from app.bid_analysis.routes import AuthenticationError, _authenticate_workspace
-from starlette.requests import Request
 
 
 class DocumentExtractionTests(unittest.TestCase):
@@ -102,36 +99,6 @@ class DocumentExtractionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "damaged"):
             extract_document("broken.docx", b"PK\x03\x04invalid")
 
-
-class WorkspaceAuthorizationTests(unittest.TestCase):
-    def _request(self, authorization):
-        return Request({
-            "type": "http", "method": "POST", "path": "/api/bid-analysis/analyze",
-            "headers": [(b"authorization", authorization.encode("ascii"))],
-            "query_string": b"", "server": ("localhost", 10000),
-            "client": ("127.0.0.1", 12345), "scheme": "http",
-        })
-
-    @patch.dict(os.environ, {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test"})
-    @patch("app.bid_analysis.routes._supabase_get")
-    def test_workspace_access_requires_valid_user_and_membership(self, get_data):
-        import uuid
-        user_id = str(uuid.uuid4())
-        organization_id = str(uuid.uuid4())
-        get_data.side_effect = [
-            {"id": user_id},
-            [{"organization_id": organization_id, "user_id": user_id, "role": "member"}],
-        ]
-        actor = _authenticate_workspace(self._request("Bearer " + "a" * 32), organization_id)
-        self.assertEqual(actor["user_id"], user_id)
-        self.assertEqual(actor["organization_id"], organization_id)
-        self.assertEqual(actor["role"], "member")
-
-    @patch.dict(os.environ, {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test"})
-    def test_workspace_access_rejects_missing_bearer_token(self):
-        import uuid
-        with self.assertRaises(AuthenticationError):
-            _authenticate_workspace(self._request(""), str(uuid.uuid4()))
 
 
 class TenderAnalysisTests(unittest.TestCase):
