@@ -1,14 +1,10 @@
 import { betterAuth } from "better-auth";
 import { hashPassword, verifyPassword } from "./password-hashing.ts";
 import { listUserOrganizations, resolveOrganizationAccess } from "./tenant-authorization.ts";
-import { closeExpiredOpportunities } from "./expiry.ts";
 import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
 import { checkAuthRateLimit, pruneAuthRateLimits } from "./auth-rate-limit.ts";
 import { handlePrivateDocumentRequest } from "./document-routes.ts";
 import { handleAssistantChat } from "./assistant-chat.ts";
-import { syncTedOpportunities } from "./ted-ingestion.ts";
-import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
-import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { handleBidAnalysisRequest, handleBidComparisonRequest } from "./bid-analysis.ts";
 import { publicSearchPage } from "./public-search-page.ts";
 import { handleTenderAnalysisRequest } from "./tender-analysis.ts";
@@ -22,6 +18,7 @@ import { bidComparisonPage } from "./bid-comparison-page.ts";
 import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities, learnHistoricalOutcomes } from "./intelligence-agent.ts";
 import { historicalIntelligencePage } from "./historical-intelligence-page.ts";
 import { getHaicopOutcomeSummary, syncHaicopAwardResults } from "./haicop-results.ts";
+import { runGlobalProcurementCollectors } from "./global-collector.ts";
 
 export interface Env {
   DB: D1Database;
@@ -559,45 +556,14 @@ export default {
         console.error("Historical intelligence learning failed", error);
       }),
     );
+    // One coordinator owns all official notice connectors. Each source runs
+    // independently, so an upstream outage cannot suppress other countries.
     ctx.waitUntil(
-      syncTedOpportunities(
-        env.DB,
-      )
-        .then(async (sync) => {
-          // Expiry runs only after a complete TED refresh cycle, so stale snapshot
-          // deadlines cannot close notices before their current source record is refreshed.
-          const closed = sync.cycle_completed
-            ? await closeExpiredOpportunities(env.DB, new Date(), "TED")
-            : 0;
-          console.log(JSON.stringify({
-            event: "ted_opportunity_sync",
-            ...sync,
-            expired_opportunities_closed: closed,
-          }));
-        })
-        .catch((error) => {
-          console.error("TED opportunity sync failed", error);
-          throw error;
-        }),
-    );
-    ctx.waitUntil(
-      syncHaicopOpportunities(env.DB)
-        .then(async (sync) => {
-          // Do not close stale HAICOP notices until the resumable catalogue scan
-          // has refreshed every page in the current cycle.
-          const closed = sync.latest_window_complete
-            ? await closeExpiredOpportunities(env.DB, new Date(), "HAICOP")
-            : 0;
-          console.log(JSON.stringify({
-            event: "haicop_opportunity_sync",
-            ...sync,
-            expired_opportunities_closed: closed,
-          }));
-        })
-        .catch((error) => {
-          console.error("HAICOP opportunity sync failed", error);
-          throw error;
-        }),
+      runGlobalProcurementCollectors(env.DB).then((result) => {
+        console.log(JSON.stringify(result));
+      }).catch((error) => {
+        console.error("Global procurement collector cycle failed", error);
+      }),
     );
     ctx.waitUntil(
       syncHaicopAwardResults(env.DB).then(async (sync) => {
