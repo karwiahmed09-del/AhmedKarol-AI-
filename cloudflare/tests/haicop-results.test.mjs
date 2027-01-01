@@ -138,6 +138,43 @@ test("rejects mismatched tender identifiers and preserves unrecognized categorie
   assert.equal(unknown?.result_category, "En attente");
 });
 
+test("retries a transient HAICOP 522 gateway failure before importing the page", async () => {
+  const db = database();
+  try {
+    let listingCalls = 0;
+    const fetcher = async (url) => {
+      if (url.includes("/fr/resultats?")) {
+        listingCalls++;
+        if (listingCalls === 1) return new Response("origin timeout", { status: 522 });
+        return Response.json({
+          authorized: true,
+          recordsTotal: 1,
+          recordsFiltered: 1,
+          data: [{ id: "Award-522", award_category: 157, lot: { TenderID: "Tender-522" } }],
+        });
+      }
+      return new Response("detail temporarily unavailable", { status: 503 });
+    };
+    const result = await syncHaicopAwardResults(
+      db,
+      new Date("2027-01-01T10:15:00Z"),
+      fetcher,
+      1,
+    );
+    assert.equal(listingCalls, 2);
+    assert.equal(result.status, "success");
+    assert.equal(result.records_processed, 1);
+    assert.equal(result.total_available, 1);
+    assert.equal(result.next_offset, 0);
+    const stored = db.sqlite.prepare(
+      "SELECT outcome,awardee FROM haicop_award_results WHERE result_id='Award-522'",
+    ).get();
+    assert.deepEqual({ ...stored }, { outcome: "awarded", awardee: null });
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("sync imports official result pages incrementally and is idempotent by Award ID", async () => {
   const db = database();
   try {
