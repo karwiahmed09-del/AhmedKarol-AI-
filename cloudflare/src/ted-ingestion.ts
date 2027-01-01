@@ -191,7 +191,7 @@ async function fetchTedPage(
       }
 
       const responseBody = (await response.text()).slice(0, 500);
-      const retryable = [429, 500, 502, 503, 504].includes(response.status);
+      const retryable = [408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524].includes(response.status);
       const retryAfter = response.headers.get("retry-after") || "";
       if (!retryable || attempt === 3) {
         lastError = new Error("TED Search API HTTP " + response.status +
