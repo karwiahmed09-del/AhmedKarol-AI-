@@ -24,13 +24,13 @@ export const GLOBAL_PROCUREMENT_SOURCES = [
     official_url: "https://www.marchespublics.gov.tn/",
   },
   {
-    id: "UK_FIND_TENDER",
+    id: "UK Find a Tender",
     name: "UK Find a Tender",
     country_coverage: "United Kingdom",
     official_url: "https://www.find-tender.service.gov.uk/",
   },
   {
-    id: "UK_CONTRACTS_FINDER",
+    id: "UK Contracts Finder",
     name: "UK Contracts Finder",
     country_coverage: "United Kingdom",
     official_url: "https://www.contractsfinder.service.gov.uk/",
