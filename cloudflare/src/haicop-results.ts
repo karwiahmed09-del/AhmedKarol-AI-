@@ -393,8 +393,10 @@ export async function syncHaicopAwardResults(
     };
   } catch (error) {
     await db.prepare(`
-      UPDATE haicop_results_sync_state SET last_status='error',last_error=?,lock_until=NULL WHERE id=1
-    `).bind(String(error).slice(0, 1000)).run();
+      UPDATE haicop_results_sync_state
+      SET last_run_at=?,last_status='error',last_error=?,lock_until=NULL
+      WHERE id=1
+    `).bind(startedAt,String(error).slice(0, 1000)).run();
     throw error;
   }
 }
