@@ -56,7 +56,7 @@ test("normalizes an official PNCP notice and builds its verified API detail URL"
 });
 
 test("classifies expired and suspended PNCP notices as closed", () => {
-  const now = new Date("2027-01-10T00:00:00Z");
+  const now = new Date("2027-01-10T04:00:00Z");
   const expired = normalizePncpOpportunity(validNotice(1, {
     dataEncerramentoProposta: "2027-01-09T10:00:00",
   }), now);
@@ -82,6 +82,13 @@ test("requires review when PNCP deadline or publication evidence is missing", ()
   assert.equal(unknownSituation?.status, "review_required");
 });
 
+test("keeps a tender open until the deadline date ends in Brazil local time", () => {
+  const result = normalizePncpOpportunity(validNotice(7, {
+    dataEncerramentoProposta: "2027-01-01T09:30:00",
+  }), new Date("2027-01-02T01:00:00Z"));
+  assert.equal(result?.status, "open");
+});
+
 test("rejects malformed PNCP control numbers", () => {
   assert.equal(normalizePncpOpportunity(validNotice(6, {
     numeroControlePNCP: "not-a-pncp-id",
@@ -98,7 +105,7 @@ test("sync imports the newest three 50-record PNCP pages and deduplicates IDs", 
       const parsed = new URL(url);
       requestedPages.push(Number(parsed.searchParams.get("pagina")));
       assert.equal(parsed.searchParams.get("tamanhoPagina"), "50");
-      assert.equal(parsed.searchParams.get("dataFinal"), "20280101");
+      assert.equal(parsed.searchParams.get("dataFinal"), "20271231");
       const page = Number(parsed.searchParams.get("pagina"));
       const data = page === 8
         ? [validNotice(8), validNotice(80)]
