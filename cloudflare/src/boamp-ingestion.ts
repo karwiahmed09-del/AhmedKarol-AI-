@@ -193,9 +193,17 @@ export async function syncBoampOpportunities(
         await database.batch(notices.map((notice) => database.prepare(
           "INSERT INTO opportunities (source,source_id,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status) " +
           "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source,source_id) DO UPDATE SET " +
-          "title=excluded.title,buyer=excluded.buyer,category=excluded.category,region=excluded.region," +
-          "published_at=excluded.published_at,deadline=excluded.deadline,estimated_value=excluded.estimated_value," +
-          "url=excluded.url,summary=excluded.summary,status=excluded.status " +
+          "title=excluded.title," +
+          "buyer=CASE WHEN excluded.buyer<>'' THEN excluded.buyer ELSE opportunities.buyer END," +
+          "category=CASE WHEN excluded.category<>'' THEN excluded.category ELSE opportunities.category END," +
+          "region=CASE WHEN excluded.region<>'' AND excluded.region<>'France' THEN excluded.region " +
+          "WHEN opportunities.region IS NULL OR opportunities.region='' THEN excluded.region ELSE opportunities.region END," +
+          "published_at=COALESCE(NULLIF(excluded.published_at,''),opportunities.published_at)," +
+          "deadline=COALESCE(NULLIF(excluded.deadline,''),opportunities.deadline)," +
+          "estimated_value=COALESCE(NULLIF(excluded.estimated_value,''),opportunities.estimated_value)," +
+          "url=CASE WHEN excluded.url LIKE 'https://www.boamp.fr/%' THEN excluded.url ELSE opportunities.url END," +
+          "summary=CASE WHEN opportunities.summary IS NULL OR opportunities.summary='' THEN excluded.summary ELSE opportunities.summary END," +
+          "status=excluded.status " +
           "WHERE opportunities.title IS NOT excluded.title OR opportunities.buyer IS NOT excluded.buyer " +
           "OR opportunities.category IS NOT excluded.category OR opportunities.region IS NOT excluded.region " +
           "OR opportunities.published_at IS NOT excluded.published_at OR opportunities.deadline IS NOT excluded.deadline " +
