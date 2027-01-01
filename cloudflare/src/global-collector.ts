@@ -26,16 +26,16 @@ export const GLOBAL_PROCUREMENT_SOURCES = [
     official_url: "https://www.marchespublics.gov.tn/",
   },
   {
-    id: "CanadaBuys",
-    name: "CanadaBuys Federal Tender Notices",
-    country_coverage: "Canada — federal procurement entities",
-    official_url: "https://canadabuys.canada.ca/en/tender-opportunities",
-  },
-  {
     id: "BOAMP",
     name: "Bulletin officiel des annonces des marchés publics",
     country_coverage: "France",
     official_url: "https://www.boamp.fr/",
+  },
+  {
+    id: "CanadaBuys",
+    name: "CanadaBuys Federal Tender Notices",
+    country_coverage: "Canada — federal procurement entities",
+    official_url: "https://canadabuys.canada.ca/en/tender-opportunities",
   },
   {
     id: "UK Find a Tender",
