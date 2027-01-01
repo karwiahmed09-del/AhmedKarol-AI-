@@ -24,7 +24,7 @@ test("French accreditation specification exposes approval, documents, tax, regis
   const text = [
     "Cahier des charges d'agrément des entreprises",
     "Les documents à fournir comprennent les pièces justificatives.",
-    "Le demandeur doit fournir un extrait du registre national des entreprises et une attestation de situation fiscale.",
+    "Le demandeur doit fournir un extrait du registre de commerce et une attestation de situation fiscale.",
     "Les fiches techniques des équipements doivent être jointes au dossier.",
   ].join("\n");
 
