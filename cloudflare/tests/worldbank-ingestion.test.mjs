@@ -148,7 +148,7 @@ test("resets the World Bank cursor only after the final page is reached", async 
   const db = {
     prepare(sql) {
       return {
-        async first() { return { next_offset: 25 }; },
+        async first() { return { next_offset: 100 }; },
         bind(...values) {
           return {
             async run() {
