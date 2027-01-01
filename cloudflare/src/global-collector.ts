@@ -169,6 +169,45 @@ export async function runGlobalCollectorCycle(
   };
 }
 
+async function runTrackedSource(
+  db: D1Database,
+  source: GlobalCollectorSource,
+  now: Date,
+  run: () => Promise<CollectorAdapterResult>,
+): Promise<CollectorAdapterResult> {
+  const startedAt = now.toISOString();
+  try {
+    const result = await run();
+    await db.prepare(`
+      INSERT INTO global_source_sync_state
+        (source, last_started_at, last_finished_at, last_status, last_error, last_imported, updated_at)
+      VALUES (?, ?, ?, ?, NULL, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(source) DO UPDATE SET
+        last_started_at = excluded.last_started_at,
+        last_finished_at = excluded.last_finished_at,
+        last_status = excluded.last_status,
+        last_error = NULL,
+        last_imported = excluded.last_imported,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(source, startedAt, new Date().toISOString(), result.status, result.notices_processed).run();
+    return result;
+  } catch (error) {
+    await db.prepare(`
+      INSERT INTO global_source_sync_state
+        (source, last_started_at, last_finished_at, last_status, last_error, last_imported, updated_at)
+      VALUES (?, ?, ?, 'error', ?, 0, CURRENT_TIMESTAMP)
+      ON CONFLICT(source) DO UPDATE SET
+        last_started_at = excluded.last_started_at,
+        last_finished_at = excluded.last_finished_at,
+        last_status = 'error',
+        last_error = excluded.last_error,
+        last_imported = 0,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(source, startedAt, new Date().toISOString(), errorMessage(error)).run();
+    throw error;
+  }
+}
+
 export async function runGlobalProcurementCollectors(
   db: D1Database,
   now = new Date(),
@@ -180,14 +219,14 @@ export async function runGlobalProcurementCollectors(
   notices_processed: number;
 }> {
   return runGlobalCollectorCycle({
-    ted: () => syncTedOpportunities(db, now),
-    haicop: () => syncHaicopOpportunities(db, now),
-    worldbank: () => syncWorldBankOpportunities(db, now),
-    findTender: () => syncFindTenderOpportunities(db, now),
-    contractsFinder: () => syncContractsFinderOpportunities(db, now),
-    boamp: () => syncBoampOpportunities(db, now),
-    canadaBuys: () => syncCanadaBuysOpportunities(db, now),
-    canadaBuysAwards: () => syncCanadaBuysAwards(db, now),
+    ted: () => runTrackedSource(db, "TED", now, () => syncTedOpportunities(db, now)),
+    haicop: () => runTrackedSource(db, "HAICOP", now, () => syncHaicopOpportunities(db, now)),
+    worldbank: () => runTrackedSource(db, "WORLDBANK", now, () => syncWorldBankOpportunities(db, now)),
+    findTender: () => runTrackedSource(db, "UK Find a Tender", now, () => syncFindTenderOpportunities(db, now)),
+    contractsFinder: () => runTrackedSource(db, "UK Contracts Finder", now, () => syncContractsFinderOpportunities(db, now)),
+    boamp: () => runTrackedSource(db, "BOAMP", now, () => syncBoampOpportunities(db, now)),
+    canadaBuys: () => runTrackedSource(db, "CanadaBuys", now, () => syncCanadaBuysOpportunities(db, now)),
+    canadaBuysAwards: () => runTrackedSource(db, "CanadaBuys Awards", now, () => syncCanadaBuysAwards(db, now)),
     closeExpired: (source, at) => closeExpiredOpportunities(db, at, source),
   }, now);
 }
