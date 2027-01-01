@@ -39,6 +39,7 @@ const TED_FIELDS = [
   "place-performance-country-proc",
   "publication-date",
   "deadline-receipt-tender-date-lot",
+  "deadline-receipt-request-date-lot",
   "estimated-value-proc",
   "estimated-value-cur-proc",
   "classification-cpv",
@@ -83,10 +84,27 @@ export function tedDeadlineTimestamp(value: string): number {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
-function selectTenderDeadline(value: unknown, now: Date): string {
-  const candidates = values(value)
+function isRealTedDeadline(value: string): boolean {
+  const year = Number(value.slice(0, 4));
+  // TED uses far-future sentinel dates (notably 2099/2100) for open-ended
+  // procedures. They are not actionable submission deadlines.
+  return Number.isFinite(year) && year >= 1900 && year < 2090;
+}
+
+function selectTenderDeadline(tenderValue: unknown, requestValue: unknown, now: Date): string {
+  const realTenderDeadlines = values(tenderValue)
     .map(normalizeTedDeadline)
-    .filter((candidate) => Number.isFinite(tedDeadlineTimestamp(candidate)));
+    .filter((candidate) => isRealTedDeadline(candidate) &&
+      Number.isFinite(tedDeadlineTimestamp(candidate)));
+  // A request-to-participate deadline is a fallback for two-stage procedures
+  // that do not publish a tender-submission deadline yet. Do not mix the two:
+  // an expired request deadline must not be hidden by a later tender deadline.
+  const candidates = realTenderDeadlines.length
+    ? realTenderDeadlines
+    : values(requestValue)
+      .map(normalizeTedDeadline)
+      .filter((candidate) => isRealTedDeadline(candidate) &&
+        Number.isFinite(tedDeadlineTimestamp(candidate)));
   if (!candidates.length) return "";
   const future = candidates
     .filter((candidate) => tedDeadlineTimestamp(candidate) >= now.getTime())
@@ -101,6 +119,7 @@ function normalizeTedNotice(item: Record<string, unknown>, now: Date): TedNotice
 
   const deadline = selectTenderDeadline(
     item["deadline-receipt-tender-date-lot"] ?? item.deadline,
+    item["deadline-receipt-request-date-lot"],
     now,
   );
   const deadlineTimestamp = deadline ? tedDeadlineTimestamp(deadline) : Number.NaN;
