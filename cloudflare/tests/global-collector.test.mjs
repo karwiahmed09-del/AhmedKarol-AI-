@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runGlobalCollectorCycle, GLOBAL_PROCUREMENT_SOURCES } from "../src/global-collector.ts";
 
-test("registers the three implemented official procurement source connectors", () => {
+test("registers all enabled official procurement source connectors", () => {
   assert.deepEqual(
     GLOBAL_PROCUREMENT_SOURCES.map((source) => source.id),
     ["TED", "WORLDBANK", "HAICOP", "UK Find a Tender", "UK Contracts Finder"],
