@@ -610,12 +610,12 @@ test("failed HAICOP detail attempts rotate to untouched records instead of starv
       "(result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,publication_date,source_url,verified_at) " +
       "VALUES (?,?,?,?,?,?,?,?,?,?)",
     );
-    for (let index = 1; index <= 5; index++) {
+    for (let index = 1; index <= 8; index++) {
       insert.run(
         "Award-rotate-" + index,
         "Tender-rotate-" + index,
         "", "", "Buyer", "Attribué", "awarded",
-        index === 5 ? "2026-12-30" : "2026-12-31 23:0" + index,
+        index <= 4 ? "2026-12-31 23:0" + index : "2026-12-30 12:0" + index,
         "https://www.marchespublics.gov.tn/fr/resultats/Award-rotate-" + index,
         "2026-12-31",
       );
@@ -644,23 +644,27 @@ test("failed HAICOP detail attempts rotate to untouched records instead of starv
       }
       const id = url.split("/").pop();
       secondRunIds.push(id);
+      const suffix = id.split("-").pop();
       return new Response(makeDetail({
-        tender: "Tender-rotate-5",
+        tender: "Tender-rotate-" + suffix,
         category: "Attribué",
         amount: "900.000 TND",
-        winner: "Fournisseur non bloqué",
+        winner: "Fournisseur non bloqué " + suffix,
       }));
     };
     const second = await syncHaicopAwardResults(
       db, new Date("2027-01-01T16:15:00Z"), secondFetcher, 10,
     );
-    assert.deepEqual(secondRunIds, ["Award-rotate-5"]);
-    assert.equal(second.detail_backfill_processed, 1);
+    assert.equal(secondRunIds.length, 4);
+    assert.deepEqual(new Set(secondRunIds), new Set([
+      "Award-rotate-5", "Award-rotate-6", "Award-rotate-7", "Award-rotate-8",
+    ]));
+    assert.equal(second.detail_backfill_processed, 4);
     const stored = db.sqlite.prepare(
       "SELECT awardee,detail_checked_at FROM haicop_award_results WHERE result_id='Award-rotate-5'",
     ).get();
     assert.deepEqual({ ...stored }, {
-      awardee: "Fournisseur non bloqué",
+      awardee: "Fournisseur non bloқ 5",
       detail_checked_at: "2027-01-01T16:15:00.000Z",
     });
   } finally {
