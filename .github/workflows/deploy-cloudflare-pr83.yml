@@ -40,6 +40,8 @@ jobs:
         run: npm run test:worker
       - name: Validate development Worker bundle
         run: npx wrangler deploy --dry-run --config wrangler.bidlens.toml
+      - name: Apply pending D1 migrations to development database only
+        run: npx wrangler d1 migrations apply bidlens-ai-dev --remote --config wrangler.bidlens.toml
       - name: Deploy PR branch to development Worker only
         run: npx wrangler deploy --config wrangler.bidlens.toml
       - name: Verify deployed health and historical intelligence API
