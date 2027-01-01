@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.ts";
+import { Script } from "node:vm";
 
 test("Cloudflare Worker serves a multilingual public tender search page", async () => {
   const response = await worker.fetch(
@@ -31,7 +32,7 @@ test("Cloudflare Worker serves a multilingual public tender search page", async 
   assert.match(html, /sourceChoices/);
   const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/);
   assert.ok(script, "public search page should include its nonce-protected script");
-  assert.doesNotThrow(() => new Function(script[1]), "public search page script should parse");
+  assert.doesNotThrow(() => new Script(script[1]), "public search page script should parse");
   assert.match(html, /منتهية|Expired/);
 
   assert.doesNotMatch(html, /onerror\s*=/i);
