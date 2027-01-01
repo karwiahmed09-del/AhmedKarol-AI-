@@ -15,7 +15,7 @@ test("isolates a failing source and continues successful country/portal collecto
   const calls = [];
   const expiryCalls = [];
   const result = await runGlobalCollectorCycle({
-    boamp: async () => ({ status: "success", pages_processed: 1, notices_processed: 4, cycle_completed: true }),
+    boamp: async () => { calls.push("BOAMP"); return { status: "success", pages_processed: 1, notices_processed: 4, cycle_completed: true }; },
     ted: async () => {
       calls.push("TED");
       return { status: "success", pages_processed: 2, notices_processed: 15, cycle_completed: true };
