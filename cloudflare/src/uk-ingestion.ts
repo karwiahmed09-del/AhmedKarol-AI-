@@ -105,7 +105,7 @@ export function normalizeOcdsNotice(
     : {};
   const deadline = stringValue(tenderPeriod.endDate);
   const deadlineMs = deadline
-    ? Date.parse(/^\\d{4}-\\d{2}-\\d{2}$/.test(deadline) ? deadline + "T23:59:59.999Z" : deadline)
+    ? Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline + "T23:59:59.999Z" : deadline)
     : Number.NaN;
   const cancelled = /cancel|withdraw/.test(tenderStatus) || tags.some((tag) => /cancel|withdraw/.test(tag));
   const awarded = tags.includes("award") || Boolean(tender.awardPeriod);
