@@ -60,6 +60,17 @@ function dateOnly(value: unknown): string {
     : "";
 }
 
+function brazilDate(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+
 function pncpDetailUrl(controlNumber: string): string {
   const match = controlNumber.match(/^(\d{14})-1-(\d{6})\/(\d{4})$/);
   if (!match) return "https://pncp.gov.br/";
@@ -77,7 +88,7 @@ export function normalizePncpOpportunity(
 
   const publishedAt = dateOnly(item.dataPublicacaoPncp);
   const deadline = dateOnly(item.dataEncerramentoProposta);
-  const today = now.toISOString().slice(0, 10);
+  const today = brazilDate(now);
   const situation = text(item.situacaoCompraNome).normalize("NFKC").toLocaleLowerCase();
   const isTerminated = /suspens|revogad|anulad|cancelad|desert|fracassad/.test(situation);
   const status: PncpStatus = isTerminated || (deadline && deadline < today)
@@ -183,7 +194,7 @@ export async function syncPncpOpportunities(
 }> {
   const dataFinalDate = new Date(now.getTime());
   dataFinalDate.setUTCDate(dataFinalDate.getUTCDate() + HORIZON_DAYS);
-  const dataFinal = dataFinalDate.toISOString().slice(0, 10).replace(/-/g, "");
+  const dataFinal = brazilDate(dataFinalDate).replace(/-/g, "");
 
   const firstPage = await fetchPage(fetcher, 1, dataFinal);
   const totalPages = Math.max(0, Math.trunc(Number(firstPage.totalPaginas) || 0));
