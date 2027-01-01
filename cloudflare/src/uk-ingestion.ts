@@ -92,7 +92,9 @@ export function normalizeOcdsNotice(
   now = new Date(),
 ): NormalizedOcdsNotice | null {
   const tender = release.tender && typeof release.tender === "object" ? release.tender : {};
-  const id = stringValue(release.id) || stringValue(release.ocid) || stringValue(tender.id);
+  const id = source === "UK Find a Tender"
+    ? stringValue(release.ocid) || stringValue(tender.id) || stringValue(release.id)
+    : stringValue(tender.id) || stringValue(release.id) || stringValue(release.ocid);
   const title = stringValue(tender.title);
   if (!id || !title) return null;
 
@@ -102,7 +104,9 @@ export function normalizeOcdsNotice(
     ? tender.tenderPeriod as Record<string, unknown>
     : {};
   const deadline = stringValue(tenderPeriod.endDate);
-  const deadlineMs = deadline ? Date.parse(deadline) : Number.NaN;
+  const deadlineMs = deadline
+    ? Date.parse(/^\\d{4}-\\d{2}-\\d{2}$/.test(deadline) ? deadline + "T23:59:59.999Z" : deadline)
+    : Number.NaN;
   const cancelled = /cancel|withdraw/.test(tenderStatus) || tags.some((tag) => /cancel|withdraw/.test(tag));
   const awarded = tags.includes("award") || Boolean(tender.awardPeriod);
   const completed = tenderStatus === "complete" || tenderStatus === "completed";
@@ -212,7 +216,7 @@ async function syncOcdsSource(
     for (let page = 0; page < Math.max(1, Math.min(5, maxPages)); page += 1) {
       let requestUrl: URL;
       if (source === "UK Find a Tender") {
-        requestUrl = new URL(cursor || FIND_TENDER_API);
+        requestUrl = new URL(cursor || FIND_TENDER_API, FIND_TENDER_API);
         if (!cursor) {
           requestUrl.searchParams.set("updatedFrom", window.from + "T00:00:00Z");
           requestUrl.searchParams.set("updatedTo", window.to + "T23:59:59Z");
