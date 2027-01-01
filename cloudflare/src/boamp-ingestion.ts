@@ -56,6 +56,7 @@ type BoampDatabase = {
 
 const BOAMP_API = "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records";
 const BOAMP_PAGE_SIZE = 100;
+const BOAMP_MAX_PAGES_PER_RUN = 10;
 
 function valueOf(value: unknown): string {
   if (value == null) return "";
@@ -139,7 +140,7 @@ export async function syncBoampOpportunities(
   db: D1Database,
   now = new Date(),
   fetcher: typeof fetch = fetch,
-  maxPages = 2,
+  maxPages = BOAMP_MAX_PAGES_PER_RUN,
 ): Promise<{ status: "success" | "partial" | "locked"; pages_processed: number; notices_processed: number; cycle_completed: boolean }> {
   const database = db as unknown as BoampDatabase;
   const source = "BOAMP";
@@ -165,7 +166,7 @@ export async function syncBoampOpportunities(
       : boampWindow(now);
     let offset = Math.max(0, Number(state?.cursor || 0));
 
-    for (let page = 0; page < Math.max(1, Math.min(3, Math.floor(maxPages) || 2)); page += 1) {
+    for (let page = 0; page < Math.max(1, Math.min(BOAMP_MAX_PAGES_PER_RUN, Math.floor(maxPages) || BOAMP_MAX_PAGES_PER_RUN)); page += 1) {
       const url = new URL(BOAMP_API);
       url.searchParams.set("limit", String(BOAMP_PAGE_SIZE));
       url.searchParams.set("offset", String(offset));
