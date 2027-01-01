@@ -19,8 +19,5 @@ import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities, learnH
 import { historicalIntelligencePage } from "./historical-intelligence-page.ts";
 import { getHaicopOutcomeSummary, syncHaicopAwardResults } from "./haicop-results.ts";
 import { runGlobalProcurementCollectors } from "./global-collector.ts";
-import { syncBoampOpportunities } from "./boamp-ingestion.ts";
 
 export interface Env {
-  DB: D1Database;
-  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
