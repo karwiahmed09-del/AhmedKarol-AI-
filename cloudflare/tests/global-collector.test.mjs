@@ -5,7 +5,7 @@ import { runGlobalCollectorCycle, GLOBAL_PROCUREMENT_SOURCES } from "../src/glob
 test("registers the three implemented official procurement source connectors", () => {
   assert.deepEqual(
     GLOBAL_PROCUREMENT_SOURCES.map((source) => source.id),
-    ["TED", "WORLDBANK", "HAICOP"],
+    ["TED", "WORLDBANK", "HAICOP", "UK Find a Tender", "UK Contracts Finder"],
   );
   assert.ok(GLOBAL_PROCUREMENT_SOURCES.every((source) =>
     source.official_url.startsWith("https://") && source.country_coverage.length > 0));
@@ -27,17 +27,25 @@ test("isolates a failing source and continues successful country/portal collecto
       calls.push("WORLDBANK");
       return { status: "partial", pages_processed: 1, notices_processed: 7, date_completed: false };
     },
+    findTender: async () => {
+      calls.push("UK Find a Tender");
+      return { status: "success", pages_processed: 1, notices_processed: 3, cycle_completed: true };
+    },
+    contractsFinder: async () => {
+      calls.push("UK Contracts Finder");
+      return { status: "success", pages_processed: 1, notices_processed: 2, cycle_completed: true };
+    },
     closeExpired: async (source) => {
       expiryCalls.push(source);
       return 3;
     },
   }, new Date("2027-01-01T10:00:00.000Z"));
 
-  assert.deepEqual(calls.sort(), ["HAICOP", "TED", "WORLDBANK"]);
-  assert.deepEqual(expiryCalls, ["TED"]);
-  assert.equal(result.successful_sources, 2);
+  assert.deepEqual(calls.sort(), ["HAICOP", "TED", "WORLDBANK", "UK Contracts Finder", "UK Find a Tender"].sort());
+  assert.deepEqual(expiryCalls.sort(), ["TED", "UK Find a Tender", "UK Contracts Finder"].sort());
+  assert.equal(result.successful_sources, 4);
   assert.equal(result.failed_sources, 1);
-  assert.equal(result.notices_processed, 22);
+  assert.equal(result.notices_processed, 27);
   assert.equal(result.sources.find((source) => source.source === "HAICOP")?.status, "error");
   assert.match(result.sources.find((source) => source.source === "HAICOP")?.error ?? "", /522/);
 });
@@ -48,12 +56,14 @@ test("does not close expired notices until each source confirms a complete refre
     ted: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, cycle_completed: false }),
     haicop: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, latest_window_complete: true }),
     worldbank: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, date_completed: true }),
+    findTender: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, cycle_completed: true }),
+    contractsFinder: async () => ({ status: "success", pages_processed: 1, notices_processed: 5, cycle_completed: true }),
     closeExpired: async (source) => {
       expiryCalls.push(source);
       return 1;
     },
   });
-  assert.deepEqual(expiryCalls.sort(), ["HAICOP", "WORLDBANK"]);
+  assert.deepEqual(expiryCalls.sort(), ["HAICOP", "WORLDBANK", "UK Find a Tender", "UK Contracts Finder"].sort());
   assert.equal(result.failed_sources, 0);
-  assert.equal(result.notices_processed, 15);
+  assert.equal(result.notices_processed, 25);
 });
