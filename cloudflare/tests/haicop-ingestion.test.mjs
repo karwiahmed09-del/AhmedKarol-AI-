@@ -395,3 +395,83 @@ test("HAICOP checkpoints each successful page and resumes after a later page fai
     sqlite.close();
   }
 });
+
+test("HAICOP checkpoints each successful page and resumes after a later page failure", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const failedRunStarts = [];
+    const firstRunFetcher = async (url) => {
+      const start = Number(new URL(url).searchParams.get("start"));
+      failedRunStarts.push(start);
+      if (start === 200) return new Response("upstream unavailable", { status: 404 });
+      const items = Array.from({ length: 100 }, (_, index) =>
+        tender("Tender-" + (300000 - start - index)),
+      );
+      return Response.json({
+        authorized: true,
+        recordsTotal: 300,
+        recordsFiltered: 300,
+        data: items,
+      });
+    };
+
+    await assert.rejects(
+      syncHaicopOpportunities(
+        db,
+        new Date("2027-01-01T10:00:00Z"),
+        firstRunFetcher,
+        3,
+      ),
+      /HAICOP listing HTTP 404/,
+    );
+    assert.deepEqual(failedRunStarts, [0, 100, 200]);
+
+    const checkpoint = sqlite.prepare(
+      "SELECT next_offset,cycle_pages_processed,cycle_notices_processed,last_status,last_error " +
+      "FROM haicop_sync_state WHERE id=1",
+    ).get();
+    assert.equal(checkpoint.next_offset, 200);
+    assert.equal(checkpoint.cycle_pages_processed, 2);
+    assert.equal(checkpoint.cycle_notices_processed, 200);
+    assert.equal(checkpoint.last_status, "error");
+    assert.match(checkpoint.last_error, /404/);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS total FROM opportunities WHERE source='HAICOP'").get().total,
+      200,
+    );
+
+    const resumedStarts = [];
+    const resumeFetcher = async (url) => {
+      const start = Number(new URL(url).searchParams.get("start"));
+      resumedStarts.push(start);
+      const count = start === 200 ? 100 : 50;
+      const items = Array.from({ length: count }, (_, index) =>
+        tender("Tender-" + (300000 - start - index)),
+      );
+      return Response.json({
+        authorized: true,
+        recordsTotal: 250,
+        recordsFiltered: 250,
+        data: items,
+      });
+    };
+    const resumed = await syncHaicopOpportunities(
+      db,
+      new Date("2027-01-02T10:00:00Z"),
+      resumeFetcher,
+      2,
+    );
+    assert.deepEqual(resumedStarts, [200, 300]);
+    assert.equal(resumed.status, "success");
+    assert.equal(resumed.pages_processed, 2);
+    assert.equal(resumed.notices_processed, 150);
+    assert.equal(resumed.next_offset, 0);
+    assert.equal(resumed.latest_window_complete, true);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS total FROM opportunities WHERE source='HAICOP'").get().total,
+      250,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
