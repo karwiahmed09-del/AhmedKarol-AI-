@@ -56,6 +56,13 @@ test("normalizes a public TUNEPS notice without retaining staff names or encrypt
   assert.doesNotMatch(result?.summary ?? "", /Must not be stored|encrypted-certificate/);
 });
 
+test("decodes one HTML entity layer without turning escaped markup into markup", () => {
+  const result = normalizeTunepsOpportunity(notice(136078, {
+    bidNmFr: "Texte &amp;lt;script&amp;gt; non interprété",
+  }));
+  assert.equal(result?.title, "Texte &lt;script&gt; non interprété");
+});
+
 test("classifies expired or unpublished TUNEPS notices conservatively", () => {
   const now = new Date("2027-02-01T12:00:00Z");
   const expired = normalizeTunepsOpportunity(notice(1, {
