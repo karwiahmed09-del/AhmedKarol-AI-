@@ -540,16 +540,24 @@ export default {
     // A dedicated hourly development trigger advances only the HAICOP
     // historical importer; it never launches the other source collectors.
     if (controller.cron === "15 * * * *") {
+      let syncError: string | null = null;
+      const syncPromise = syncHaicopAwardResults(env.DB).catch((error) => {
+        syncError = String(error).slice(0, 700);
+        console.error("HAICOP award results sync failed; continuing outcome learning", error);
+        return null;
+      });
       ctx.waitUntil(
-        syncHaicopAwardResults(env.DB).then(async (sync) => {
+        syncPromise.then(async (sync) => {
+          // Outcome learning must continue even when HAICOP's live catalogue is
+          // unavailable; the detail backfill may already have enriched D1 rows.
           const learning = await learnHistoricalOutcomes(env.DB);
           console.log(JSON.stringify({
             event: "haicop_award_results_incremental_cycle",
-            ...sync,
+            sync: sync ?? { status: "error", error: syncError },
             outcome_learning: learning,
           }));
         }).catch((error) => {
-          console.error("HAICOP award results incremental cycle failed", error);
+          console.error("HAICOP outcome learning failed", error);
         }),
       );
       return;
