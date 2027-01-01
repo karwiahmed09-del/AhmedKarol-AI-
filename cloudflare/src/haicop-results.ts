@@ -280,6 +280,59 @@ async function fetchAwardResult(
   return parsed;
 }
 
+async function enrichExistingAwardDetails(
+  db: HaicopResultsDatabase,
+  fetcher: typeof fetch,
+  verifiedAt: string,
+  limit = 4,
+): Promise<{ processed: number; errors: number }> {
+  const pending = await db.prepare(`
+    SELECT result_id, tender_source_id
+    FROM haicop_award_results
+    WHERE detail_checked_at IS NULL
+      AND (
+        (outcome = 'awarded' AND (awardee IS NULL OR amount_ht IS NULL OR amount_ttc IS NULL))
+        OR (outcome IN ('unsuccessful','cancelled') AND reason IS NULL)
+      )
+    ORDER BY publication_date DESC, result_id DESC
+    LIMIT ?
+  `).bind(limit).all<{ result_id: string; tender_source_id: string }>();
+
+  const updates: Bound[] = [];
+  let errors = 0;
+  for (let offset = 0; offset < pending.results.length; offset += 4) {
+    const group = pending.results.slice(offset, offset + 4);
+    const enriched = await Promise.allSettled(group.map((row) =>
+      fetchAwardResult(fetcher, {
+        id: row.result_id,
+        lot: { TenderID: row.tender_source_id },
+      }, verifiedAt),
+    ));
+    for (const item of enriched) {
+      if (item.status === "rejected") {
+        errors++;
+        continue;
+      }
+      const result = item.value;
+      updates.push(db.prepare(`
+        UPDATE haicop_award_results
+        SET amount_ht=COALESCE(?,amount_ht),
+            amount_ttc=COALESCE(?,amount_ttc),
+            currency=COALESCE(?,currency),
+            awardee=COALESCE(?,awardee),
+            reason=COALESCE(?,reason),
+            detail_checked_at=?
+        WHERE result_id=?
+      `).bind(
+        result.amount_ht, result.amount_ttc, result.currency,
+        result.awardee, result.reason, verifiedAt, result.result_id,
+      ));
+    }
+  }
+  if (updates.length) await db.batch(updates);
+  return { processed: updates.length, errors };
+}
+
 export interface HaicopResultsSyncResult {
   status: "success" | "locked";
   records_processed: number;
@@ -287,6 +340,8 @@ export interface HaicopResultsSyncResult {
   next_offset: number;
   invalid_rows_skipped?: number;
   detail_errors?: number;
+  detail_backfill_processed?: number;
+  detail_backfill_errors?: number;
 }
 
 export async function syncHaicopAwardResults(
@@ -312,6 +367,9 @@ export async function syncHaicopAwardResults(
     const state = await db.prepare("SELECT next_offset FROM haicop_results_sync_state WHERE id=1")
       .bind().first<{ next_offset: number }>();
     const start = Math.max(0, Number(state?.next_offset || 0));
+    // Continue enriching already-imported public results even when the catalogue
+    // endpoint is temporarily unavailable. Keep each hourly run to four details.
+    const detailBackfill = await enrichExistingAwardDetails(db, fetcher, startedAt, 4);
     const listing = await fetchResultsPage(fetcher, start, limit);
     const total = Math.max(0, Number(listing.recordsFiltered || 0));
     const verifiedAt = now.toISOString();
@@ -390,6 +448,8 @@ export async function syncHaicopAwardResults(
       next_offset: nextOffset,
       ...(invalidRowsSkipped ? { invalid_rows_skipped: invalidRowsSkipped } : {}),
       ...(detailErrors ? { detail_errors: detailErrors } : {}),
+      ...(detailBackfill.processed ? { detail_backfill_processed: detailBackfill.processed } : {}),
+      ...(detailBackfill.errors ? { detail_backfill_errors: detailBackfill.errors } : {}),
     };
   } catch (error) {
     await db.prepare(`
