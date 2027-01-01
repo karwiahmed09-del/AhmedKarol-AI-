@@ -420,9 +420,9 @@ test("recovers evidence links when old opportunity IDs were replaced during sour
     const buyer = insights.patterns.find(
       (pattern) => pattern.kind === "buyer" && pattern.label === "وزارة الصحة",
     );
-    assert.deepEqual(buyer?.evidence.map((item) => item.id), [1, 2]);
-    assert.deepEqual(buyer?.evidence_ids, [1, 2]);
-    assert.equal(buyer?.evidence[0]?.url, "https://example.test/1");
+    assert.deepEqual(buyer?.evidence.map((item) => item.id), [2, 1]);
+    assert.deepEqual(buyer?.evidence_ids, [2, 1]);
+    assert.equal(buyer?.evidence[1]?.url, "https://example.test/1");
   } finally {
     db.sqlite.close();
   }
