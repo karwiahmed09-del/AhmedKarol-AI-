@@ -15,34 +15,33 @@ test("parses bilingual award CSV with quoted commas, escaped quotes and embedded
   assert.equal(rows[0]["awardDescription-descriptionAttribution-eng"], 'Line one\nLine two with "quotes"');
 });
 
-test("normalizes verified active awards and preserves supplier, actual value and solicitation evidence", () => {
+test("normalizes a real official award row and preserves supplier, actual value and solicitation evidence", () => {
   const award = normalizeCanadaBuysAward({
-    "referenceNumber-numeroReference": "CW2475081",
+    "referenceNumber-numeroReference": "MX-444148990616",
     "amendmentNumber-numeroModification": "000",
-    "title-titre-eng": "Aircraft landing gear maintenance",
+    "title-titre-eng": "Outplacement Career Transition Services",
     "awardStatus-attributionStatut-eng": "Active",
-    "contractAwardDate-dateAttributionContrat": "2026-12-01",
-    "publicationDate-datePublication": "2026-12-03",
-    "contractingEntityName-nomEntitContractante-eng": "Department of National Defence",
-    "procurementCategory-categorieApprovisionnement": "SRV",
-    "regionsOfDelivery-regionsLivraison-eng": "*Ontario",
-    "supplierLegalName-nomLegalFournisseur-eng": "Example Aviation Ltd.",
+    "contractAwardDate-dateAttributionContrat": "2026-09-01",
+    "publicationDate-datePublication": "2026-09-02",
+    "contractingEntityName-nomEntitContractante-eng": "Export Development Canada - EDC",
+    "procurementCategory-categorieApprovisionnement": "*SRV",
+    "supplierLegalName-nomLegalFournisseur-eng": "Lee Hecht Harrison Knightsbridge Corp.",
     "totalContractValue-valeurTotaleContrat": "0.00",
-    "contractAmount-montantContrat": "642405.00",
+    "contractAmount-montantContrat": "500000.00",
     "contractCurrency-contratMonnaie": "CAD",
-    "solicitationNumber-numeroSollicitation": "WS5957954632",
-    "contractNumber-numeroContrat": "CW2475081",
-    "awardDescription-descriptionAttribution-eng": "Maintenance and repair services.",
+    "solicitationNumber-numeroSollicitation": "26-004",
+    "awardDescription-descriptionAttribution-eng": "Provision of bilingual Outplacement Career Transition Services.",
   });
-  assert.equal(award?.source_id, "CW2475081-amendment-000");
+  assert.equal(award?.source_id, "MX-444148990616-amendment-000");
   assert.equal(award?.status, "completed");
-  assert.equal(award?.buyer, "Department of National Defence");
-  assert.equal(award?.region, "Canada · *Ontario");
-  assert.equal(award?.published_at, "2026-12-01");
-  assert.match(award?.summary ?? "", /Example Aviation Ltd\./);
-  assert.match(award?.summary ?? "", /642405\.00 CAD/);
-  assert.match(award?.summary ?? "", /WS5957954632/);
-  assert.equal(award?.url, "https://canadabuys.canada.ca/en/tender-opportunities/award-notice/CW2475081");
+  assert.equal(award?.buyer, "Export Development Canada - EDC");
+  assert.equal(award?.category, "SRV");
+  assert.equal(award?.region, "Canada");
+  assert.equal(award?.published_at, "2026-09-01");
+  assert.match(award?.summary ?? "", /Lee Hecht Harrison Knightsbridge Corp\./);
+  assert.match(award?.summary ?? "", /500000\.00 CAD/);
+  assert.match(award?.summary ?? "", /26-004/);
+  assert.equal(award?.url, "https://canadabuys.canada.ca/en/tender-opportunities/award-notice/MX-444148990616");
 });
 
 test("classifies cancelled awards as closed and expired awards as completed", () => {
