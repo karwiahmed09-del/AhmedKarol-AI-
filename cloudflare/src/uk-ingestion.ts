@@ -179,8 +179,9 @@ async function fetchJson(fetcher: typeof fetch, url: string): Promise<Record<str
   });
   if (!response.ok) throw new Error("UK procurement source HTTP " + response.status);
   const payload = await response.json() as unknown;
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("UK procurement source returned invalid JSON");
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      !Array.isArray((payload as Record<string, unknown>).releases)) {
+    throw new Error("UK procurement source returned an invalid releases collection");
   }
   return payload as Record<string, unknown>;
 }
