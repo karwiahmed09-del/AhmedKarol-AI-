@@ -20,6 +20,10 @@ const detailBackfillMigration = readFileSync(
   new URL("../migrations/0021_haicop_award_detail_backfill.sql", import.meta.url),
   "utf8",
 );
+const normalizeAwardForeignKeyMigration = readFileSync(
+  new URL("../migrations/0022_normalize_haicop_award_foreign_key.sql", import.meta.url),
+  "utf8",
+);
 
 function makeDetail({ tender, category, reason = "", amount = "", winner = "" }) {
   const rows = [
@@ -44,6 +48,7 @@ function database() {
   sqlite.exec(migration);
   sqlite.exec(outcomeMigration);
   sqlite.exec(detailBackfillMigration);
+  sqlite.exec(normalizeAwardForeignKeyMigration);
   const db = {
     sqlite,
     prepare(sql) {
