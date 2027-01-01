@@ -312,6 +312,12 @@ async function enrichExistingAwardDetails(
     for (const item of enriched) {
       if (item.status === "rejected") {
         errors++;
+        const reason = item.reason instanceof Error ? item.reason.message : String(item.reason);
+        console.warn(JSON.stringify({
+          event: "haicop_award_detail_backfill_failed",
+          result_id: group[enriched.indexOf(item)]?.result_id ?? "unknown",
+          error: reason.slice(0, 240),
+        }));
         continue;
       }
       const result = item.value;
