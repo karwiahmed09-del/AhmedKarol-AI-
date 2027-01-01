@@ -67,7 +67,7 @@ jobs:
             | tee /tmp/bidlens-health.json
           grep -q '"status":"ok"' /tmp/bidlens-health.json
 
-      - name: Smoke-test live tender analysis and evidence validation
+      - name: Verify unauthenticated JSON tender analysis is rejected
         if: github.ref == 'refs/heads/main'
         run: |
           node --input-type=module <<'NODE'
@@ -76,32 +76,21 @@ jobs:
             "آخر أجل لقبول العروض: 2027-02-15.",
             "يجب على المشارك تقديم نسخة من السجل التجاري.",
             "يلتزم العارض بتقديم ضمان مؤقت."
-          ].join("\n");
+          ].join("\\n");
           const response = await fetch("https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/api/tools/tender-analysis", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Accept": "application/json" },
-            body: JSON.stringify({ file_name: "live-smoke-test.txt", text: source })
+            body: JSON.stringify({ file_name: "anonymous-smoke-test.txt", text: source })
           });
-          if (!response.ok) {
-            throw new Error("Tender analysis returned HTTP " + response.status + ": " + await response.text());
-          }
           const payload = await response.json();
-          if (payload.persistence !== "not_stored") throw new Error("Live smoke test expected stateless processing");
-          if (payload.data?.deadline !== "2027-02-15") throw new Error("Tender deadline was not extracted correctly");
-          const requirements = payload.data?.requirements;
-          if (!Array.isArray(requirements) || requirements.length < 2) throw new Error("Expected at least two extracted requirements");
-          for (const item of requirements) {
-            const excerpt = item.evidence?.excerpt;
-            if (typeof excerpt !== "string" || !source.includes(excerpt)) {
-              throw new Error("A returned requirement has no exact source-backed evidence");
-            }
+          if (response.status !== 401 || payload.error !== "Authentication required") {
+            throw new Error("Expected anonymous JSON tender analysis to be rejected with HTTP 401; received HTTP " + response.status + ": " + JSON.stringify(payload));
           }
           console.log(JSON.stringify({
             status: "ok",
-            deadline: payload.data.deadline,
-            requirements: requirements.length,
-            evidenceValidated: true,
-            persistence: payload.persistence
+            anonymousAnalysis: "rejected",
+            httpStatus: response.status,
+            authenticationGuard: "verified"
           }));
           NODE
 
