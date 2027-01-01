@@ -63,7 +63,7 @@ test("sends scanned PDF bytes to Cloudflare Clairic and accepts usable transcrip
 });
 
 test("requires explicit sequential page markers for OCR provenance", async () => {
-  const valid = "[PAGE 1]\\nنص الصفحة الأولى يحتوي على شروط المشاركة والضمانات.\\n[PAGE 2]\\nنص الصفحة الثانية يحتوي على آخر أجل.";
+  const valid = "[PAGE 1]\nنص الصفحة الأولى يحتوي على شروط المشاركة والضمانات.\n[PAGE 2]\nنص الصفحة الثانية يحتوي على آخر أجل.";
   const result = await transcribeScannedPdfWithCloudflare(
     new Uint8Array([1, 2, 3]), "two-pages.pdf", 2,
     { async run() { return { answers: { transcription: { value: valid } }, truncated: false }; } },
@@ -72,14 +72,14 @@ test("requires explicit sequential page markers for OCR provenance", async () =>
   await assert.rejects(
     () => transcribeScannedPdfWithCloudflare(
       new Uint8Array([1, 2, 3]), "two-pages.pdf", 2,
-      { async run() { return { answers: { transcription: { value: "[PAGE 1]\\nنص الصفحة الأولى والصفحة الثانية مفقودة." } }, truncated: false }; } },
+      { async run() { return { answers: { transcription: { value: "[PAGE 1]\nنص الصفحة الأولى والصفحة الثانية مفقودة." } }, truncated: false }; } },
     ),
     /SCANNED_PDF_OCR_PAGE_BOUNDARIES_MISSING/,
   );
   await assert.rejects(
     () => transcribeScannedPdfWithCloudflare(
       new Uint8Array([1, 2, 3]), "two-pages.pdf", 2,
-      { async run() { return { answers: { transcription: { value: "[PAGE 1]\\nنص الصفحة الأولى.\\n[PAGE 1]\\nتكرار غير صحيح للصفحة الأولى." } }, truncated: false }; } },
+      { async run() { return { answers: { transcription: { value: "[PAGE 1]\nنص الصفحة الأولى.\n[PAGE 1]\nتكرار غير صحيح للصفحة الأولى." } }, truncated: false }; } },
     ),
     /SCANNED_PDF_OCR_PAGE_BOUNDARIES_MISSING/,
   );
