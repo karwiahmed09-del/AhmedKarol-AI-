@@ -175,6 +175,46 @@ test("retries a transient HAICOP 522 gateway failure before importing the page",
   }
 });
 
+test("retries HAICOP 523 and honors a short Retry-After before importing", async () => {
+  const db = database();
+  try {
+    let listingCalls = 0;
+    const fetcher = async (url) => {
+      if (url.includes("/fr/resultats?")) {
+        listingCalls++;
+        if (listingCalls === 1) {
+          return new Response("origin unavailable", {
+            status: 523,
+            headers: { "Retry-After": "0.001" },
+          });
+        }
+        return Response.json({
+          authorized: true,
+          recordsTotal: 1,
+          recordsFiltered: 1,
+          data: [{ id: "Award-523", award_category: 157, lot: { TenderID: "Tender-523" } }],
+        });
+      }
+      return new Response("detail temporarily unavailable", { status: 503 });
+    };
+    const result = await syncHaicopAwardResults(
+      db,
+      new Date("2027-01-01T10:15:00Z"),
+      fetcher,
+      1,
+    );
+    assert.equal(listingCalls, 2);
+    assert.equal(result.status, "success");
+    assert.equal(result.records_processed, 1);
+    assert.equal(
+      db.sqlite.prepare("SELECT outcome FROM haicop_award_results WHERE result_id='Award-523'").get().outcome,
+      "awarded",
+    );
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("does not retry a permanent HAICOP listing HTTP 404 response", async () => {
   const db = database();
   try {
