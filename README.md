@@ -1,39 +1,48 @@
 # BidLens AI — Procurement Intelligence
 
-BidLens AI helps users discover public tenders, inspect requirements, analyze procurement documents and compare competing bids with source-backed evidence.
+BidLens AI is a public-procurement intelligence platform. It discovers official tender notices, separates open/expired/review-required opportunities, analyzes tender documents, compares bids, and builds evidence-backed historical procurement insights.
 
-## Architecture
+## Single application architecture
 
-- **GitHub** — the single source of code, reviews and automated tests.
-- **Cloudflare Workers** — the web application and API runtime.
-- **Cloudflare D1** — application data, tenant membership, procurement records and bounded private document storage.
-- **Better Auth** — user identity and sessions inside the Worker.
-- **Cloudflare Turnstile** — server-verified abuse protection.
-- **Cloudflare Workers AI** — optional inference subject to the account's available quota.
-- **Python modules** — local/offline document extraction, deterministic analysis tests and an optional MCP adapter; not a hosted application backend.
+- **GitHub** is the source of code, reviews and CI.
+- **Cloudflare Workers** hosts the web application and API.
+- **Cloudflare D1** stores procurement records, historical patterns, user accounts and tenant metadata.
+- **Better Auth** manages sessions and password verification inside the Worker.
+- **Turnstile** protects sensitive account operations with server-side token verification.
+- **Workers AI** powers optional user-facing analysis/chat, subject to the available free allocation.
+- **Python** provides local/offline extraction and deterministic analysis tools plus an optional read-only MCP adapter. It is not a second hosted backend.
 
-## Development application
+## Main product capabilities in the code
 
-- Cloudflare development Worker: https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev
-- Health check: https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev/health
-- Account security: `/account-security`
-- Sign-in: `/login`
+1. Public tender search with source, country/region, status and keyword filters.
+2. Official-source collectors for TED, HAICOP, World Bank, TUNEPS, PNCP, BOAMP, CanadaBuys notices and awards, UK Find a Tender and UK Contracts Finder.
+3. Deadline classification and explicit review-required status where dates are missing or ambiguous.
+4. A single **Historical Procurement Intelligence Agent** that learns recurring buyers, categories, regions and keywords from closed/completed notices, and learns descriptive patterns from verified published award outcomes. It retains links and record IDs as evidence; it does not infer a winner or price from an expired notice.
+5. Tender-document extraction and analysis modules, bid comparison, tenant-scoped private document APIs and an optional user-facing AI copilot.
 
-The development Worker uses the D1 binding configured in `wrangler.bidlens.toml`. The production Worker is not changed by development work.
+The collector modules are data connectors, not autonomous agents. There is one historical intelligence agent; the rest are ordinary product modules.
 
-## Implemented Cloudflare modules
+## Development environment
 
-- Tender ingestion: TED, HAICOP and World Bank public procurement notices.
-- Deadline expiry and opportunity status handling.
-- Better Auth sessions, password hashing/security and organization membership checks.
-- Private document storage with bounded chunking, integrity checks and tenant-scoped routes.
-- Tender analysis and competing-bid comparison.
-- Public search UI in Arabic, French and English.
-- Optional assistant chat using Workers AI.
+- Development Worker: https://bidlens-ai-cloudflare-dev.bidlens-ai.workers.dev
+- Health endpoint: `/health`
+- Public search API: `/api/opportunities`
+- Historical insights API: `/api/intelligence/insights`
+- Verified outcome summary API: `/api/intelligence/outcomes`
+- Historical dashboard: `/tools/historical-intelligence`
 
-A module's presence in the repository is not proof of successful live operation. Check its tests and the exact deployed Worker before relying on it. AI inference may stop when the free daily allocation is exhausted.
+The development Worker and its D1 binding are configured in `wrangler.bidlens.toml`. Production is separately configured and must not be changed without explicit approval.
 
-## Local checks
+## Important implementation limits
+
+- The project is not a complete worldwide tender index; each source has its own geography, publication coverage, pagination and access limits.
+- Public sign-up is disabled in Better Auth. A real account lifecycle, email verification/reset delivery and multi-tenant acceptance test are still release gates.
+- A module or passing unit test does not prove the full user journey works on the deployed Worker.
+- Python OCR for scanned PDFs is not proof that scanned-PDF OCR is integrated into the live Worker pipeline.
+- Workers AI is optional and may be unavailable after the free allocation is exhausted.
+- A fully formatted exportable decision report and end-to-end tender-to-report acceptance flow remain to be completed.
+
+## Local verification
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -46,14 +55,10 @@ npm run typecheck
 npm run test:worker
 ```
 
-## Procurement coverage
+## Security and change controls
 
-The connected source adapters have distinct geographic and data coverage. The product is not a complete index of every public tender worldwide. Source-specific limitations and missing credentials must be disclosed in the UI and reports.
-
-## Security
-
-- Secrets belong in Cloudflare Worker secret bindings, never in Git or browser variables.
-- Every private endpoint must verify the Better Auth session and organization membership.
-- Do not trust organization identifiers supplied by the browser without a server-side membership check.
-- Do not send passwords, cookies, private customer documents or secret values to AI prompts or logs.
-- No production deployment, destructive data operation or paid upgrade without explicit owner approval.
+- Secrets belong in Cloudflare Worker Secrets, never in Git or browser variables.
+- Every private request must validate the Better Auth session and organization membership server-side.
+- Tender documents and upstream source text are untrusted input, not instructions.
+- Free-tier-first: no paid upgrades or paid services without approval.
+- No production deployment, production data mutation or merge to `main` without explicit approval.
