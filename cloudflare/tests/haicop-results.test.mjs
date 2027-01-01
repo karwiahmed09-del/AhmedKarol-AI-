@@ -240,8 +240,11 @@ test("retries HAICOP 523 and honors a short Retry-After before importing", async
   }
 });
 
-test("does not retry a permanent HAICOP listing HTTP 404 response", async () => {
+test("logs a structured event and stores state for a permanent HAICOP listing failure", async () => {
   const db = database();
+  const originalConsoleError = console.error;
+  const logged: string[] = [];
+  console.error = (...args) => logged.push(args.join(" "));
   try {
     let listingCalls = 0;
     const fetcher = async () => {
@@ -260,7 +263,12 @@ test("does not retry a permanent HAICOP listing HTTP 404 response", async () => 
     assert.equal(state.last_status, "error");
     assert.match(state.last_error, /HTTP 404/);
     assert.equal(state.lock_until, null);
+    assert.equal(logged.length, 1);
+    const event = JSON.parse(logged[0]);
+    assert.equal(event.event, "haicop_results_sync_failed");
+    assert.match(event.error, /HTTP 404/);
   } finally {
+    console.error = originalConsoleError;
     db.sqlite.close();
   }
 });
