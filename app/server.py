@@ -61,7 +61,7 @@ def list_supported_sources() -> list[dict]:
         {"name": "PNCP", "coverage": "Brazil", "integration_status": "Cloudflare Worker connector", "url": "https://pncp.gov.br/"},
         {"name": "BOAMP", "coverage": "France", "integration_status": "Cloudflare Worker connector", "url": "https://www.boamp.fr/"},
         {"name": "CanadaBuys", "coverage": "Canadian federal tender notices", "integration_status": "Cloudflare Worker connector", "url": "https://canadabuys.canada.ca/en/tender-opportunities"},
-        {"name": "CanadaBuys Awards", "coverage": "Published Canadian federal award notices", "integration_status": "Cloudflare Worker connector", "url": "https://open.canada.ca/data/en/dataset/a1acb126-9ce8-40a9-b889-5da2b1dd20cb"},
+        {"name": "CanadaBuys Awards", "coverage": "Published Canadian federal award notices", "integration_status": "Cloudflare Worker connector", "url": "https://canadabuys.canada.ca/en/tender-opportunities/award-notice/"},
         {"name": "UK Find a Tender", "coverage": "United Kingdom", "integration_status": "Cloudflare Worker connector", "url": "https://www.find-tender.service.gov.uk/"},
         {"name": "UK Contracts Finder", "coverage": "United Kingdom", "integration_status": "Cloudflare Worker connector", "url": "https://www.contractsfinder.service.gov.uk/"},
     ]
