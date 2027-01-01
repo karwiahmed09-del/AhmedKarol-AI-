@@ -39,3 +39,13 @@ test("private document API rejects untrusted preflight origins", async () => {
   assert.equal(response.status, 403);
   assert.equal(response.headers.get("access-control-allow-origin"), null);
 });
+
+
+test("retired autonomous-agent inference endpoint is not exposed", async () => {
+  const response = await worker.fetch(
+    new Request("https://worker.test/__internal/agent-inference", { method: "POST" }),
+    {},
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 404);
+});
