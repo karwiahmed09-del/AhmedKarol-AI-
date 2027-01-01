@@ -40,5 +40,5 @@ test("classifies awarded, cancelled, expired and ambiguous OCDS notices conserva
 
 test("rejects notices without a stable ID or title", () => {
   assert.equal(normalizeOcdsNotice({ id: "x", tender: { title: "" } }, "UK Find a Tender"), null);
-  assert.equal(normalizeOcdsNotice({ tender: { id: "x", title: "Missing release id" } }, "UK Find a Tender"), null);
+  assert.equal(normalizeOcdsNotice({ tender: { title: "Missing stable identifier" } }, "UK Find a Tender"), null);
 });
