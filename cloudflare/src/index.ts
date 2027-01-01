@@ -423,6 +423,10 @@ export default {
           "SELECT last_status, last_started_at, last_finished_at, last_sync_at, " +
           "pages_processed, notices_processed, total_available FROM haicop_sync_state WHERE id = 1"
         ).first();
+        const haicopResultsSync = await env.DB.prepare(
+          "SELECT next_offset, total_available, last_run_at, last_status, last_error, lock_until " +
+          "FROM haicop_results_sync_state WHERE id = 1"
+        ).first();
         const worldBankSync = await env.DB.prepare(
           "SELECT sync_date, next_offset, last_status, last_started_at, last_finished_at, " +
           "pages_processed, notices_processed FROM worldbank_sync_state WHERE id = 1"
@@ -438,6 +442,7 @@ export default {
           runtime: "cloudflare-workers",
           ted_sync: sync ?? { last_status: "not_initialized" },
           haicop_sync: haicopSync ?? { last_status: "not_initialized" },
+          haicop_results_sync: haicopResultsSync ?? { last_status: "not_initialized" },
           worldbank_sync: worldBankSync ?? { last_status: "not_initialized" },
           global_sources: globalSources.results ?? [],
         });
