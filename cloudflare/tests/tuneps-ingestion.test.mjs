@@ -118,6 +118,25 @@ test("fetches the newest TUNEPS pages with the public date-window POST contract"
   assert.ok(db.batches[0].every((statement) => statement.values[0] === "TUNEPS"));
 });
 
+test("continues TUNEPS pagination without gaps when the API caps pages below 50", async () => {
+  const db = mockDatabase();
+  const offsets = [];
+  const result = await syncTunepsOpportunities(
+    db,
+    new Date("2027-01-01T12:00:00.000Z"),
+    async (_url, init) => {
+      const payload = JSON.parse(init?.body ?? "{}");
+      offsets.push(payload.pagination.offSet);
+      const data = Array.from({ length: 10 }, (_, i) => notice(payload.pagination.offSet + i + 1));
+      return Response.json({ code: "200", payload: { total: 100, data } });
+    },
+  );
+  assert.deepEqual(offsets, [0, 10, 20]);
+  assert.equal(result.pages_processed, 3);
+  assert.equal(result.notices_processed, 30);
+  assert.equal(result.latest_window_complete, false);
+});
+
 test("marks the TUNEPS latest window partial when more than three pages exist", async () => {
   const db = mockDatabase();
   const result = await syncTunepsOpportunities(
