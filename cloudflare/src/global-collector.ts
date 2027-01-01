@@ -4,6 +4,7 @@ import { syncHaicopOpportunities } from "./haicop-ingestion.ts";
 import { syncWorldBankOpportunities } from "./worldbank-ingestion.ts";
 import { syncFindTenderOpportunities, syncContractsFinderOpportunities } from "./uk-ingestion.ts";
 import { syncBoampOpportunities } from "./boamp-ingestion.ts";
+import { syncCanadaBuysOpportunities } from "./canadabuys-ingestion.ts";
 
 export const GLOBAL_PROCUREMENT_SOURCES = [
   {
@@ -23,6 +24,12 @@ export const GLOBAL_PROCUREMENT_SOURCES = [
     name: "Tunisian Public Procurement Portal",
     country_coverage: "Tunisia",
     official_url: "https://www.marchespublics.gov.tn/",
+  },
+  {
+    id: "CanadaBuys",
+    name: "CanadaBuys Federal Tender Notices",
+    country_coverage: "Canada — federal procurement entities",
+    official_url: "https://canadabuys.canada.ca/en/tender-opportunities",
   },
   {
     id: "BOAMP",
@@ -71,6 +78,7 @@ export interface GlobalCollectorDependencies {
   findTender: () => Promise<CollectorAdapterResult>;
   contractsFinder: () => Promise<CollectorAdapterResult>;
   boamp: () => Promise<CollectorAdapterResult>;
+  canadaBuys: () => Promise<CollectorAdapterResult>;
   closeExpired: (source: GlobalCollectorSource, now: Date) => Promise<number>;
 }
 
@@ -101,6 +109,7 @@ export async function runGlobalCollectorCycle(
     { source: "HAICOP", run: dependencies.haicop, isComplete: (result) => result.latest_window_complete === true },
     { source: "WORLDBANK", run: dependencies.worldbank, isComplete: (result) => result.date_completed === true },
     { source: "BOAMP", run: dependencies.boamp, isComplete: (result) => result.cycle_completed === true },
+    { source: "CanadaBuys", run: dependencies.canadaBuys, isComplete: (result) => result.cycle_completed === true },
     { source: "UK Find a Tender", run: dependencies.findTender, isComplete: (result) => result.cycle_completed === true },
     { source: "UK Contracts Finder", run: dependencies.contractsFinder, isComplete: (result) => result.cycle_completed === true },
   ];
@@ -168,6 +177,7 @@ export async function runGlobalProcurementCollectors(
     findTender: () => syncFindTenderOpportunities(db, now),
     contractsFinder: () => syncContractsFinderOpportunities(db, now),
     boamp: () => syncBoampOpportunities(db, now),
+    canadaBuys: () => syncCanadaBuysOpportunities(db, now),
     closeExpired: (source, at) => closeExpiredOpportunities(db, at, source),
   }, now);
 }
