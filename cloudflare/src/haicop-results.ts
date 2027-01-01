@@ -222,7 +222,7 @@ async function fetchResultsPage(fetcher: typeof fetch, start: number, length: nu
       lastError = new Error("HAICOP results listing HTTP " + response.status);
     } catch (error) {
       lastError = error;
-      if (attempt === 2 || (error instanceof Error && /^HAICOP results listing HTTP (?!408|425|429|500|502|503|504|522|524)\\d+/.test(error.message))) {
+      if (attempt === 2 || (error instanceof Error && /^HAICOP results listing HTTP (?!408|425|429|500|502|503|504|522|524)\d+/.test(error.message))) {
         throw error;
       }
     }
