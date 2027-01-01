@@ -106,7 +106,7 @@ test("writes CanadaBuys award supplier and amount into dedicated D1 columns", as
   const csv = [
     "referenceNumber-numeroReference,title-titre-eng,awardStatus-attributionStatut-eng,contractAwardDate-dateAttributionContrat,supplierLegalName-nomLegalFournisseur-eng,totalContractValue-valeurTotaleContrat,contractAmount-montantContrat,contractCurrency-contratMonnaie",
     "CB-STRUCTURED,Medical equipment supply,Active,2026-12-01,Example Medical Ltd,0.00,125000.00,CAD",
-  ].join("\\n");
+  ].join("\n");
   const { syncCanadaBuysAwards } = await import("../src/canadabuys-awards-ingestion.ts");
   const result = await syncCanadaBuysAwards(
     db,
@@ -117,5 +117,6 @@ test("writes CanadaBuys award supplier and amount into dedicated D1 columns", as
   assert.equal(result.notices_processed, 1);
   assert.equal(writes.length, 1);
   assert.match(writes[0].sql, /awardee,award_amount,award_currency/);
+  assert.equal(writes[0].values.length, 13);
   assert.deepEqual(writes[0].values.slice(-3), ["Example Medical Ltd", "125000.00", "CAD"]);
 });
