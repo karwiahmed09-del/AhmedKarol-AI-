@@ -103,6 +103,9 @@ export function normalizePncpOpportunity(
   const region = [state, municipality].filter(Boolean).join(" - ");
   const modality = text(item.modalidadeNome);
   const title = text(item.objetoCompra) || "Brazil public procurement " + sourceId;
+  const pncpUrl = pncpDetailUrl(sourceId);
+  const originUrl = text(item.linkSistemaOrigem);
+  const originalUrl = /^https:\/\//i.test(originUrl) ? originUrl : pncpUrl;
   const estimate = text(item.valorTotalEstimado);
   const summary = [
     "Brazil National Public Procurement Portal (PNCP) public notice.",
@@ -111,7 +114,8 @@ export function normalizePncpOpportunity(
     text(item.numeroCompra) ? "Procurement number: " + text(item.numeroCompra) + "." : "",
     text(item.processo) ? "Process: " + text(item.processo) + "." : "",
     text(item.informacaoComplementar) ? "Additional information: " + text(item.informacaoComplementar) : "",
-    /^https:\/\//i.test(text(item.linkSistemaOrigem)) ? "Origin portal: " + text(item.linkSistemaOrigem) : "",
+    "PNCP record: " + pncpUrl,
+    /^https:\/\//i.test(originUrl) ? "Origin portal: " + originUrl : "",
   ].filter(Boolean).join(" ").slice(0, 4000);
 
   return {
@@ -126,7 +130,7 @@ export function normalizePncpOpportunity(
     estimated_value: estimate && Number.isFinite(Number(estimate)) && Number(estimate) > 0
       ? "BRL " + estimate
       : "",
-    url: pncpDetailUrl(sourceId),
+    url: originalUrl,
     summary,
     status,
   };
