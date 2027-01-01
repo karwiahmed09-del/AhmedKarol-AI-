@@ -52,28 +52,19 @@ def project_status() -> dict:
 
 @mcp.tool()
 def list_supported_sources() -> list[dict]:
-    """List procurement sources implemented in the Cloudflare Worker."""
+    """List official procurement connectors implemented in the Cloudflare Worker."""
     return [
-        {
-            "name": "TED",
-            "coverage": "European Union",
-            "integration_status": "Cloudflare Worker connector",
-            "url": "https://ted.europa.eu/",
-        },
-        {
-            "name": "HAICOP",
-            "coverage": "Tunisia",
-            "integration_status": "Cloudflare Worker connector; source access limitations apply",
-            "url": "https://www.marchespublics.gov.tn/",
-        },
-        {
-            "name": "World Bank Procurement Notices",
-            "coverage": "World Bank-financed procurement",
-            "integration_status": "Cloudflare Worker connector",
-            "url": "https://search.worldbank.org/api/v2/procnotices",
-        },
+        {"name": "TED", "coverage": "European Union and participating TED publication jurisdictions", "integration_status": "Cloudflare Worker connector", "url": "https://ted.europa.eu/"},
+        {"name": "HAICOP", "coverage": "Tunisia", "integration_status": "Cloudflare Worker connector; source access limitations apply", "url": "https://www.marchespublics.gov.tn/"},
+        {"name": "TUNEPS", "coverage": "Tunisia", "integration_status": "Cloudflare Worker connector", "url": "https://www.tuneps.tn/portail/offres"},
+        {"name": "World Bank Procurement", "coverage": "World Bank-financed projects across participating countries", "integration_status": "Cloudflare Worker connector", "url": "https://projects.worldbank.org/en/projects-operations/procurement"},
+        {"name": "PNCP", "coverage": "Brazil", "integration_status": "Cloudflare Worker connector", "url": "https://pncp.gov.br/"},
+        {"name": "BOAMP", "coverage": "France", "integration_status": "Cloudflare Worker connector", "url": "https://www.boamp.fr/"},
+        {"name": "CanadaBuys", "coverage": "Canadian federal tender notices", "integration_status": "Cloudflare Worker connector", "url": "https://canadabuys.canada.ca/en/tender-opportunities"},
+        {"name": "CanadaBuys Awards", "coverage": "Published Canadian federal award notices", "integration_status": "Cloudflare Worker connector", "url": "https://open.canada.ca/data/en/dataset/a1acb126-9ce8-40a9-b889-5da2b1dd20cb"},
+        {"name": "UK Find a Tender", "coverage": "United Kingdom", "integration_status": "Cloudflare Worker connector", "url": "https://www.find-tender.service.gov.uk/"},
+        {"name": "UK Contracts Finder", "coverage": "United Kingdom", "integration_status": "Cloudflare Worker connector", "url": "https://www.contractsfinder.service.gov.uk/"},
     ]
-
 
 @mcp.tool()
 def search_opportunities(
@@ -95,8 +86,10 @@ def database_health() -> dict:
 
 @mcp.tool()
 def database_overview() -> dict:
-    """Return the Cloudflare procurement index health and synchronization status."""
-    return remote_health()
+    """Return Cloudflare health together with the configured official source registry."""
+    overview = remote_health()
+    overview["supported_sources"] = list_supported_sources()
+    return overview
 
 
 @mcp.custom_route("/", methods=["GET"])
