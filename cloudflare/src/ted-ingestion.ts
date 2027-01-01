@@ -28,7 +28,10 @@ interface TedPage {
   iterationNextToken: string | null;
 }
 
-const TED_SEARCH_URL = "https://api.ted.europa.eu/v3/notices/search";
+const TED_SEARCH_URLS = [
+  "https://api.ted.europa.eu/v3/notices/search",
+  "https://tedweb.api.ted.europa.eu/v3/notices/search",
+] as const;
 const TED_QUERY = "publication-date>=20161001";
 const TED_PAGE_SIZE = 100;
 const TED_FIELDS = [
@@ -183,59 +186,68 @@ async function fetchTedPage(
 
   let lastError: unknown;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    try {
-      const response = await fetcher(TED_SEARCH_URL, {
-        method: "POST",
-        headers: {
-          "Accept": "application/json",
-          "Content-Type": "application/json",
-          "User-Agent": "BidLensAI/1.0",
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(30_000),
-      });
+    let shouldRetry = false;
+    let retryDelay = Math.min(8_000, 1_000 * (2 ** attempt));
 
-      if (response.ok) {
-        const payload = await response.json() as Record<string, unknown>;
-        if (payload.timedOut === true) throw new Error("TED Search API timed out the query.");
-        if (!Array.isArray(payload.notices)) throw new Error("TED Search API returned an invalid notices collection.");
-        const notices = payload.notices.filter(
-          (value): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value),
-        );
-        const totalNoticeCount = Math.max(0, Number(payload.totalNoticeCount || 0));
-        const nextToken = typeof payload.iterationNextToken === "string" && payload.iterationNextToken.length > 0
-          ? payload.iterationNextToken
-          : null;
-        return { notices, totalNoticeCount, iterationNextToken: nextToken };
-      }
+    // TED publishes a secondary hostname for the same Search API. Try it
+    // immediately when the primary gateway is rate-limited or unavailable.
+    for (const endpoint of TED_SEARCH_URLS) {
+      try {
+        const response = await fetcher(endpoint, {
+          method: "POST",
+          headers: {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "BidLensAI/1.0",
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(30_000),
+        });
 
-      const responseBody = (await response.text()).slice(0, 500);
-      const retryable = [408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524].includes(response.status);
-      const retryAfter = response.headers.get("retry-after") || "";
-      if (!retryable || attempt === 3) {
+        if (response.ok) {
+          const payload = await response.json() as Record<string, unknown>;
+          if (payload.timedOut === true) throw new Error("TED Search API timed out the query.");
+          if (!Array.isArray(payload.notices)) throw new Error("TED Search API returned an invalid notices collection.");
+          const notices = payload.notices.filter(
+            (value): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value),
+          );
+          const totalNoticeCount = Math.max(0, Number(payload.totalNoticeCount || 0));
+          const nextToken = typeof payload.iterationNextToken === "string" && payload.iterationNextToken.length > 0
+            ? payload.iterationNextToken
+            : null;
+          return { notices, totalNoticeCount, iterationNextToken: nextToken };
+        }
+
+        const responseBody = (await response.text()).slice(0, 500);
+        const retryable = [408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524].includes(response.status);
+        const retryAfter = response.headers.get("retry-after") || "";
         lastError = new Error("TED Search API HTTP " + response.status +
           (retryAfter ? " (retry-after=" + retryAfter + ")" : "") + ": " + responseBody);
-        break;
-      }
+        if (!retryable) {
+          shouldRetry = false;
+          break;
+        }
 
-      const retrySeconds = Number(retryAfter);
-      const retryDate = Date.parse(retryAfter);
-      const retryDelay = Number.isFinite(retrySeconds) && retrySeconds > 0
-        ? retrySeconds * 1000
-        : Number.isFinite(retryDate) && retryDate > Date.now()
-          ? retryDate - Date.now()
-          : response.status === 429 ? 5_000 * (2 ** attempt) : 1_000 * (2 ** attempt);
-      await new Promise((resolve) => setTimeout(resolve, Math.min(60_000, retryDelay)));
-    } catch (error) {
-      lastError = error;
-      if (attempt === 3) break;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(8_000, 1_000 * (2 ** attempt))));
+        shouldRetry = true;
+        const retrySeconds = Number(retryAfter);
+        const retryDate = Date.parse(retryAfter);
+        retryDelay = Number.isFinite(retrySeconds) && retrySeconds > 0
+          ? retrySeconds * 1000
+          : Number.isFinite(retryDate) && retryDate > Date.now()
+            ? retryDate - Date.now()
+            : response.status === 429 ? 5_000 * (2 ** attempt) : 1_000 * (2 ** attempt);
+      } catch (error) {
+        lastError = error;
+        shouldRetry = true;
+      }
     }
+
+    if (!shouldRetry || attempt === 3) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(60_000, retryDelay)));
   }
 
   throw new Error("TED Search API request failed: " + String(lastError).slice(0, 700));
 }
-
 export async function syncTedOpportunities(
   db: D1Database,
   now = new Date(),
