@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from app.server import mcp, worker_origin
+from app.server import list_supported_sources, mcp, worker_origin
 
 
 class ServerTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class ServerTests(unittest.TestCase):
         self.assertIn("database_health", names)
         self.assertIn("database_overview", names)
         self.assertIn("list_supported_sources", names)
-        self.assertEqual(len(mcp._tool_manager.get_tool("list_supported_sources").fn()), 10)
+        self.assertEqual(len(list_supported_sources()), 10)
 
     @patch.dict("os.environ", {"BIDLENS_CLOUDFLARE_API_URL": "http://unsafe.example"})
     def test_worker_origin_rejects_non_https_urls(self):
