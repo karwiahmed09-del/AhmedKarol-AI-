@@ -52,7 +52,7 @@ test("normalizes a public TUNEPS notice without retaining staff names or encrypt
   assert.equal(result?.published_at, "2026-12-31T18:27:45.833Z");
   assert.equal(result?.deadline, "2027-01-31T09:00:00.000Z");
   assert.equal(result?.status, "open");
-  assert.equal(result?.url, "https://www.tuneps.tn/portail/offres/details/136077/20270136077");
+  assert.equal(result?.url, "https://www.tuneps.tn/portail/offres/details/136077/202701136077");
   assert.doesNotMatch(result?.summary ?? "", /Must not be stored|encrypted-certificate/);
 });
 
