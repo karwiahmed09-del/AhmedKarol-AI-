@@ -24,6 +24,10 @@ const normalizeAwardForeignKeyMigration = readFileSync(
   new URL("../migrations/0022_normalize_haicop_award_foreign_key.sql", import.meta.url),
   "utf8",
 );
+const detailAttemptRotationMigration = readFileSync(
+  new URL("../migrations/0023_haicop_detail_attempt_rotation.sql", import.meta.url),
+  "utf8",
+);
 
 function makeDetail({ tender, category, reason = "", amount = "", winner = "" }) {
   const rows = [
@@ -49,6 +53,7 @@ function database() {
   sqlite.exec(outcomeMigration);
   sqlite.exec(detailBackfillMigration);
   sqlite.exec(normalizeAwardForeignKeyMigration);
+  sqlite.exec(detailAttemptRotationMigration);
   const db = {
     sqlite,
     prepare(sql) {
@@ -591,6 +596,72 @@ test("retries a transient network timeout while backfilling an existing HAICOP a
       awardee: "Fournisseur après nouvelle tentative",
       amount_ht: "12 500.000 TND",
       detail_checked_at: "2027-01-01T14:15:00.000Z",
+    });
+  } finally {
+    db.sqlite.close();
+  }
+});
+
+test("failed HAICOP detail attempts rotate to untouched records instead of starving them", async () => {
+  const db = database();
+  try {
+    const insert = db.sqlite.prepare(
+      "INSERT INTO haicop_award_results " +
+      "(result_id,tender_source_id,lot_title,tender_title,buyer,result_category,outcome,publication_date,source_url,verified_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?)",
+    );
+    for (let index = 1; index <= 5; index++) {
+      insert.run(
+        "Award-rotate-" + index,
+        "Tender-rotate-" + index,
+        "", "", "Buyer", "Attribué", "awarded",
+        index === 5 ? "2026-12-30" : "2026-12-31 23:0" + index,
+        "https://www.marchespublics.gov.tn/fr/resultats/Award-rotate-" + index,
+        "2026-12-31",
+      );
+    }
+
+    const firstRunFailedIds = new Set();
+    const firstFetcher = async (url) => {
+      if (url.includes("/fr/resultats?")) {
+        return Response.json({ authorized: true, recordsTotal: 0, recordsFiltered: 0, data: [] });
+      }
+      const id = url.split("/").pop();
+      firstRunFailedIds.add(id);
+      throw new Error("temporary source timeout");
+    };
+    const first = await syncHaicopAwardResults(
+      db, new Date("2027-01-01T15:15:00Z"), firstFetcher, 10,
+    );
+    assert.equal(first.detail_backfill_errors, 4);
+    assert.equal(firstRunFailedIds.size, 4);
+    assert.equal(firstRunFailedIds.has("Award-rotate-5"), false);
+
+    const secondRunIds = [];
+    const secondFetcher = async (url) => {
+      if (url.includes("/fr/resultats?")) {
+        return Response.json({ authorized: true, recordsTotal: 0, recordsFiltered: 0, data: [] });
+      }
+      const id = url.split("/").pop();
+      secondRunIds.push(id);
+      return new Response(makeDetail({
+        tender: "Tender-rotate-5",
+        category: "Attribué",
+        amount: "900.000 TND",
+        winner: "Fournisseur non bloqué",
+      }));
+    };
+    const second = await syncHaicopAwardResults(
+      db, new Date("2027-01-01T16:15:00Z"), secondFetcher, 10,
+    );
+    assert.deepEqual(secondRunIds, ["Award-rotate-5"]);
+    assert.equal(second.detail_backfill_processed, 1);
+    const stored = db.sqlite.prepare(
+      "SELECT awardee,detail_checked_at FROM haicop_award_results WHERE result_id='Award-rotate-5'",
+    ).get();
+    assert.deepEqual({ ...stored }, {
+      awardee: "Fournisseur non bloqué",
+      detail_checked_at: "2027-01-01T16:15:00.000Z",
     });
   } finally {
     db.sqlite.close();
