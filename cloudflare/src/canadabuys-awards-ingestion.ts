@@ -10,6 +10,9 @@ export interface CanadaBuysAward {
   url: string;
   summary: string;
   status: AwardStatus;
+  awardee: string;
+  award_amount: string;
+  award_currency: string;
 }
 
 type Bound = {
@@ -138,7 +141,9 @@ export function normalizeCanadaBuysAward(
   // back to the contract amount rather than treating zero as a real award value.
   const amount = totalContractValue && Number(totalContractValue) > 0
     ? totalContractValue
-    : contractAmount || totalContractValue;
+    : contractAmount && Number(contractAmount) > 0
+      ? contractAmount
+      : "";
   const currency = value(record, "contractCurrency-contratMonnaie") || "CAD";
   const description = value(
     record,
@@ -167,6 +172,9 @@ export function normalizeCanadaBuysAward(
     url: "https://canadabuys.canada.ca/en/tender-opportunities/award-notice/" + encodeURIComponent(reference),
     summary,
     status,
+    awardee: supplier.slice(0, 500),
+    award_amount: amount,
+    award_currency: amount ? currency : "",
   };
 }
 
@@ -216,21 +224,28 @@ export async function syncCanadaBuysAwards(
     for (let start = 0; start < awards.length; start += BATCH_SIZE) {
       const chunk = awards.slice(start, start + BATCH_SIZE);
       await database.batch(chunk.map((award) => database.prepare(
-        "INSERT INTO opportunities (source,source_id,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status) " +
-        "VALUES (?,?,?,?,?,?,?,NULL,'',?,?,?) ON CONFLICT(source,source_id) DO UPDATE SET " +
+        "INSERT INTO opportunities (source,source_id,title,buyer,category,region,published_at,deadline,estimated_value,url,summary,status,awardee,award_amount,award_currency) " +
+        "VALUES (?,?,?,?,?,?,?,NULL,'',?,?,?,?,?,?) ON CONFLICT(source,source_id) DO UPDATE SET " +
         "title=excluded.title," +
         "buyer=CASE WHEN excluded.buyer<>'' THEN excluded.buyer ELSE opportunities.buyer END," +
         "category=CASE WHEN excluded.category<>'' THEN excluded.category ELSE opportunities.category END," +
         "region=CASE WHEN excluded.region<>'Canada' THEN excluded.region ELSE opportunities.region END," +
         "published_at=COALESCE(NULLIF(excluded.published_at,''),opportunities.published_at)," +
-        "url=excluded.url,summary=excluded.summary,status=excluded.status " +
+        "url=excluded.url,summary=excluded.summary,status=excluded.status," +
+        "awardee=COALESCE(NULLIF(excluded.awardee,''),opportunities.awardee)," +
+        "award_amount=COALESCE(NULLIF(excluded.award_amount,''),opportunities.award_amount)," +
+        "award_currency=COALESCE(NULLIF(excluded.award_currency,''),opportunities.award_currency) " +
         "WHERE opportunities.title IS NOT excluded.title OR opportunities.buyer IS NOT excluded.buyer " +
         "OR opportunities.category IS NOT excluded.category OR opportunities.region IS NOT excluded.region " +
         "OR opportunities.published_at IS NOT excluded.published_at OR opportunities.url IS NOT excluded.url " +
-        "OR opportunities.summary IS NOT excluded.summary OR opportunities.status IS NOT excluded.status",
+        "OR opportunities.summary IS NOT excluded.summary OR opportunities.status IS NOT excluded.status " +
+        "OR opportunities.awardee IS NOT COALESCE(NULLIF(excluded.awardee,''),opportunities.awardee) " +
+        "OR opportunities.award_amount IS NOT COALESCE(NULLIF(excluded.award_amount,''),opportunities.award_amount) " +
+        "OR opportunities.award_currency IS NOT COALESCE(NULLIF(excluded.award_currency,''),opportunities.award_currency)",
       ).bind(
         source, award.source_id, award.title, award.buyer, award.category, award.region,
         award.published_at, award.url, award.summary, award.status,
+        award.awardee, award.award_amount, award.award_currency,
       )));
       imported += chunk.length;
     }
