@@ -240,6 +240,33 @@ test("does not retry a permanent HAICOP listing HTTP 404 response", async () => 
   }
 });
 
+test("uses a 100-row default page size for the public HAICOP results listing", async () => {
+  const db = database();
+  try {
+    const requestedLengths = [];
+    const result = await syncHaicopAwardResults(
+      db,
+      new Date("2027-01-01T12:15:00Z"),
+      async (url) => {
+        const parsed = new URL(url);
+        requestedLengths.push(Number(parsed.searchParams.get("length")));
+        return Response.json({
+          authorized: true,
+          recordsTotal: 0,
+          recordsFiltered: 0,
+          data: [],
+        });
+      },
+    );
+    assert.deepEqual(requestedLengths, [100]);
+    assert.equal(result.status, "success");
+    assert.equal(result.records_processed, 0);
+    assert.equal(result.next_offset, 0);
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("sync imports official result pages incrementally and is idempotent by Award ID", async () => {
   const db = database();
   try {
