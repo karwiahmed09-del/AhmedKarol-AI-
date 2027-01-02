@@ -77,3 +77,34 @@ test("does not close expired notices until each source confirms a complete refre
   assert.equal(result.failed_sources, 0);
   assert.equal(result.notices_processed, 50);
 });
+
+
+test("limits concurrent upstream source runs to two while preserving every source result", async () => {
+  let active = 0;
+  let maximumActive = 0;
+  const run = async () => {
+    active += 1;
+    maximumActive = Math.max(maximumActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    active -= 1;
+    return { status: "success", pages_processed: 1, notices_processed: 1, cycle_completed: true, latest_window_complete: true, date_completed: true };
+  };
+  const result = await runGlobalCollectorCycle({
+    ted: run,
+    haicop: run,
+    worldbank: run,
+    pncp: run,
+    tuneps: run,
+    findTender: run,
+    contractsFinder: run,
+    boamp: run,
+    canadaBuys: run,
+    canadaBuysAwards: run,
+    closeExpired: async () => 0,
+  });
+  assert.equal(maximumActive, 2);
+  assert.equal(result.sources.length, 10);
+  assert.equal(result.successful_sources, 10);
+  assert.equal(result.failed_sources, 0);
+  assert.equal(result.notices_processed, 10);
+});
