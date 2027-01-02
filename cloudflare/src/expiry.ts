@@ -19,6 +19,16 @@ export async function closeExpiredOpportunities(
 ): Promise<number> {
   const timestamp = now.toISOString();
   const sourceClause = source ? " AND source = ?" : "";
+  const deadlineInstant = `datetime(trim(deadline),
+    CASE
+      WHEN source = 'CanadaBuys'
+        AND upper(trim(deadline)) NOT LIKE '%Z'
+        AND trim(deadline) NOT GLOB '*[+-][0-9][0-9]:[0-9][0-9]'
+        AND trim(deadline) NOT GLOB '*[+-][0-9][0-9][0-9][0-9]'
+      THEN '+5 hours'
+      ELSE '+0 seconds'
+    END
+  )`;
   const result = await db.prepare(`
     UPDATE opportunities
     SET status = 'closed'
@@ -34,8 +44,8 @@ export async function closeExpiredOpportunities(
         OR
         (
           length(trim(deadline)) > 10
-          AND datetime(trim(deadline)) IS NOT NULL
-          AND datetime(trim(deadline)) < datetime(?)
+          AND ${deadlineInstant} IS NOT NULL
+          AND ${deadlineInstant} < datetime(?)
         )
       )
   ` + sourceClause).bind(...(source ? [timestamp, timestamp, source] : [timestamp, timestamp])).run();

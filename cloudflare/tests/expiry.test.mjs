@@ -101,3 +101,27 @@ test("expiry processing is idempotent", async () => {
     db.sqlite.close();
   }
 });
+
+
+test("CanadaBuys legacy timestamps use UTC-0500 while explicit offsets remain unchanged", async () => {
+  const db = realSqliteD1();
+  try {
+    db.sqlite.prepare(
+      "INSERT INTO opportunities (source,source_id,title,url,deadline,status) VALUES " +
+      "('CanadaBuys','ca-naive','Legacy timezone-less','https://example.test/ca1','2026-12-27T16:00:00','open')," +
+      "('CanadaBuys','ca-offset','Explicit UTC-0500','https://example.test/ca2','2026-12-27T16:00:00-05:00','open')," +
+      "('CanadaBuys','ca-z','Explicit UTC','https://example.test/ca3','2026-12-27T16:00:00Z','open')",
+    ).run();
+
+    await closeExpiredOpportunities(db, new Date("2026-12-27T20:30:00Z"));
+    const rows = db.sqlite.prepare(
+      "SELECT source_id, status FROM opportunities WHERE source='CanadaBuys'",
+    ).all();
+    const statuses = Object.fromEntries(rows.map((row) => [row.source_id, row.status]));
+    assert.equal(statuses["ca-naive"], "open");
+    assert.equal(statuses["ca-offset"], "open");
+    assert.equal(statuses["ca-z"], "closed");
+  } finally {
+    db.sqlite.close();
+  }
+});
