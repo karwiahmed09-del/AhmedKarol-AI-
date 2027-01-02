@@ -107,3 +107,21 @@ test("invalid status filters fail closed to open notices", async () => {
   assert.match(DB.statements[0].sql, /status = 'open'/);
   assert.equal(DB.statements[0].params.length, 2);
 });
+
+
+test("country aliases match source country codes and country-prefixed regions", async () => {
+  const { response, DB } = await query("all", "France");
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.filters.region, "France");
+  assert.ok(DB.statements[0].sql.includes("lower(coalesce(region, '')) IN (?, ?, ?)"));
+  assert.ok(DB.statements[0].sql.includes("lower(coalesce(region, '')) LIKE ?"));
+  assert.ok(DB.statements[0].params.includes("fra"));
+  assert.ok(DB.statements[0].params.includes("france ·%"));
+  assert.ok(DB.statements[0].params.includes("france —%"));
+});
+
+test("status OR branches remain grouped with other search filters", async () => {
+  const { DB } = await query("closed", "France");
+  assert.ok(DB.statements[0].sql.includes("AND (status = 'closed' OR (status = 'open' AND"));
+});
