@@ -445,7 +445,7 @@ export default {
         if (region) {
           const values = countryRegionValues(region);
           const exactPlaceholders = values.exact.map(() => "?").join(", ");
-          const prefixConditions = values.prefixes.map(() => "lower(coalesce(region, '')) LIKE ?").join(" OR ");
+          const prefixConditions = values.prefixes.map(() => "(lower(coalesce(region, '')) LIKE ? OR lower(coalesce(region, '')) LIKE ?)").join(" OR ");
           const regionParts = ["lower(coalesce(region, '')) IN (" + exactPlaceholders + ")"];
           const regionParams = [...values.exact];
           if (prefixConditions) {
