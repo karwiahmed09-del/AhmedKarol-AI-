@@ -422,14 +422,15 @@ export default {
           "SELECT source, last_started_at, last_finished_at, last_status, last_error, " +
           "last_imported, updated_at FROM global_source_sync_state ORDER BY source"
         ).all();
-        const haicopResultsState = haicopResultsSync
+        const haicopResultsRow = haicopResultsSync as Record<string, unknown> | null;
+        const haicopResultsState = haicopResultsRow
           ? {
-              next_offset: haicopResultsSync.next_offset,
-              total_available: haicopResultsSync.total_available,
-              last_run_at: haicopResultsSync.last_run_at,
-              last_status: haicopResultsSync.last_status,
-              has_error: Boolean(haicopResultsSync.last_error),
-              lock_until: haicopResultsSync.lock_until,
+              next_offset: haicopResultsRow.next_offset,
+              total_available: haicopResultsRow.total_available,
+              last_run_at: haicopResultsRow.last_run_at,
+              last_status: haicopResultsRow.last_status,
+              has_error: Boolean(haicopResultsRow.last_error),
+              lock_until: haicopResultsRow.lock_until,
             }
           : { last_status: "not_initialized", has_error: false };
         const safeGlobalSources = (globalSources.results ?? []).map((row) => {
