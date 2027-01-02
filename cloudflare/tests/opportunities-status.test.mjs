@@ -28,10 +28,13 @@ function databaseStub(resultStatus = "open") {
   };
 }
 
-async function query(status) {
+async function query(status, region) {
   const normalized = status ?? "open";
   const DB = databaseStub(normalized === "all" ? "closed" : normalized);
-  const suffix = status ? "?status=" + encodeURIComponent(status) : "";
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (region) params.set("region", region);
+  const suffix = params.size ? "?" + params.toString() : "";
   const response = await worker.fetch(
     new Request("https://worker.test/api/opportunities" + suffix),
     { DB },
@@ -103,4 +106,22 @@ test("invalid status filters fail closed to open notices", async () => {
   assert.equal(body.filters.status, "open");
   assert.match(DB.statements[0].sql, /status = 'open'/);
   assert.equal(DB.statements[0].params.length, 2);
+});
+
+
+test("country aliases match source country codes and country-prefixed regions", async () => {
+  const { response, DB } = await query("all", "France");
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.filters.region, "France");
+  assert.ok(DB.statements[0].sql.includes("lower(coalesce(region, '')) IN (?, ?, ?)"));
+  assert.ok(DB.statements[0].sql.includes("lower(coalesce(region, '')) LIKE ?"));
+  assert.ok(DB.statements[0].params.includes("fra"));
+  assert.ok(DB.statements[0].params.includes("france ·%"));
+  assert.ok(DB.statements[0].params.includes("france —%"));
+});
+
+test("status OR branches remain grouped with other search filters", async () => {
+  const { DB } = await query("closed", "France");
+  assert.ok(DB.statements[0].sql.includes("AND (status = 'closed' OR (status = 'open' AND"));
 });

@@ -57,6 +57,32 @@ function boundedInteger(value: string | null, fallback: number, max: number): nu
   return Math.min(parsed, max);
 }
 
+const COUNTRY_REGION_ALIASES: Record<string, string[]> = {
+  TN: ["TN", "TUN", "Tunisia", "Tunisie"],
+  TUN: ["TN", "TUN", "Tunisia", "Tunisie"],
+  TUNISIA: ["TN", "TUN", "Tunisia", "Tunisie"],
+  TUNISIE: ["TN", "TUN", "Tunisia", "Tunisie"],
+  FR: ["FR", "FRA", "France"], FRA: ["FR", "FRA", "France"], FRANCE: ["FR", "FRA", "France"],
+  CA: ["CA", "CAN", "Canada"], CAN: ["CA", "CAN", "Canada"], CANADA: ["CA", "CAN", "Canada"],
+  GB: ["GB", "GBR", "UK", "United Kingdom"], GBR: ["GB", "GBR", "UK", "United Kingdom"],
+  UK: ["GB", "GBR", "UK", "United Kingdom"], "UNITED KINGDOM": ["GB", "GBR", "UK", "United Kingdom"],
+  DE: ["DE", "DEU", "Germany", "Deutschland"], DEU: ["DE", "DEU", "Germany", "Deutschland"],
+  GERMANY: ["DE", "DEU", "Germany", "Deutschland"],
+  ES: ["ES", "ESP", "Spain", "España"], ESP: ["ES", "ESP", "Spain", "España"], SPAIN: ["ES", "ESP", "Spain", "España"],
+  IT: ["IT", "ITA", "Italy", "Italia"], ITA: ["IT", "ITA", "Italy", "Italia"], ITALY: ["IT", "ITA", "Italy", "Italia"],
+  BR: ["BR", "BRA", "Brazil", "Brasil"], BRA: ["BR", "BRA", "Brazil", "Brasil"], BRAZIL: ["BR", "BRA", "Brazil", "Brasil"],
+  IN: ["IN", "IND", "India"], IND: ["IN", "IND", "India"], INDIA: ["IN", "IND", "India"],
+};
+
+function countryRegionValues(input: string): { exact: string[]; prefixes: string[] } {
+  const key = input.trim().toUpperCase();
+  const aliases = COUNTRY_REGION_ALIASES[key] ?? [input.trim()];
+  const exact = [...new Set(aliases.map((value) => value.toLowerCase()))];
+  const prefixes = aliases.filter((value) => /[a-zA-ZÀ-ÿ ]/.test(value) && value.length > 2)
+    .map((value) => value.toLowerCase());
+  return { exact, prefixes };
+}
+
 async function getRequestSession(headers: Headers, env: Env) {
   if (!env.BETTER_AUTH_SECRET || !env.APP_URL) return null;
   try {
@@ -417,8 +443,19 @@ export default {
           params.push(query, query, query);
         }
         if (region) {
-          conditions.push("lower(coalesce(region, '')) = lower(?)");
-          params.push(region);
+          const values = countryRegionValues(region);
+          const exactPlaceholders = values.exact.map(() => "?").join(", ");
+          const prefixConditions = values.prefixes.map(() => "(lower(coalesce(region, '')) LIKE ? OR lower(coalesce(region, '')) LIKE ?)").join(" OR ");
+          const regionParts = ["lower(coalesce(region, '')) IN (" + exactPlaceholders + ")"];
+          const regionParams = [...values.exact];
+          if (prefixConditions) {
+            regionParts.push("(" + prefixConditions + ")");
+            for (const prefix of values.prefixes) {
+              regionParams.push(prefix + " ·%", prefix + " —%");
+            }
+          }
+          conditions.push("(" + regionParts.join(" OR ") + ")");
+          params.push(...regionParams);
         }
         if (source) {
           conditions.push("source = ?");
@@ -447,9 +484,9 @@ export default {
             AND NOT ${expiredDeadline}
             AND NOT ${missingOrInvalidDeadline}`);
         } else if (status === "closed") {
-          conditions.push(`status = 'closed' OR (status = 'open' AND ${expiredDeadline})`);
+          conditions.push(`(status = 'closed' OR (status = 'open' AND ${expiredDeadline}))`);
         } else if (status === "review_required") {
-          conditions.push(`status = 'review_required' OR (status = 'open' AND ${missingOrInvalidDeadline})`);
+          conditions.push(`(status = 'review_required' OR (status = 'open' AND ${missingOrInvalidDeadline}))`);
         } else if (status === "completed") {
           conditions.push("status = 'completed'");
         } else {
