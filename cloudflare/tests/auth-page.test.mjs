@@ -25,6 +25,6 @@ test("GitHub sign-in is shown only when OAuth is explicitly configured", async (
   assert.doesNotMatch(disabled, /id="github-login"/);
   const enabled = await authPage("0x4AAAAAAHCZ_9tAMkEk-xsi", true).text();
   assert.match(enabled, /id="github-login"/);
-  assert.match(enabled, /api\\/auth\\/sign-in\\/social/);
+  assert.ok(enabled.includes("/api/auth/sign-in/social"));
   assert.match(enabled, /provider:"github"/);
 });
