@@ -150,6 +150,14 @@ test("all seven visible controls execute their click handlers and export actions
   await elements.get("csvReport").dispatch("click");
   await elements.get("download").dispatch("click");
   assert.equal(downloads.length, 3);
+  assert.equal(downloads[0].type, "text/html;charset=utf-8");
+  const htmlReport = await downloads[0].text();
+  assert.match(htmlReport, /تقرير فحص المناقصة/);
+  assert.match(htmlReport, /تحقق من الأصل/);
+  assert.equal(downloads[1].type, "text/csv;charset=utf-8");
+  const csvReport = await downloads[1].text();
+  assert.match(csvReport, /CHECK/);
+  assert.match(csvReport, /خطر/);
   await elements.get("clear").dispatch("click");
   assert.equal(elements.get("source").value, "");
   assert.equal(elements.get("output").classList.contains("hidden"), true);
