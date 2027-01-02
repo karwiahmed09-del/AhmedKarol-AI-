@@ -156,6 +156,9 @@ test("all seven visible controls execute their click handlers and export actions
   assert.match(htmlReport, /تحقق من الأصل/);
   assert.equal(downloads[1].type, "text/csv;charset=utf-8");
   const csvReport = await downloads[1].text();
+  assert.ok(csvReport.startsWith("\uFEFF"));
+  assert.match(csvReport, /\r\n/);
+  assert.doesNotMatch(csvReport, /\\r\\n/);
   assert.match(csvReport, /CHECK/);
   assert.match(csvReport, /خطر/);
   await elements.get("clear").dispatch("click");
