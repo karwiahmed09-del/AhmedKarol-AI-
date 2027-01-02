@@ -135,8 +135,23 @@ function safeMessages(value: unknown): Array<{ role: "user" | "assistant"; conte
       return null;
     }
   }
-  if (!value.some((item) => item && typeof item === "object" && (item as Record<string, unknown>).role === "user")) return null;
-  return result.slice(-10);
+  if (!result.some((message) => message.role === "user")) return null;
+  const recentMessages = result.slice(-10);
+  if (recentMessages.some((message) => message.role === "user")) return recentMessages;
+
+  // A malformed or stale client history can place one user message before
+  // eleven assistant messages. Preserve the latest user turn when trimming;
+  // otherwise the model receives an assistant-only conversation.
+  let latestUserIndex = -1;
+  for (let index = result.length - 1; index >= 0; index -= 1) {
+    if (result[index].role === "user") {
+      latestUserIndex = index;
+      break;
+    }
+  }
+  return latestUserIndex >= 0
+    ? [result[latestUserIndex], ...result.slice(-9)]
+    : null;
 }
 
 export async function handleAssistantChat(
