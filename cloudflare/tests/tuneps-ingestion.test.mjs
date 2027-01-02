@@ -23,14 +23,67 @@ function notice(id, overrides = {}) {
   };
 }
 
-function mockDatabase() {
+function mockDatabase(initialState = {}) {
   const batches = [];
+  const state = {
+    cursor: null,
+    page_number: 1,
+    window_start: null,
+    window_end: null,
+    lock_until: null,
+    last_started_at: null,
+    last_status: "never",
+    last_error: null,
+    ...initialState,
+  };
   return {
     batches,
+    state,
     prepare(sql) {
       return {
         bind(...values) {
-          return { sql, values };
+          return {
+            sql,
+            values,
+            async first() { return { ...state }; },
+            async run() {
+              if (sql.includes("SET lock_until = ?, last_started_at = ?")) {
+                if (state.lock_until && state.lock_until >= values[3]) return { meta: { changes: 0 } };
+                state.lock_until = values[0];
+                state.last_started_at = values[1];
+                return { meta: { changes: 1 } };
+              }
+              if (sql.includes("SET cursor = ?, page_number = ?")) {
+                state.cursor = values[0];
+                state.page_number = values[1];
+                state.window_start = values[2];
+                state.window_end = values[3];
+                state.lock_until = sql.includes("lock_until = ?") ? values[4] : null;
+                return { meta: { changes: 1 } };
+              }
+              if (sql.includes("SET cursor = NULL, page_number = 1")) {
+                state.cursor = null;
+                state.page_number = 1;
+                state.window_start = null;
+                state.window_end = null;
+                state.last_status = "success";
+                state.last_imported = values[1];
+                state.lock_until = null;
+                return { meta: { changes: 1 } };
+              }
+              if (sql.includes("SET last_finished_at = ?, last_status = 'error'")) {
+                state.last_status = "error";
+                state.last_error = values[1];
+                state.lock_until = null;
+                return { meta: { changes: 1 } };
+              }
+              if (sql.includes("SET lock_until = NULL")) {
+                state.lock_until = null;
+                return { meta: { changes: 1 } };
+              }
+              return { meta: { changes: 1 } };
+            },
+          };
         },
       };
     },
@@ -112,17 +165,17 @@ test("fetches the newest TUNEPS pages with the public date-window POST contract"
   assert.deepEqual(requests.map((request) => request.payload.pagination.offSet), [0, 50, 100]);
   assert.ok(requests.every((request) => request.payload.pagination.limit === 50));
   assert.deepEqual(requests[0].payload.dataSearch, [
-    { key: "publicDt", value: "2026-12-25", specificSearch: ">=" },
-    { key: "publicDt", value: "2027-01-01", specificSearch: "<=" },
+    { key: "publicDt", value: "2026-12-25", specificSearch: ">" },
+    { key: "publicDt", value: "2027-01-01", specificSearch: "<" },
   ]);
   assert.deepEqual(requests[0].payload.sort, { nameCol: "publicDt", direction: "DESC nulls last" });
   assert.equal(result.status, "success");
   assert.equal(result.pages_processed, 3);
   assert.equal(result.notices_processed, 120);
   assert.equal(result.latest_window_complete, true);
-  assert.equal(db.batches.length, 1);
-  assert.equal(db.batches[0].length, 120);
-  assert.ok(db.batches[0].every((statement) => statement.values[0] === "TUNEPS"));
+  assert.equal(db.batches.length, 3);
+  assert.equal(db.batches.reduce((total, batch) => total + batch.length, 0), 120);
+  assert.ok(db.batches.every((batch) => batch.every((statement) => statement.values[0] === "TUNEPS")));
 });
 
 test("continues TUNEPS pagination without gaps when the API caps pages below 50", async () => {
@@ -181,4 +234,126 @@ test("rejects invalid TUNEPS API payloads rather than marking a source complete"
       Response.json({ code: "500", payload: { total: "unknown", data: {} } })),
     /TUNEPS API request failed/,
   );
+});
+
+
+test("persists a fixed TUNEPS date window and resumes the next offset on the following run", async () => {
+  const db = mockDatabase();
+  const requestedOffsets = [];
+  const firstRun = await syncTunepsOpportunities(
+    db,
+    new Date("2027-01-01T12:00:00.000Z"),
+    async (_url, init) => {
+      const payload = JSON.parse(init?.body ?? "{}");
+      requestedOffsets.push(payload.pagination.offSet);
+      return Response.json({
+        code: "200",
+        payload: {
+          total: 400,
+          data: Array.from({ length: 50 }, (_, index) => notice(payload.pagination.offSet + index + 1)),
+        },
+      });
+    },
+  );
+
+  assert.equal(firstRun.status, "partial");
+  assert.equal(firstRun.pages_processed, 3);
+  assert.equal(firstRun.notices_processed, 150);
+  assert.equal(db.state.cursor, "150");
+  assert.equal(db.state.window_start, "2026-12-25");
+  assert.equal(db.state.window_end, "2027-01-01");
+  assert.deepEqual(requestedOffsets, [0, 50, 100]);
+
+  const nextOffsets = [];
+  const secondRun = await syncTunepsOpportunities(
+    db,
+    new Date("2027-01-02T12:00:00.000Z"),
+    async (_url, init) => {
+      const payload = JSON.parse(init?.body ?? "{}");
+      nextOffsets.push(payload.pagination.offSet);
+      assert.equal(payload.dataSearch[0].value, "2026-12-25");
+      assert.equal(payload.dataSearch[1].value, "2027-01-01");
+      return Response.json({
+        code: "200",
+        payload: {
+          total: 400,
+          data: Array.from({ length: 50 }, (_, index) => notice(payload.pagination.offSet + index + 1)),
+        },
+      });
+    },
+  );
+
+  assert.equal(secondRun.status, "partial");
+  assert.deepEqual(nextOffsets, [150, 200, 250]);
+  assert.equal(db.state.cursor, "300");
+  assert.equal(db.state.window_start, "2026-12-25");
+  assert.equal(db.state.window_end, "2027-01-01");
+});
+
+test("clears TUNEPS pagination only after the fixed window reaches its total", async () => {
+  const db = mockDatabase({
+    cursor: "100",
+    page_number: 3,
+    window_start: "2026-12-25",
+    window_end: "2027-01-01",
+  });
+  const offsets = [];
+  const result = await syncTunepsOpportunities(
+    db,
+    new Date("2027-01-02T12:00:00.000Z"),
+    async (_url, init) => {
+      const payload = JSON.parse(init?.body ?? "{}");
+      offsets.push(payload.pagination.offSet);
+      return Response.json({
+        code: "200",
+        payload: {
+          total: 150,
+          data: Array.from({ length: 50 }, (_, index) => notice(payload.pagination.offSet + index + 1)),
+        },
+      });
+    },
+  );
+  assert.equal(result.status, "success");
+  assert.equal(result.latest_window_complete, true);
+  assert.deepEqual(offsets, [100]);
+  assert.equal(db.state.cursor, null);
+  assert.equal(db.state.window_start, null);
+  assert.equal(db.state.window_end, null);
+});
+
+test("preserves the saved TUNEPS cursor when an upstream request fails", async () => {
+  const db = mockDatabase({
+    cursor: "150",
+    page_number: 4,
+    window_start: "2026-12-25",
+    window_end: "2027-01-01",
+  });
+  await assert.rejects(
+    syncTunepsOpportunities(
+      db,
+      new Date("2027-01-02T12:00:00.000Z"),
+      async () => new Response("temporary outage", { status: 503 }),
+    ),
+    /TUNEPS API request failed/,
+  );
+  assert.equal(db.state.cursor, "150");
+  assert.equal(db.state.window_start, "2026-12-25");
+  assert.equal(db.state.window_end, "2027-01-01");
+  assert.equal(db.state.last_status, "error");
+  assert.equal(db.state.lock_until, null);
+});
+
+test("does not start a second TUNEPS cycle while the source lock is active", async () => {
+  const db = mockDatabase({ lock_until: "2027-01-02T12:08:00.000Z" });
+  let called = false;
+  const result = await syncTunepsOpportunities(
+    db,
+    new Date("2027-01-02T12:00:00.000Z"),
+    async () => {
+      called = true;
+      return Response.json({ code: "200", payload: { total: 0, data: [] } });
+    },
+  );
+  assert.equal(result.status, "locked");
+  assert.equal(called, false);
 });
