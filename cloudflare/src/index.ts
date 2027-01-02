@@ -652,6 +652,19 @@ export default {
     return json({ error: "Not found" }, 404);
   },
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    // Run the historical notice backfill in a separate invocation from
+    // source collection so both workloads have an independent CPU budget.
+    if (controller.cron === "45 15 * * *") {
+      ctx.waitUntil(
+        learnHistoricalOpportunities(env.DB).then((result) => {
+          console.log(JSON.stringify({ event: "historical_intelligence_learning", ...result }));
+        }).catch((error) => {
+          console.error("Historical intelligence learning failed", error);
+        }),
+      );
+      return;
+    }
+
     // The hourly trigger is reserved for the historical award backfill and
     // outcome learner; it does not start the global notice collectors.
     if (controller.cron === "15 * * * *") {
@@ -688,18 +701,13 @@ export default {
     const selectedSources = collectorCohorts[controller.cron];
     if (!selectedSources) return;
 
-    // Run maintenance and historical learning once per day, not once per cohort.
+    // Keep daily maintenance in the first source cohort, but isolate the
+    // historical backfill in its own scheduled invocation (45 minutes later).
+    // waitUntil tasks share the invocation CPU budget even when started separately.
     if (controller.cron === "0 15 * * *") {
       ctx.waitUntil(
         pruneAuthRateLimits(env.DB).catch((error) => {
           console.error("Authentication rate-limit cleanup failed", error);
-        }),
-      );
-      ctx.waitUntil(
-        learnHistoricalOpportunities(env.DB).then((result) => {
-          console.log(JSON.stringify({ event: "historical_intelligence_learning", ...result }));
-        }).catch((error) => {
-          console.error("Historical intelligence learning failed", error);
         }),
       );
     }
