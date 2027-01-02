@@ -652,40 +652,47 @@ export default {
     return json({ error: "Not found" }, 404);
   },
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-    // Run the historical notice backfill in a separate invocation from
-    // source collection so both workloads have an independent CPU budget.
-    if (controller.cron === "45 15 * * *") {
-      ctx.waitUntil(
-        learnHistoricalOpportunities(env.DB).then((result) => {
-          console.log(JSON.stringify({ event: "historical_intelligence_learning", ...result }));
-        }).catch((error) => {
-          console.error("Historical intelligence learning failed", error);
-        }),
-      );
-      return;
-    }
+    // One hourly trigger handles verified award learning. At 15:45 UTC it
+    // also advances the historical notice backfill in the same invocation.
+    // This preserves five account-level Cron Triggers on the Workers Free plan
+    // while keeping both intelligence tasks isolated from source collection.
+    if (controller.cron === "45 * * * *") {
+      const scheduledAt = new Date(controller.scheduledTime);
+      ctx.waitUntil((async () => {
+        if (scheduledAt.getUTCHours() === 15) {
+          try {
+            const historical = await learnHistoricalOpportunities(env.DB, scheduledAt, 250);
+            console.log(JSON.stringify({
+              event: "historical_intelligence_learning",
+              ...historical,
+            }));
+          } catch (error) {
+            console.error("Historical intelligence learning failed", error);
+          }
+        }
 
-    // The hourly trigger is reserved for the historical award backfill and
-    // outcome learner; it does not start the global notice collectors.
-    if (controller.cron === "15 * * * *") {
-      let syncError: string | null = null;
-      const syncPromise = syncHaicopAwardResults(env.DB).catch((error) => {
-        syncError = String(error).slice(0, 700);
-        console.error("HAICOP award results sync failed; continuing outcome learning", error);
-        return null;
-      });
-      ctx.waitUntil(
-        syncPromise.then(async (sync) => {
-          const learning = await learnHistoricalOutcomes(env.DB);
+        let sync: Awaited<ReturnType<typeof syncHaicopAwardResults>> | null = null;
+        let syncError: string | null = null;
+        try {
+          sync = await syncHaicopAwardResults(env.DB, scheduledAt);
+        } catch (error) {
+          syncError = String(error).slice(0, 700);
+          console.error("HAICOP award results sync failed; continuing outcome learning", error);
+        }
+
+        try {
+          const learning = await learnHistoricalOutcomes(env.DB, scheduledAt);
           console.log(JSON.stringify({
             event: "haicop_award_results_incremental_cycle",
             sync: sync ?? { status: "error", error: syncError },
             outcome_learning: learning,
           }));
-        }).catch((error) => {
+        } catch (error) {
           console.error("HAICOP outcome learning failed", error);
-        }),
-      );
+        }
+      })().catch((error) => {
+        console.error("Historical intelligence scheduled invocation failed", error);
+      }));
       return;
     }
 
