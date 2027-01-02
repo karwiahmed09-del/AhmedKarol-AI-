@@ -6,6 +6,7 @@ type WorkersAiBinding = {
 };
 
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const MAX_REQUEST_BYTES = 32_000;
 const SYSTEM_PROMPT = [
   "You are BidLens AI Copilot, a procurement and public-tender analyst.",
   "Answer in the language used by the latest user message (Arabic, French, English, or another language).",
@@ -67,6 +68,55 @@ const json = (data: unknown, status = 200, request?: Request, allowedOrigin?: st
   return Response.json(data, { status, headers });
 };
 
+/**
+ * Read JSON under a strict byte budget before parsing it. Content-Length is
+ * only an early rejection hint: streamed/chunked requests are bounded too.
+ */
+async function readBoundedJsonBody(request: Request): Promise<unknown> {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const size = Number(declaredLength);
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error("INVALID_LENGTH");
+    if (size > MAX_REQUEST_BYTES) throw new Error("REQUEST_TOO_LARGE");
+  }
+
+  if (!request.body) throw new Error("INVALID_JSON");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_REQUEST_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Preserve the request-size rejection if the stream cannot be cancelled.
+        }
+        throw new Error("REQUEST_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new Error("INVALID_JSON");
+  }
+}
+
 function safeMessages(value: unknown): Array<{ role: "user" | "assistant"; content: string }> | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > 12) return null;
   const result: Array<{ role: "user" | "assistant"; content: string }> = [];
@@ -102,11 +152,15 @@ export async function handleAssistantChat(
 
   let body: Record<string, unknown>;
   try {
-    const length = Number(request.headers.get("content-length") || 0);
-    if (length > 32_000) return respond({ error: "Request is too large." }, 413);
-    body = await request.json() as Record<string, unknown>;
-    if (JSON.stringify(body).length > 32_000) return respond({ error: "Request is too large." }, 413);
-  } catch {
+    const parsed = await readBoundedJsonBody(request);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return respond({ error: "Invalid JSON request." }, 400);
+    }
+    body = parsed as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof Error && error.message === "REQUEST_TOO_LARGE") {
+      return respond({ error: "Request is too large." }, 413);
+    }
     return respond({ error: "Invalid JSON request." }, 400);
   }
 
