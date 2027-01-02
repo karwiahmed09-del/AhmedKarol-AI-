@@ -57,6 +57,16 @@ function boundedInteger(value: string | null, fallback: number, max: number): nu
   return Math.min(parsed, max);
 }
 
+const COUNTRY_SOURCE_ALIASES: Record<string, string[]> = {
+  TN: ["HAICOP", "TUNEPS"], TUN: ["HAICOP", "TUNEPS"],
+  TUNISIA: ["HAICOP", "TUNEPS"], TUNISIE: ["HAICOP", "TUNEPS"],
+  FR: ["BOAMP"], FRA: ["BOAMP"], FRANCE: ["BOAMP"],
+  CA: ["CanadaBuys"], CAN: ["CanadaBuys"], CANADA: ["CanadaBuys"],
+  GB: ["UK Find a Tender", "UK Contracts Finder"], GBR: ["UK Find a Tender", "UK Contracts Finder"],
+  UK: ["UK Find a Tender", "UK Contracts Finder"], "UNITED KINGDOM": ["UK Find a Tender", "UK Contracts Finder"],
+  BR: ["PNCP"], BRA: ["PNCP"], BRAZIL: ["PNCP"],
+};
+
 const COUNTRY_REGION_ALIASES: Record<string, string[]> = {
   TN: ["TN", "TUN", "Tunisia", "Tunisie"],
   TUN: ["TN", "TUN", "Tunisia", "Tunisie"],
@@ -74,13 +84,13 @@ const COUNTRY_REGION_ALIASES: Record<string, string[]> = {
   IN: ["IN", "IND", "India"], IND: ["IN", "IND", "India"], INDIA: ["IN", "IND", "India"],
 };
 
-function countryRegionValues(input: string): { exact: string[]; prefixes: string[] } {
+function countryRegionValues(input: string): { exact: string[]; prefixes: string[]; sources: string[] } {
   const key = input.trim().toUpperCase();
   const aliases = COUNTRY_REGION_ALIASES[key] ?? [input.trim()];
   const exact = [...new Set(aliases.map((value) => value.toLowerCase()))];
   const prefixes = aliases.filter((value) => /[a-zA-ZÀ-ÿ ]/.test(value) && value.length > 2)
     .map((value) => value.toLowerCase());
-  return { exact, prefixes };
+  return { exact, prefixes, sources: COUNTRY_SOURCE_ALIASES[key] ?? [] };
 }
 
 async function getRequestSession(headers: Headers, env: Env) {
@@ -453,6 +463,10 @@ export default {
             for (const prefix of values.prefixes) {
               regionParams.push(prefix + " ·%", prefix + " —%");
             }
+          }
+          if (values.sources.length) {
+            regionParts.push("source IN (" + values.sources.map(() => "?").join(", ") + ")");
+            regionParams.push(...values.sources);
           }
           conditions.push("(" + regionParts.join(" OR ") + ")");
           params.push(...regionParams);
