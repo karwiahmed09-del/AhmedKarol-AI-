@@ -196,6 +196,9 @@ async function runTrackedSource(
   const startedAt = now.toISOString();
   try {
     const result = await run();
+    // A locked connector did not acquire ownership of the sync row. Do not
+    // overwrite the active run's cursor, lease timestamp, or progress.
+    if (result.status === "locked") return result;
     await db.prepare(`
       INSERT INTO global_source_sync_state
         (source, last_started_at, last_finished_at, last_status, last_error, last_imported, updated_at)
