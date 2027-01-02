@@ -373,14 +373,34 @@ test("TED sync lease prevents overlapping scheduled executions", async () => {
   }
 });
 
-test("TED preserves the actionable API validation detail beyond the first 500 response characters", async () => {
+test("TED identifies unsupported projection fields from the complete API validation response", async () => {
   const { db, sqlite } = realSqliteD1();
   try {
-    const acceptedFields = "supported values are: " + Array.from({ length: 100 }, (_, index) => "supported-field-" + index).join(",");
+    const requestedFields = [
+      "publication-number",
+      "notice-title",
+      "buyer-name",
+      "buyer-country",
+      "place-of-performance-country-proc",
+      "publication-date",
+      "deadline-receipt-tender-date-lot",
+      "deadline-receipt-request-date-lot",
+      "estimated-value-proc",
+      "estimated-value-cur-proc",
+      "classification-cpv",
+      "description-proc",
+      "additional-information",
+    ];
+    const unsupportedField = "place-of-performance-country-proc";
+    const supportedFields = [
+      ...Array.from({ length: 250 }, (_, index) => "other-supported-field-" + index),
+      ...requestedFields.filter((field) => field !== unsupportedField),
+    ];
     const responseBody = JSON.stringify({
-      message: acceptedFields + "; unsupported value: unsupported-field-name",
+      message: "Parameter 'fields' contains unsupported value (supported values are: " +
+        supportedFields.join(",") + ")",
     });
-    assert.ok(responseBody.indexOf("unsupported-field-name") > 500);
+    assert.ok(responseBody.length > 3_000);
     await assert.rejects(
       () => syncTedOpportunities(
         db,
@@ -388,10 +408,11 @@ test("TED preserves the actionable API validation detail beyond the first 500 re
         async () => new Response(responseBody, { status: 400 }),
         1,
       ),
-      /unsupported-field-name/,
+      /Unsupported requested TED fields: place-of-performance-country-proc/,
     );
     const state = sqlite.prepare("SELECT last_error FROM ted_sync_state WHERE id=1").get();
-    assert.match(state.last_error, /unsupported-field-name/);
+    assert.match(state.last_error, /Unsupported requested TED fields: place-of-performance-country-proc/);
+    assert.doesNotMatch(state.last_error, /other-supported-field-0/);
   } finally {
     sqlite.close();
   }
