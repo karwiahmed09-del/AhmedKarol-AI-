@@ -151,6 +151,29 @@ test("bounds streamed request bodies before JSON parsing even without Content-Le
   assert.equal(cancelled, true);
 });
 
+test("retains the latest user message when trimming a 12-message assistant-heavy history", async () => {
+  let inputUsed;
+  const messages = [
+    { role: "user", content: "The actual user question must survive trimming." },
+    ...Array.from({ length: 11 }, (_, index) => ({ role: "assistant", content: "Earlier assistant turn " + index })),
+  ];
+  const response = await handleAssistantChat(
+    request({ organization_id: "org-alpha", messages }),
+    databaseFor(),
+    { async run(_model, input) {
+      inputUsed = input;
+      return { response: "Answer" };
+    } },
+    session,
+  );
+  assert.equal(response.status, 200);
+  const retained = inputUsed.messages.slice(1);
+  assert.equal(retained.length, 10);
+  assert.equal(retained[0].role, "user");
+  assert.equal(retained[0].content, "The actual user question must survive trimming.");
+  assert.equal(retained.at(-1).role, "assistant");
+});
+
 test("provider failures return a bounded error without leaking stack details", async () => {
   const response = await handleAssistantChat(
     request({ organization_id: "org-alpha", messages: [{ role: "user", content: "Hello" }] }),
