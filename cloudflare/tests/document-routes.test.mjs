@@ -147,6 +147,8 @@ test("uploads, lists and downloads a document only for its organization", async 
     const download = await call(db, "alice", "GET", "org-alpha", id);
     assert.equal(download.status, 200);
     assert.equal(download.headers.get("content-type"), "application/octet-stream");
+    assert.equal(download.headers.get("cache-control"), "private, no-store");
+    assert.equal(download.headers.get("x-content-type-options"), "nosniff");
     assert.match(download.headers.get("content-disposition"), /cahier%20des%20charges\.pdf/);
     assert.deepEqual(new Uint8Array(await download.arrayBuffer()), bytes);
 
@@ -247,4 +249,139 @@ test("private document responses allow only the configured application origin", 
     }, "https://worker.test");
     assert.equal(untrusted.headers.get("access-control-allow-origin"), null);
   } finally { sqlite.close(); }
+});
+
+
+test("limits concurrent large uploads within one Worker isolate without lowering the 25 MiB limit", async () => {
+  const { db, sqlite } = setup();
+  try {
+    let releaseFirstRead = () => {};
+    let signalFirstRead;
+    const firstReadBlocked = new Promise((resolve) => { signalFirstRead = resolve; });
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3]));
+      },
+      pull(controller) {
+        return new Promise((resolve) => {
+          releaseFirstRead = () => {
+            controller.close();
+            resolve();
+          };
+          signalFirstRead();
+        });
+      },
+    });
+    const firstRequest = new Request(
+      "https://worker.test/api/organizations/org-alpha/documents",
+      {
+        method: "POST",
+        headers: {
+          cookie: "session=alice",
+          "content-type": "application/pdf",
+          "x-file-name": "first.pdf",
+        },
+        body,
+        duplex: "half",
+      },
+    );
+    const firstUpload = handlePrivateDocumentRequest(
+      firstRequest,
+      db,
+      "org-alpha",
+      null,
+      async () => ({ user: { id: "user-alice" } }),
+      "https://worker.test",
+    );
+
+    await firstReadBlocked;
+    const secondUpload = await call(
+      db,
+      "alice",
+      "POST",
+      "org-alpha",
+      null,
+      new Uint8Array([4, 5, 6]),
+      { "content-type": "application/pdf", "x-file-name": "second.pdf" },
+    );
+    assert.equal(secondUpload.status, 429);
+
+    releaseFirstRead();
+    const firstResponse = await firstUpload;
+    assert.equal(firstResponse.status, 201);
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS total FROM document_objects").get().total,
+      1,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("releases the isolate upload slot after a validation failure", async () => {
+  const { db, sqlite } = setup();
+  try {
+    const rejected = await call(
+      db,
+      "alice",
+      "POST",
+      "org-alpha",
+      null,
+      new Uint8Array([1]),
+      { "content-type": "application/octet-stream", "x-file-name": "unsafe.exe" },
+    );
+    assert.equal(rejected.status, 415);
+
+    const accepted = await call(
+      db,
+      "alice",
+      "POST",
+      "org-alpha",
+      null,
+      new Uint8Array([2]),
+      { "content-type": "text/plain", "x-file-name": "safe.txt" },
+    );
+    assert.equal(accepted.status, 201);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("rejects opaque and lookalike origins while preserving same-origin session transport", async () => {
+  const { db, sqlite } = setup();
+  try {
+    for (const origin of ["null", "https://worker.test.attacker.example"]) {
+      const response = await call(
+        db,
+        "alice",
+        "GET",
+        "org-alpha",
+        null,
+        null,
+        { Origin: origin },
+        "https://worker.test",
+      );
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("access-control-allow-origin"), null);
+    }
+
+    // APP_URL is the Worker's own origin in the dev and production configs.
+    // The Better Auth session is read from the same-origin request Cookie header;
+    // no cross-origin credential grant is required or emitted.
+    const sameOrigin = await call(
+      db,
+      "alice",
+      "GET",
+      "org-alpha",
+      null,
+      null,
+      { Origin: "https://worker.test" },
+      "https://worker.test",
+    );
+    assert.equal(sameOrigin.status, 200);
+    assert.equal(sameOrigin.headers.get("access-control-allow-origin"), "https://worker.test");
+    assert.equal(sameOrigin.headers.get("access-control-allow-credentials"), null);
+  } finally {
+    sqlite.close();
+  }
 });
