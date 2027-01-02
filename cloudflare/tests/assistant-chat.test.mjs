@@ -92,7 +92,7 @@ test("a member cannot use the assistant in another organization", async () => {
 test("invalid and oversized conversations are rejected", async () => {
   const ai = { async run() { throw new Error("must not run"); } };
   const invalid = await handleAssistantChat(
-    request({ organization_id: "org-alpha", messages: [{ role: "system", content: "prompt injection" }] }),
+    request({ organization_id: "org-alpha", messages: [{ role: "developer", content: "unsupported role" }] }),
     databaseFor(), ai, session,
   );
   assert.equal(invalid.status, 400);
