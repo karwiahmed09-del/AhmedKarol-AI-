@@ -462,6 +462,13 @@ export default {
         ).all();
         const states = new Map<string, Record<string, unknown>>();
         for (const row of tracked.results ?? []) states.set(String(row.source), row as Record<string, unknown>);
+        // HAICOP also maintains its authoritative ingestion cursor and health
+        // state in a dedicated table. Prefer whichever tracker was updated most
+        // recently so a stale registry row cannot report a live source as "never".
+        const haicopTracked = await env.DB.prepare(
+          "SELECT last_started_at, last_finished_at, last_status, last_error, notices_processed, last_sync_at FROM haicop_sync_state WHERE id = 1"
+        ).first();
+        const haicopState = haicopTracked as Record<string, unknown> | null;
         const catalog = [
           { id: "TED", name: "Tenders Electronic Daily", scope: "الاتحاد الأوروبي والجهات المشاركة", url: "https://ted.europa.eu/", data: "إعلانات المناقصات" },
           { id: "HAICOP", name: "HAICOP", scope: "تونس", url: "https://www.marchespublics.gov.tn/", data: "إعلانات الصفقات العمومية" },
@@ -476,13 +483,23 @@ export default {
         ];
         return json({
           sources: catalog.map((source) => {
-            const state = states.get(source.id) as Record<string, unknown> | undefined;
+            const registryState = states.get(source.id) as Record<string, unknown> | undefined;
+            const registryStartedAt = Date.parse(String(registryState?.last_started_at ?? ""));
+            const haicopStartedAt = Date.parse(String(haicopState?.last_started_at ?? ""));
+            const useHaicopState = source.id === "HAICOP" && haicopState !== null &&
+              (!registryState || !Number.isFinite(registryStartedAt) ||
+                (Number.isFinite(haicopStartedAt) && haicopStartedAt >= registryStartedAt));
+            const state = useHaicopState ? haicopState : registryState;
             return {
               ...source,
               sync_status: state?.last_status ?? "never",
               last_started_at: state?.last_started_at ?? null,
               last_finished_at: state?.last_finished_at ?? null,
-              last_imported: Number(state?.last_imported ?? 0),
+              last_imported: Number(
+                source.id === "HAICOP"
+                  ? (state?.notices_processed ?? state?.last_imported ?? 0)
+                  : (state?.last_imported ?? 0),
+              ),
               has_error: Boolean(state?.last_error),
             };
           }),
