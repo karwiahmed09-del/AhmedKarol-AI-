@@ -173,9 +173,9 @@ test("fetches the newest TUNEPS pages with the public date-window POST contract"
   assert.equal(result.pages_processed, 3);
   assert.equal(result.notices_processed, 120);
   assert.equal(result.latest_window_complete, true);
-  assert.equal(db.batches.length, 1);
-  assert.equal(db.batches[0].length, 120);
-  assert.ok(db.batches[0].every((statement) => statement.values[0] === "TUNEPS"));
+  assert.equal(db.batches.length, 3);
+  assert.equal(db.batches.reduce((total, batch) => total + batch.length, 0), 120);
+  assert.ok(db.batches.every((batch) => batch.every((statement) => statement.values[0] === "TUNEPS")));
 });
 
 test("continues TUNEPS pagination without gaps when the API caps pages below 50", async () => {
