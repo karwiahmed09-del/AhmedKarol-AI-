@@ -429,6 +429,44 @@ export default {
       }
     }
 
+    // Public, sanitized source registry: operational status is distinct from source coverage.
+    if (request.method === "GET" && url.pathname === "/api/sources/status") {
+      try {
+        const tracked = await env.DB.prepare(
+          "SELECT source, last_started_at, last_finished_at, last_status, last_error, last_imported FROM global_source_sync_state ORDER BY source"
+        ).all();
+        const states = new Map((tracked.results ?? []).map((row: Record<string, unknown>) => [String(row.source), row]));
+        const catalog = [
+          { id: "TED", name: "Tenders Electronic Daily", scope: "الاتحاد الأوروبي والجهات المشاركة", url: "https://ted.europa.eu/", data: "إعلانات المناقصات" },
+          { id: "HAICOP", name: "HAICOP", scope: "تونس", url: "https://www.marchespublics.gov.tn/", data: "إعلانات الصفقات العمومية" },
+          { id: "TUNEPS", name: "TUNEPS", scope: "تونس", url: "https://www.tuneps.tn/portail/offres", data: "إعلانات الشراء الإلكتروني" },
+          { id: "WORLDBANK", name: "World Bank Procurement", scope: "مشاريع البنك الدولي في الدول المشاركة", url: "https://projects.worldbank.org/en/projects-operations/procurement", data: "إعلانات مشتريات المشاريع" },
+          { id: "PNCP", name: "PNCP", scope: "البرازيل", url: "https://pncp.gov.br/", data: "إعلانات المشتريات العمومية" },
+          { id: "BOAMP", name: "BOAMP", scope: "فرنسا", url: "https://www.boamp.fr/", data: "إعلانات الصفقات العمومية" },
+          { id: "CanadaBuys", name: "CanadaBuys", scope: "المشتريات الفدرالية الكندية", url: "https://canadabuys.canada.ca/en/tender-opportunities", data: "إعلانات المناقصات" },
+          { id: "CanadaBuys Awards", name: "CanadaBuys Awards", scope: "كندا", url: "https://open.canada.ca/data/en/dataset/a1acb126-9ce8-40a9-b889-5da2b1dd20cb", data: "إشعارات نتائج الترسية" },
+          { id: "UK Find a Tender", name: "UK Find a Tender", scope: "المملكة المتحدة", url: "https://www.find-tender.service.gov.uk/", data: "إعلانات المشتريات" },
+          { id: "UK Contracts Finder", name: "UK Contracts Finder", scope: "المملكة المتحدة", url: "https://www.contractsfinder.service.gov.uk/", data: "إعلانات العقود" },
+        ];
+        return json({
+          sources: catalog.map((source) => {
+            const state = states.get(source.id) as Record<string, unknown> | undefined;
+            return {
+              ...source,
+              sync_status: state?.last_status ?? "never",
+              last_started_at: state?.last_started_at ?? null,
+              last_finished_at: state?.last_finished_at ?? null,
+              last_imported: Number(state?.last_imported ?? 0),
+              has_error: Boolean(state?.last_error),
+            };
+          }),
+          coverage_note: "وجود المصدر في القائمة لا يثبت اكتمال تغطيته أو نجاح آخر مزامنة. تحقق من حالة المزامنة وتاريخها.",
+        }, 200, { "Cache-Control": "public, s-maxage=30, max-age=0" });
+      } catch {
+        return json({ error: "Source status is temporarily unavailable" }, 503);
+      }
+    }
+
     // Public procurement notices and aggregate historical insights are public.
     // Private account, document, assistant and bid-analysis routes are handled above
     // and require their own session/tenant checks.
