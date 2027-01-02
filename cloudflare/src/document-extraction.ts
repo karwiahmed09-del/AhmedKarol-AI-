@@ -162,11 +162,16 @@ async function extractPdf(bytes: Uint8Array, ai?: AiBinding): Promise<{
   try {
     const pageCount = document.numPages;
     const pages: string[] = [];
+    let hasUnreadablePage = false;
     for (let pageNumber = 1; pageNumber <= Math.min(pageCount, MAX_PDF_PAGES); pageNumber += 1) {
       const page = await document.getPage(pageNumber);
       try {
         const content = await page.getTextContent();
-        pages.push("[PAGE " + pageNumber + "]\n" + pdfTextLines(content.items as Array<{str?: unknown; transform?: unknown}>));
+        const pageText = pdfTextLines(content.items as Array<{str?: unknown; transform?: unknown}>);
+        // Evaluate each page independently: readable text on one page must not
+        // hide scanned or empty text layers on another page in the same PDF.
+        if (looksUnreadable(pageText)) hasUnreadablePage = true;
+        pages.push("[PAGE " + pageNumber + "]\n" + pageText);
       } finally {
         page.cleanup();
       }
@@ -175,7 +180,7 @@ async function extractPdf(bytes: Uint8Array, ai?: AiBinding): Promise<{
     const warnings: string[] = [];
     let ocrUsed = false;
     if (pageCount > MAX_PDF_PAGES) warnings.push("Only the first 300 PDF pages were extracted.");
-    if (looksUnreadable(text)) {
+    if (hasUnreadablePage) {
       text = await transcribeScannedPdfWithCloudflare(bytes, "document.pdf", pageCount, ai);
       ocrUsed = true;
       warnings.push("Cloudflare Workers AI OCR was used because the PDF text layer was empty or unreadable.");
