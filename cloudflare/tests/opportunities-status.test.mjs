@@ -138,3 +138,14 @@ test("legacy CanadaBuys timestamps without offsets are interpreted as UTC-0500",
   assert.ok(sql.includes("NOT GLOB '*[+-][0-9][0-9]:[0-9][0-9]'"));
   assert.ok(sql.includes("NOT GLOB '*[+-][0-9][0-9][0-9][0-9]'"));
 });
+
+
+test("country search includes feeds whose region field stores only local delivery areas", async () => {
+  const tunisia = await query("all", "Tunisia");
+  const brazil = await query("all", "Brazil");
+  assert.ok(tunisia.DB.statements[0].sql.includes("source IN (?, ?)"));
+  assert.ok(tunisia.DB.statements[0].params.includes("HAICOP"));
+  assert.ok(tunisia.DB.statements[0].params.includes("TUNEPS"));
+  assert.ok(brazil.DB.statements[0].sql.includes("source IN (?)"));
+  assert.ok(brazil.DB.statements[0].params.includes("PNCP"));
+});
