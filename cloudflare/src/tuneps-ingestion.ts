@@ -1,6 +1,7 @@
 const TUNEPS_API = "https://www.tuneps.tn/api2/portail/bid/master/data";
 const PAGE_SIZE = 50;
 const MAX_PAGES_PER_RUN = 3;
+const SYNC_LOCK_MS = 8 * 60_000;
 const LOOKBACK_DAYS = 7;
 
 interface TunepsNotice {
@@ -204,68 +205,169 @@ export async function syncTunepsOpportunities(
   now = new Date(),
   fetcher: typeof fetch = fetch,
 ): Promise<{
-  status: "success" | "partial";
+  status: "success" | "partial" | "locked";
   pages_processed: number;
   notices_processed: number;
   latest_window_complete: boolean;
 }> {
-  const fromDateValue = new Date(now.getTime());
-  fromDateValue.setUTCDate(fromDateValue.getUTCDate() - LOOKBACK_DAYS);
-  const fromDate = tunisDate(fromDateValue);
-  const toDate = tunisDate(now);
+  const source = "TUNEPS";
+  const startedAt = now.toISOString();
+  const initialLockUntil = new Date(now.getTime() + SYNC_LOCK_MS).toISOString();
 
-  const first = await fetchPage(fetcher, 0, fromDate, toDate);
-  const pages = [first];
-  let nextOffset = first.data.length;
+  await db.prepare(
+    "INSERT OR IGNORE INTO global_source_sync_state (source) VALUES (?)",
+  ).bind(source).run();
 
-  for (let page = 1; page < MAX_PAGES_PER_RUN && nextOffset < first.total; page++) {
-    if (nextOffset <= 0) break;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    const nextPage = await fetchPage(fetcher, nextOffset, fromDate, toDate);
-    pages.push(nextPage);
-    nextOffset += nextPage.data.length;
-    if (nextPage.data.length === 0) break;
+  const lock = await db.prepare(
+    "UPDATE global_source_sync_state SET lock_until = ?, last_started_at = ? " +
+    "WHERE source = ? AND (lock_until IS NULL OR lock_until < ?)",
+  ).bind(initialLockUntil, startedAt, source, startedAt).run();
+
+  if (Number(lock.meta?.changes ?? 0) !== 1) {
+    return {
+      status: "locked",
+      pages_processed: 0,
+      notices_processed: 0,
+      latest_window_complete: false,
+    };
   }
 
-  const unique = new Map<string, TunepsNotice>();
-  for (const page of pages) {
-    for (const item of page.data) {
-      const id = text(item.epBidMasterId);
-      if (id) unique.set(id, item);
+  let pagesProcessed = 0;
+  let noticesProcessed = 0;
+  let windowStart = "";
+  let windowEnd = "";
+  let nextOffset = 0;
+  let pageNumber = 1;
+  let complete = false;
+
+  try {
+    const state = await db.prepare(
+      "SELECT cursor, page_number, window_start, window_end " +
+      "FROM global_source_sync_state WHERE source = ?",
+    ).bind(source).first<{
+      cursor: string | null;
+      page_number: number;
+      window_start: string | null;
+      window_end: string | null;
+    }>();
+
+    if (state?.cursor !== null && state?.cursor !== undefined) {
+      const parsedOffset = Number(state.cursor);
+      if (!Number.isSafeInteger(parsedOffset) || parsedOffset < 0 ||
+          !state.window_start || !state.window_end) {
+        throw new Error("TUNEPS saved pagination state is invalid; refusing to skip notices.");
+      }
+      nextOffset = parsedOffset;
+      pageNumber = Math.max(1, Number(state.page_number || 1));
+      windowStart = state.window_start;
+      windowEnd = state.window_end;
+    } else {
+      const fromDateValue = new Date(now.getTime());
+      fromDateValue.setUTCDate(fromDateValue.getUTCDate() - LOOKBACK_DAYS);
+      windowStart = tunisDate(fromDateValue);
+      windowEnd = tunisDate(now);
     }
-  }
 
-  const normalized = Array.from(unique.values())
-    .map((item) => normalizeTunepsOpportunity(item, now))
-    .filter((item): item is NormalizedTunepsOpportunity => item !== null);
+    for (let pageIndex = 0; pageIndex < MAX_PAGES_PER_RUN; pageIndex += 1) {
+      const page = await fetchPage(fetcher, nextOffset, windowStart, windowEnd);
+      if (page.data.length === 0 && page.total > nextOffset) {
+        throw new Error("TUNEPS returned an empty page before the saved offset reached the advertised total.");
+      }
 
-  if (normalized.length) {
-    const statements = normalized.map((item) => db.prepare(
-      "INSERT INTO opportunities " +
-      "(source, source_id, title, buyer, category, region, published_at, deadline, estimated_value, url, summary, status) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-      "ON CONFLICT(source, source_id) DO UPDATE SET " +
-      "title = excluded.title, buyer = excluded.buyer, category = excluded.category, region = excluded.region, " +
-      "published_at = excluded.published_at, deadline = excluded.deadline, estimated_value = excluded.estimated_value, " +
-      "url = excluded.url, summary = excluded.summary, status = excluded.status " +
-      "WHERE opportunities.title IS NOT excluded.title OR opportunities.buyer IS NOT excluded.buyer " +
-      "OR opportunities.category IS NOT excluded.category OR opportunities.region IS NOT excluded.region " +
-      "OR opportunities.published_at IS NOT excluded.published_at OR opportunities.deadline IS NOT excluded.deadline " +
-      "OR opportunities.estimated_value IS NOT excluded.estimated_value OR opportunities.url IS NOT excluded.url " +
-      "OR opportunities.summary IS NOT excluded.summary OR opportunities.status IS NOT excluded.status",
+      const unique = new Map<string, TunepsNotice>();
+      for (const item of page.data) {
+        const id = text(item.epBidMasterId);
+        if (id) unique.set(id, item);
+      }
+
+      const normalized = Array.from(unique.values())
+        .map((item) => normalizeTunepsOpportunity(item, now))
+        .filter((item): item is NormalizedTunepsOpportunity => item !== null);
+
+      if (normalized.length) {
+        const statements = normalized.map((item) => db.prepare(
+          "INSERT INTO opportunities " +
+          "(source, source_id, title, buyer, category, region, published_at, deadline, estimated_value, url, summary, status) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT(source, source_id) DO UPDATE SET " +
+          "title = excluded.title, buyer = excluded.buyer, category = excluded.category, region = excluded.region, " +
+          "published_at = excluded.published_at, deadline = excluded.deadline, estimated_value = excluded.estimated_value, " +
+          "url = excluded.url, summary = excluded.summary, status = excluded.status " +
+          "WHERE opportunities.title IS NOT excluded.title OR opportunities.buyer IS NOT excluded.buyer " +
+          "OR opportunities.category IS NOT excluded.category OR opportunities.region IS NOT excluded.region " +
+          "OR opportunities.published_at IS NOT excluded.published_at OR opportunities.deadline IS NOT excluded.deadline " +
+          "OR opportunities.estimated_value IS NOT excluded.estimated_value OR opportunities.url IS NOT excluded.url " +
+          "OR opportunities.summary IS NOT excluded.summary OR opportunities.status IS NOT excluded.status",
+        ).bind(
+          item.source, item.source_id, item.title, item.buyer, item.category, item.region,
+          item.published_at, item.deadline, item.estimated_value, item.url, item.summary, item.status,
+        ));
+        await db.batch(statements);
+        noticesProcessed += normalized.length;
+      }
+
+      pagesProcessed += 1;
+      nextOffset += page.data.length;
+      pageNumber += 1;
+      complete = nextOffset >= page.total;
+
+      if (complete) break;
+
+      // Persist the offset only after this page's notices have been committed.
+      // A later failed request therefore resumes without losing earlier pages.
+      const checkpointLockUntil = new Date(Date.now() + SYNC_LOCK_MS).toISOString();
+      await db.prepare(
+        "UPDATE global_source_sync_state SET cursor = ?, page_number = ?, " +
+        "window_start = ?, window_end = ?, lock_until = ?, last_status = 'running', " +
+        "last_error = NULL WHERE source = ? AND last_started_at = ?",
+      ).bind(
+        String(nextOffset), pageNumber, windowStart, windowEnd,
+        checkpointLockUntil, source, startedAt,
+      ).run();
+    }
+
+    if (complete) {
+      await db.prepare(
+        "UPDATE global_source_sync_state SET cursor = NULL, page_number = 1, " +
+        "window_start = NULL, window_end = NULL, last_finished_at = ?, " +
+        "last_status = 'success', last_error = NULL, last_imported = ?, " +
+        "lock_until = NULL, updated_at = CURRENT_TIMESTAMP " +
+        "WHERE source = ? AND last_started_at = ?",
+      ).bind(new Date().toISOString(), noticesProcessed, source, startedAt).run();
+    } else {
+      await db.prepare(
+        "UPDATE global_source_sync_state SET cursor = ?, page_number = ?, " +
+        "window_start = ?, window_end = ?, last_finished_at = ?, " +
+        "last_status = 'partial', last_error = NULL, last_imported = ?, " +
+        "lock_until = NULL, updated_at = CURRENT_TIMESTAMP " +
+        "WHERE source = ? AND last_started_at = ?",
+      ).bind(
+        String(nextOffset), pageNumber, windowStart, windowEnd,
+        new Date().toISOString(), noticesProcessed, source, startedAt,
+      ).run();
+    }
+
+    return {
+      status: complete ? "success" : "partial",
+      pages_processed: pagesProcessed,
+      notices_processed: noticesProcessed,
+      latest_window_complete: complete,
+    };
+  } catch (error) {
+    await db.prepare(
+      "UPDATE global_source_sync_state SET last_finished_at = ?, last_status = 'error', " +
+      "last_error = ?, lock_until = NULL WHERE source = ? AND last_started_at = ?",
     ).bind(
-      item.source, item.source_id, item.title, item.buyer, item.category, item.region,
-      item.published_at, item.deadline, item.estimated_value, item.url, item.summary, item.status,
-    ));
-    await db.batch(statements);
+      new Date().toISOString(),
+      String(error).slice(0, 1000),
+      source,
+      startedAt,
+    ).run();
+    throw error;
+  } finally {
+    await db.prepare(
+      "UPDATE global_source_sync_state SET lock_until = NULL " +
+      "WHERE source = ? AND last_started_at = ?",
+    ).bind(source, startedAt).run();
   }
-
-  const fetchedCount = pages.reduce((sum, page) => sum + page.data.length, 0);
-  const complete = fetchedCount >= first.total;
-  return {
-    status: complete ? "success" : "partial",
-    pages_processed: pages.length,
-    notices_processed: normalized.length,
-    latest_window_complete: complete,
-  };
 }
