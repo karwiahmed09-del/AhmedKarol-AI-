@@ -59,3 +59,41 @@ test("rejects malformed CSV headers and records without a reference or title", (
   assert.throws(() => parseCanadaBuysCsv("a,b\n1,2\n"), /missing required official columns/);
   assert.equal(normalizeCanadaBuysNotice({ "referenceNumber-numeroReference": "x", "title-titre-eng": "" }), null);
 });
+
+
+test("interprets timezone-less CanadaBuys closing times as UTC-0500", () => {
+  const notice = normalizeCanadaBuysNotice({
+    "referenceNumber-numeroReference": "cb-tz-1",
+    "title-titre-eng": "Timezone-less closing time",
+    "tenderClosingDate-appelOffresDateCloture": "2027-02-02T16:00:00",
+    "tenderStatus-appelOffresStatut-eng": "Open",
+  }, new Date("2027-02-02T20:30:00Z"));
+  assert.equal(notice?.deadline, "2027-02-02T16:00:00-05:00");
+  assert.equal(notice?.status, "open");
+});
+
+test("closes CanadaBuys notice only after its UTC-0500 closing instant", () => {
+  const notice = normalizeCanadaBuysNotice({
+    "referenceNumber-numeroReference": "cb-tz-2",
+    "title-titre-eng": "Passed local closing time",
+    "tenderClosingDate-appelOffresDateCloture": "2027-02-02T16:00:00",
+    "tenderStatus-appelOffresStatut-eng": "Open",
+  }, new Date("2027-02-02T21:30:00Z"));
+  assert.equal(notice?.status, "closed");
+});
+
+test("preserves explicit CanadaBuys offsets and applies UTC-0500 to date-only values", () => {
+  const explicit = normalizeCanadaBuysNotice({
+    "referenceNumber-numeroReference": "cb-tz-3",
+    "title-titre-eng": "Explicit UTC notice",
+    "tenderClosingDate-appelOffresDateCloture": "2027-02-02T16:00:00Z",
+  }, new Date("2027-02-02T15:00:00Z"));
+  const dateOnly = normalizeCanadaBuysNotice({
+    "referenceNumber-numeroReference": "cb-tz-4",
+    "title-titre-eng": "Date-only notice",
+    "tenderClosingDate-appelOffresDateCloture": "2027-02-02",
+  }, new Date("2027-02-02T23:00:00Z"));
+  assert.equal(explicit?.deadline, "2027-02-02T16:00:00Z");
+  assert.equal(dateOnly?.deadline, "2027-02-02T23:59:59.999-05:00");
+  assert.equal(dateOnly?.status, "open");
+});
