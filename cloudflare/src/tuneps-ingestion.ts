@@ -146,8 +146,8 @@ async function fetchPage(
 ): Promise<{ total: number; data: TunepsNotice[] }> {
   const payload = {
     dataSearch: [
-      { key: "publicDt", value: fromDate, specificSearch: ">=" },
-      { key: "publicDt", value: toDate, specificSearch: "<=" },
+      { key: "publicDt", value: fromDate, specificSearch: ">" },
+      { key: "publicDt", value: toDate, specificSearch: "<" },
     ],
     pagination: { offSet: offset, limit: PAGE_SIZE },
     sort: { nameCol: "publicDt", direction: "DESC nulls last" },
