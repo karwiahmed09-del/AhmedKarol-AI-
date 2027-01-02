@@ -256,7 +256,17 @@ export async function handlePrivateDocumentRequest(
 
   if (request.method === "DELETE") {
     const deleted = await deleteDocument(db, organizationId, documentId, userId, admin);
-    return deleted ? new Response(null, { status: 204, headers: corsHeaders(request, allowedOrigin) }) : respond({ error: "Not found" }, 404);
+    return deleted
+      ? new Response(null, {
+          status: 204,
+          headers: {
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            ...Object.fromEntries(corsHeaders(request, allowedOrigin)),
+          },
+        })
+      : respond({ error: "Not found" }, 404);
   }
 
   return respond({ error: "Method not allowed" }, 405);
