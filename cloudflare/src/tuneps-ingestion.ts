@@ -269,9 +269,27 @@ export async function syncTunepsOpportunities(
     }
 
     for (let pageIndex = 0; pageIndex < MAX_PAGES_PER_RUN; pageIndex += 1) {
-      const page = await fetchPage(fetcher, nextOffset, windowStart, windowEnd);
+      let page = await fetchPage(fetcher, nextOffset, windowStart, windowEnd);
+
+      // Une diminution du total sous le curseur invalide l'ancien décalage.
+      // Reprendre depuis zéro évite de déclarer la fenêtre terminée trop tôt.
+      if (nextOffset > 0 && page.total < nextOffset) {
+        nextOffset = 0;
+        pageNumber = 1;
+        page = await fetchPage(fetcher, nextOffset, windowStart, windowEnd);
+      }
+
+      // Certaines réponses TUNEPS peuvent être temporairement vides.
+      // Réessayer le même décalage sans avancer le curseur.
+      for (let emptyAttempt = 0;
+        page.data.length === 0 && page.total > nextOffset && emptyAttempt < 2;
+        emptyAttempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * (emptyAttempt + 1)));
+        page = await fetchPage(fetcher, nextOffset, windowStart, windowEnd);
+      }
+
       if (page.data.length === 0 && page.total > nextOffset) {
-        throw new Error("TUNEPS returned an empty page before the saved offset reached the advertised total.");
+        throw new Error("TUNEPS returned an empty page after retries before the saved offset reached the advertised total.");
       }
 
       const unique = new Map<string, TunepsNotice>();
