@@ -75,7 +75,7 @@ const COUNTRY_REGION_ALIASES: Record<string, string[]> = {
 };
 
 function countryRegionValues(input: string): { exact: string[]; prefixes: string[] } {
-  const key = input.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").trim().toUpperCase();
+  const key = input.trim().toUpperCase();
   const aliases = COUNTRY_REGION_ALIASES[key] ?? [input.trim()];
   const exact = [...new Set(aliases.map((value) => value.toLowerCase()))];
   const prefixes = aliases.filter((value) => /[a-zA-ZÀ-ÿ ]/.test(value) && value.length > 2)
