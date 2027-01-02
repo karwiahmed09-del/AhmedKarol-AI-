@@ -54,15 +54,15 @@ test("OAuth sign-in cannot implicitly link to an existing account", () => {
 
 test("login page detects a missing Turnstile render API and exposes a bounded retry", async () => {
   const body = await authPage("0x4AAAAAAHCZ_9tAMkEk-xsi").text();
-  assert.match(body, /typeof window\\.turnstile\\.render==="function"/);
-  assert.match(body, /Date\\.now\\(\\)-startedAt>=12000/);
-  assert.match(body, /إعادة تحميل التحقق الأمني/);
-  assert.match(body, /تعذر تحميل خدمة التحقق الأمني خلال المهلة المحددة/);
-  assert.match(body, /script\\.addEventListener\\("error"/);
+  assert.ok(body.includes('typeof window.turnstile.render==="function"'));
+  assert.ok(body.includes("Date.now()-startedAt>=12000"));
+  assert.ok(body.includes("إعادة تحميل التحقق الأمني"));
+  assert.ok(body.includes("تعذر تحميل خدمة التحقق الأمني خلال المهلة المحددة"));
+  assert.ok(body.includes('script.addEventListener("error"'));
 });
 
 test("login button is enabled only by the Turnstile token callback", async () => {
   const body = await authPage("0x4AAAAAAHCZ_9tAMkEk-xsi").text();
-  assert.match(body, /callback:\\(\\)=>\\{status\\.textContent=.*submit\\.disabled=false/);
-  assert.match(body, /if\\(!token\\)\\{status\\.textContent=.*submit\\.disabled=true/);
+  assert.ok(body.includes('callback:()=>{status.textContent="تم التحقق الأمني. يمكنك تسجيل الدخول.";submit.disabled=false'));
+  assert.ok(body.includes('if(!token){status.textContent="أكمل التحقق الأمني أولاً.";submit.disabled=true'));
 });
