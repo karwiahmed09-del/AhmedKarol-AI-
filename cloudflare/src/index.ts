@@ -422,6 +422,22 @@ export default {
           "SELECT source, last_started_at, last_finished_at, last_status, last_error, " +
           "last_imported, updated_at FROM global_source_sync_state ORDER BY source"
         ).all();
+        const haicopResultsRow = haicopResultsSync as Record<string, unknown> | null;
+        const haicopResultsState = haicopResultsRow
+          ? {
+              next_offset: haicopResultsRow.next_offset,
+              total_available: haicopResultsRow.total_available,
+              last_run_at: haicopResultsRow.last_run_at,
+              last_status: haicopResultsRow.last_status,
+              has_error: Boolean(haicopResultsRow.last_error),
+              lock_until: haicopResultsRow.lock_until,
+            }
+          : { last_status: "not_initialized", has_error: false };
+        const safeGlobalSources = (globalSources.results ?? []).map((row) => {
+          const source = row as Record<string, unknown>;
+          const { last_error, ...safeSource } = source;
+          return { ...safeSource, has_error: Boolean(last_error) };
+        });
         return json({
           status: "ok",
           service: "bidlens-ai-cloudflare-dev",
@@ -429,9 +445,9 @@ export default {
           runtime: "cloudflare-workers",
           ted_sync: sync ?? { last_status: "not_initialized" },
           haicop_sync: haicopSync ?? { last_status: "not_initialized" },
-          haicop_results_sync: haicopResultsSync ?? { last_status: "not_initialized" },
+          haicop_results_sync: haicopResultsState,
           worldbank_sync: worldBankSync ?? { last_status: "not_initialized" },
-          global_sources: globalSources.results ?? [],
+          global_sources: safeGlobalSources,
         });
       } catch {
         return json({ status: "degraded", database: "unavailable" }, 503);
