@@ -50,6 +50,25 @@ const TED_FIELDS = [
   "additional-information",
 ];
 
+function unsupportedTedProjectionFields(responseBody: string): string[] | null {
+  let message = "";
+  try {
+    const payload = JSON.parse(responseBody) as Record<string, unknown>;
+    message = typeof payload.message === "string" ? payload.message : "";
+  } catch {
+    return null;
+  }
+
+  const marker = "supported values are:";
+  const markerIndex = message.indexOf(marker);
+  if (markerIndex < 0) return null;
+
+  const rawSupportedText = message.slice(markerIndex + marker.length).trim();
+  const supportedText = rawSupportedText.endsWith(")") ? rawSupportedText.slice(0, -1) : rawSupportedText;
+  const supported = new Set(supportedText.split(",").map((field) => field.trim()).filter(Boolean));
+  return TED_FIELDS.filter((field) => !supported.has(field));
+}
+
 function first(value: unknown): string {
   if (value == null) return "";
   if (Array.isArray(value)) return first(value[0]);
@@ -218,11 +237,15 @@ async function fetchTedPage(
           return { notices, totalNoticeCount, iterationNextToken: nextToken };
         }
 
-        const responseBody = (await response.text()).slice(0, 3_000);
+        const responseBody = await response.text();
         const retryable = [408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524].includes(response.status);
         const retryAfter = response.headers.get("retry-after") || "";
+        const unsupportedFields = unsupportedTedProjectionFields(responseBody);
+        const diagnostic = unsupportedFields?.length
+          ? " Unsupported requested TED fields: " + unsupportedFields.join(", ")
+          : ": " + responseBody.slice(0, 3_000);
         lastError = new Error("TED Search API HTTP " + response.status +
-          (retryAfter ? " (retry-after=" + retryAfter + ")" : "") + ": " + responseBody);
+          (retryAfter ? " (retry-after=" + retryAfter + ")" : "") + diagnostic);
         if (!retryable) {
           shouldRetry = false;
           break;
