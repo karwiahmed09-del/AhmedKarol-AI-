@@ -435,7 +435,8 @@ export default {
         const tracked = await env.DB.prepare(
           "SELECT source, last_started_at, last_finished_at, last_status, last_error, last_imported FROM global_source_sync_state ORDER BY source"
         ).all();
-        const states = new Map((tracked.results ?? []).map((row: Record<string, unknown>) => [String(row.source), row]));
+        const states = new Map<string, Record<string, unknown>>();
+        for (const row of tracked.results ?? []) states.set(String(row.source), row as Record<string, unknown>);
         const catalog = [
           { id: "TED", name: "Tenders Electronic Daily", scope: "الاتحاد الأوروبي والجهات المشاركة", url: "https://ted.europa.eu/", data: "إعلانات المناقصات" },
           { id: "HAICOP", name: "HAICOP", scope: "تونس", url: "https://www.marchespublics.gov.tn/", data: "إعلانات الصفقات العمومية" },
