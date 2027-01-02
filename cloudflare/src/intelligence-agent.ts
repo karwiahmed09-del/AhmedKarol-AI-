@@ -91,7 +91,7 @@ export async function learnHistoricalOpportunities(
   now = new Date(),
   batchSize = 80,
 ): Promise<LearningResult> {
-  const limit = Math.max(1, Math.min(80, Math.trunc(batchSize) || 80));
+  const limit = Math.max(1, Math.min(500, Math.trunc(batchSize) || 500));
   const rows = await db.prepare(`
     SELECT o.id, o.source, o.source_id, o.title, o.buyer, o.category, o.region,
            o.published_at, o.deadline, o.url, o.summary, o.status
@@ -107,19 +107,16 @@ export async function learnHistoricalOpportunities(
   let patternsUpdated = 0;
   let lastOpportunityId: number | null = null;
   const timestamp = now.toISOString();
+  const groups: Array<{
+    observationToken: string;
+    statements: BoundStatement[];
+    patternCount: number;
+  }> = [];
 
   for (const opportunity of rows.results) {
     lastOpportunityId = opportunity.id;
     const keywords = extractKeywords(opportunity.title, opportunity.summary);
     const patterns = makePatterns(opportunity, keywords);
-
-    // D1 batch is atomic: the observation marker and all pattern increments
-    // commit together. A unique marker token also makes concurrent attempts safe:
-    // only the invocation that inserted its own marker may increment patterns.
-    // A unique token distinguishes this invocation from a concurrent worker
-    // that may have selected the same unobserved opportunity before either batch
-    // committed. Pattern writes proceed only when this invocation inserted the
-    // observation marker, preventing a losing concurrent batch from double-counting.
     const observationToken = `${timestamp}:${crypto.randomUUID()}`;
     const statements: BoundStatement[] = [
       db.prepare(`
@@ -158,22 +155,50 @@ export async function learnHistoricalOpportunities(
         opportunity.id, timestamp, opportunity.id, observationToken, opportunity.id,
       )),
     ];
-
-    const results = await db.batch(statements);
-    if ((results[0]?.meta?.changes ?? 0) !== 1) {
-      alreadyKnown += 1;
-      continue;
-    }
-    processed += 1;
-    patternsUpdated += patterns.length;
+    groups.push({ observationToken, statements, patternCount: patterns.length });
   }
 
-  await db.prepare(`
-    UPDATE intelligence_learning_state
-    SET last_run_at = ?, processed_count = processed_count + ?,
-        last_error = NULL, updated_at = ?
-    WHERE id = 1
-  `).bind(timestamp, processed, timestamp).run();
+  // Commit in bounded chunks. Each chunk contains at most 50 observations and
+  // their pattern increments, keeping D1 batches below its statement limit.
+  // The learning counter is updated in the same atomic batch so a later chunk
+  // failure cannot leave already-committed observations uncounted.
+  for (let index = 0; index < groups.length; index += 50) {
+    const chunk = groups.slice(index, index + 50);
+    const tokens = chunk.map((group) => group.observationToken);
+    const stateUpdate = db.prepare(`
+      UPDATE intelligence_learning_state
+      SET last_run_at = ?,
+          processed_count = processed_count + (
+            SELECT COUNT(*) FROM intelligence_observations
+            WHERE learned_at IN (${tokens.map(() => "?").join(",")})
+          ),
+          last_error = NULL, updated_at = ?
+      WHERE id = 1
+    `).bind(timestamp, ...tokens, timestamp);
+    const results = await db.batch([
+      ...chunk.flatMap((group) => group.statements),
+      stateUpdate,
+    ]);
+    let cursor = 0;
+    for (const group of chunk) {
+      const marker = results[cursor++];
+      cursor += group.patternCount;
+      if ((marker?.meta?.changes ?? 0) === 1) {
+        processed++;
+        patternsUpdated += group.patternCount;
+      } else {
+        alreadyKnown++;
+      }
+    }
+  }
+
+  if (groups.length === 0) {
+    await db.prepare(`
+      UPDATE intelligence_learning_state
+      SET last_run_at = ?, last_error = NULL, updated_at = ?
+      WHERE id = 1
+    `).bind(timestamp, timestamp).run();
+  }
 
   return { processed, alreadyKnown, patternsUpdated, lastOpportunityId };
 }
