@@ -9,6 +9,13 @@ import { findOrganizationMembership } from "./tenant-authorization.ts";
 
 type SessionLookup = (headers: Headers) => Promise<{ user?: { id?: string } } | null>;
 
+// Bound upload buffering per Worker isolate. A 25 MiB upload can temporarily
+// require more than 25 MiB while the growable buffer is expanded and hashed.
+// Worker isolates are independent; this guard prevents concurrent large bodies
+// from multiplying that peak inside one isolate without lowering the file limit.
+let activeDocumentUploads = 0;
+const MAX_CONCURRENT_DOCUMENT_UPLOADS_PER_ISOLATE = 1;
+
 function corsHeaders(request: Request, allowedOrigin?: string): Headers {
   const headers = new Headers();
   const origin = request.headers.get("Origin");
@@ -149,60 +156,67 @@ export async function handlePrivateDocumentRequest(
     }
 
     if (request.method === "POST") {
-      const contentLength = request.headers.get("content-length");
-      if (contentLength !== null) {
-        const declaredLength = Number(contentLength);
-        if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
-          return respond({ error: "Invalid content length" }, 400);
+      if (activeDocumentUploads >= MAX_CONCURRENT_DOCUMENT_UPLOADS_PER_ISOLATE) {
+        return respond({ error: "Another document upload is already in progress. Retry shortly." }, 429);
+      }
+      activeDocumentUploads += 1;
+      try {
+        const contentLength = request.headers.get("content-length");
+        if (contentLength !== null) {
+          const declaredLength = Number(contentLength);
+          if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+            return respond({ error: "Invalid content length" }, 400);
+          }
+          if (declaredLength > DOCUMENT_MAX_BYTES) {
+            return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
+          }
         }
-        if (declaredLength > DOCUMENT_MAX_BYTES) {
+
+        let bytes: Uint8Array;
+        try {
+          bytes = await readBoundedRequestBody(request, DOCUMENT_MAX_BYTES);
+        } catch (error) {
+          if (error instanceof Error && error.message === "DOCUMENT_TOO_LARGE") {
+            return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
+          }
+          return respond({ error: "Unable to read document body" }, 400);
+        }
+        if (bytes.byteLength < 1) return respond({ error: "Empty document" }, 400);
+        if (bytes.byteLength > DOCUMENT_MAX_BYTES) {
           return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
         }
-      }
 
-      let bytes: Uint8Array;
-      try {
-        bytes = await readBoundedRequestBody(request, DOCUMENT_MAX_BYTES);
-      } catch (error) {
-        if (error instanceof Error && error.message === "DOCUMENT_TOO_LARGE") {
-          return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
+        let fileName: string;
+        try {
+          fileName = decodeFileName(request.headers.get("x-file-name"));
+        } catch (error) {
+          return respond({ error: error instanceof Error ? error.message : "Invalid file name" }, 400);
         }
-        return respond({ error: "Unable to read document body" }, 400);
-      }
-      if (bytes.byteLength < 1) return respond({ error: "Empty document" }, 400);
-      if (bytes.byteLength > DOCUMENT_MAX_BYTES) {
-        return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
-      }
 
-      let fileName: string;
-      try {
-        fileName = decodeFileName(request.headers.get("x-file-name"));
-      } catch (error) {
-        return respond({ error: error instanceof Error ? error.message : "Invalid file name" }, 400);
-      }
-
-      try {
-        const stored = await storeDocument(db, {
-          organizationId,
-          uploaderId: userId,
-          fileName,
-          mimeType: request.headers.get("content-type") || "application/octet-stream",
-          bytes,
-        });
-        return respond({ data: stored }, 201);
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : "";
-        if (reason === "UNSUPPORTED_DOCUMENT_TYPE") {
-          return respond({ error: "Unsupported document type" }, 415);
-        }
-        if (reason === "DOCUMENT_STORAGE_QUOTA_EXCEEDED") {
-          return respond({ error: "Private document storage quota reached" }, 507);
-        }
-        if (reason === "DOCUMENT_TOO_LARGE") {
-          return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
-        }
-        if (reason === "EMPTY_DOCUMENT") return respond({ error: "Empty document" }, 400);
-        return respond({ error: "Unable to store document" }, 503);
+        try {
+          const stored = await storeDocument(db, {
+            organizationId,
+            uploaderId: userId,
+            fileName,
+            mimeType: request.headers.get("content-type") || "application/octet-stream",
+            bytes,
+          });
+          return respond({ data: stored }, 201);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "";
+          if (reason === "UNSUPPORTED_DOCUMENT_TYPE") {
+            return respond({ error: "Unsupported document type" }, 415);
+          }
+          if (reason === "DOCUMENT_STORAGE_QUOTA_EXCEEDED") {
+            return respond({ error: "Private document storage quota reached" }, 507);
+          }
+          if (reason === "DOCUMENT_TOO_LARGE") {
+            return respond({ error: "Document exceeds the 25 MiB limit" }, 413);
+          }
+          if (reason === "EMPTY_DOCUMENT") return respond({ error: "Empty document" }, 400);
+          return respond({ error: "Unable to store document" }, 503);
+        }      } finally {
+        activeDocumentUploads -= 1;
       }
     }
 
