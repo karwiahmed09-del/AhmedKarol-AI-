@@ -18,3 +18,13 @@ test("login page fails closed when the public site key is missing", async () => 
   const response = authPage("");
   assert.equal(response.status, 503);
 });
+
+
+test("GitHub sign-in is shown only when OAuth is explicitly configured", async () => {
+  const disabled = await authPage("0x4AAAAAAHCZ_9tAMkEk-xsi").text();
+  assert.doesNotMatch(disabled, /id="github-login"/);
+  const enabled = await authPage("0x4AAAAAAHCZ_9tAMkEk-xsi", true).text();
+  assert.match(enabled, /id="github-login"/);
+  assert.ok(enabled.includes("/api/auth/sign-in/social"));
+  assert.match(enabled, /provider:"github"/);
+});

@@ -26,6 +26,8 @@ export interface Env {
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SITEKEY?: string;
   APP_URL?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
 }
 
 const json = (data: unknown, status = 200, additionalHeaders: Record<string, string> = {}) =>
@@ -116,11 +118,14 @@ function createAuth(env: Env) {
     throw new Error("APP_URL_MUST_USE_HTTPS");
   }
 
+  const githubOAuthConfigured = Boolean(env.GITHUB_CLIENT_ID?.trim() && env.GITHUB_CLIENT_SECRET?.trim());
+
   return betterAuth({
     database: env.DB,
     secret: env.BETTER_AUTH_SECRET,
     baseURL: appUrl.origin,
     trustedOrigins: [appUrl.origin],
+    ...(githubOAuthConfigured ? { socialProviders: { github: { clientId: env.GITHUB_CLIENT_ID!, clientSecret: env.GITHUB_CLIENT_SECRET! } } } : {}),
     // Public sign-up stays disabled until the account recovery and verification
     // flow is configured and tested with a real mail provider.
     emailAndPassword: {
@@ -170,7 +175,7 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/login") {
-      return authPage(env.TURNSTILE_SITEKEY ?? "");
+      return authPage(env.TURNSTILE_SITEKEY ?? "", Boolean(env.GITHUB_CLIENT_ID?.trim() && env.GITHUB_CLIENT_SECRET?.trim()));
     }
 
     if (request.method === "GET" && url.pathname === "/health/live") {

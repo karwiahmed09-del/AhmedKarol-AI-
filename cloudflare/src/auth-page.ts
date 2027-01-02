@@ -22,14 +22,16 @@ button:disabled{opacity:.5;cursor:not-allowed}#status{min-height:28px;margin-top
 <div id="turnstile" style="margin-top:16px"></div>
 <button id="submit" type="submit" disabled>تسجيل الدخول</button>
 </form>
+__GITHUB_BUTTON__
 <p id="status" role="status" aria-live="polite"></p>
 <p><a href="/">العودة إلى البحث عن المناقصات</a></p>
 </main>
 <script nonce="__NONCE__">
 (()=>{"use strict";
-const sitekey="__SITEKEY__";const form=document.getElementById("login");const submit=document.getElementById("submit");const status=document.getElementById("status");let widgetId=null;let redirectTo="/";try{const requested=new URLSearchParams(window.location.search).get("next");if(requested){const target=new URL(requested,window.location.origin);if(target.origin===window.location.origin)redirectTo=target.pathname+target.search+target.hash;}}catch{}
+const sitekey="__SITEKEY__";const form=document.getElementById("login");const submit=document.getElementById("submit");const status=document.getElementById("status");const githubButton=document.getElementById("github-login");let widgetId=null;let redirectTo="/";try{const requested=new URLSearchParams(window.location.search).get("next");if(requested){const target=new URL(requested,window.location.origin);if(target.origin===window.location.origin)redirectTo=target.pathname+target.search+target.hash;}}catch{}
 function ready(){if(!window.turnstile){setTimeout(ready,100);return;}widgetId=window.turnstile.render("#turnstile",{sitekey,theme:"light",callback:()=>{submit.disabled=false;}, "expired-callback":()=>{submit.disabled=true;status.textContent="انتهت صلاحية التحقق. أعد المحاولة.";}, "error-callback":()=>{submit.disabled=true;status.textContent="تعذر تحميل التحقق الأمني.";}});}
 ready();
+if(githubButton){githubButton.addEventListener("click",async()=>{githubButton.disabled=true;status.textContent="جارٍ تحويلك إلى GitHub…";try{const response=await fetch("/api/auth/sign-in/social",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({provider:"github",callbackURL:redirectTo})});const data=await response.json().catch(()=>({}));if(!response.ok||typeof data.url!=="string")throw new Error(data.message||data.error||"تعذر بدء تسجيل الدخول عبر GitHub.");window.location.assign(data.url);}catch(error){status.textContent=error.message||"تعذر بدء تسجيل الدخول عبر GitHub.";githubButton.disabled=false;}});}
 form.addEventListener("submit",async event=>{event.preventDefault();const token=widgetId===null?"":window.turnstile.getResponse(widgetId);if(!token){status.textContent="أكمل التحقق الأمني أولاً.";return;}
 submit.disabled=true;status.textContent="جارٍ التحقق وتسجيل الدخول…";
 try{const response=await fetch("/api/auth/sign-in/email",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","X-Turnstile-Token":token},body:JSON.stringify({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value,callbackURL:redirectTo})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||data.error||"تعذر تسجيل الدخول. تحقق من البيانات وحالة الحساب.");status.textContent="تم تسجيل الدخول بنجاح.";window.location.assign(redirectTo);}
@@ -39,10 +41,11 @@ catch(error){status.textContent=error.message||"تعذر تسجيل الدخول
 </script>
 </body></html>`;
 
-export function authPage(sitekey: string): Response {
+export function authPage(sitekey: string, enableGitHubOAuth = false): Response {
   if (!sitekey) return Response.json({ error: "Turnstile is not configured" }, { status: 503 });
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
-  const body = page.replaceAll("__NONCE__", nonce).replace("__SITEKEY__", sitekey);
+  const githubButton = enableGitHubOAuth ? '<button id="github-login" type="button">المتابعة باستخدام GitHub</button>' : "";
+  const body = page.replaceAll("__NONCE__", nonce).replace("__SITEKEY__", sitekey).replace("__GITHUB_BUTTON__", githubButton);
   return new Response(body, { status: 200, headers: {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
