@@ -107,11 +107,20 @@ function canadaValue(record: Record<string, string>, ...keys: string[]): string 
   return "";
 }
 
-function canadaDeadlineTimestamp(value: string): number {
-  if (!value) return Number.NaN;
+function normalizeCanadaDeadline(value: string): string {
+  if (!value) return "";
   const normalized = value.trim().replace(/^(\d{4})\/(\d{2})\/(\d{2})/, "$1-$2-$3");
-  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(normalized);
-  const timestamp = Date.parse(dateOnly ? normalized + "T23:59:59.999Z" : normalized);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
+    return normalized + "T23:59:59.999-05:00";
+  }
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(normalized)) return normalized;
+  return normalized + "-05:00";
+}
+
+function canadaDeadlineTimestamp(value: string): number {
+  const normalized = normalizeCanadaDeadline(value);
+  if (!normalized) return Number.NaN;
+  const timestamp = Date.parse(normalized);
   return Number.isFinite(timestamp) ? timestamp : Number.NaN;
 }
 
@@ -123,12 +132,13 @@ export function normalizeCanadaBuysNotice(
   const title = canadaValue(record, "title-titre-eng", "title-titre-fra");
   if (!reference || !title) return null;
 
-  const deadline = canadaValue(
+  const rawDeadline = canadaValue(
     record,
     "tenderClosingDate-appelOffresDateCloture",
     "tenderClosingDate-appelOffresdateCloture",
   );
-  const deadlineTimestamp = canadaDeadlineTimestamp(deadline);
+  const deadline = normalizeCanadaDeadline(rawDeadline);
+  const deadlineTimestamp = canadaDeadlineTimestamp(rawDeadline);
   const sourceStatus = canadaValue(
     record,
     "tenderStatus-appelOffresStatut-eng",
