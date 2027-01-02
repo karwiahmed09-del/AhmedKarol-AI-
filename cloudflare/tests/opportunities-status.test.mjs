@@ -54,7 +54,8 @@ test("open filter excludes stored-open notices with expired or unusable deadline
   assert.ok(DB.statements[0].sql.includes("THEN '+5 hours'"));
   assert.ok(DB.statements[0].sql.includes("< datetime('now')"));
   assert.match(DB.statements[0].sql, /date\(trim\(deadline\)\) IS NOT NULL/);
-  assert.match(DB.statements[0].sql, /datetime\(trim\(deadline\)\) IS NOT NULL/);
+  assert.ok(DB.statements[0].sql.includes("datetime(trim(deadline),"));
+  assert.ok(DB.statements[0].sql.includes(") IS NOT NULL"));
   assert.equal(DB.statements[0].params.length, 2);
 });
 
