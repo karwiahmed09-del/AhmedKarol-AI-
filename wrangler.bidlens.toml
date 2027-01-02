@@ -44,8 +44,8 @@ database_id = "3dd19c7b-af7a-4185-9beb-7180f8313e53"
 [previews.ai]
 binding = "AI"
 
-# Run the daily source refresh after CanadaBuys publishes its morning CSV update
-# (normally 07:00–08:30 Eastern). Historical notice learning runs in a separate
-# invocation at 15:45 UTC; the hourly trigger advances HAICOP outcome learning.
+# Four daily source cohorts plus one hourly intelligence trigger. At 15:45 UTC,
+# the hourly trigger also advances the historical notice backfill. This keeps
+# the account at the five-Cron-Trigger Workers Free limit.
 [triggers]
-crons = ["0 15 * * *", "10 15 * * *", "20 15 * * *", "30 15 * * *", "45 15 * * *", "15 * * * *"]
+crons = ["0 15 * * *", "10 15 * * *", "20 15 * * *", "30 15 * * *", "45 * * * *"]
