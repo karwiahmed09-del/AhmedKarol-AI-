@@ -28,10 +28,13 @@ function databaseStub(resultStatus = "open") {
   };
 }
 
-async function query(status) {
+async function query(status, region) {
   const normalized = status ?? "open";
   const DB = databaseStub(normalized === "all" ? "closed" : normalized);
-  const suffix = status ? "?status=" + encodeURIComponent(status) : "";
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (region) params.set("region", region);
+  const suffix = params.size ? "?" + params.toString() : "";
   const response = await worker.fetch(
     new Request("https://worker.test/api/opportunities" + suffix),
     { DB },
