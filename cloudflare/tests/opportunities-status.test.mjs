@@ -50,9 +50,12 @@ test("open filter excludes stored-open notices with expired or unusable deadline
   assert.equal(body.filters.status, "open");
   assert.match(DB.statements[0].sql, /status = 'open'/);
   assert.match(DB.statements[0].sql, /date\(trim\(deadline\)\) < date\('now'\)/);
-  assert.match(DB.statements[0].sql, /datetime\(trim\(deadline\)\) < datetime\('now'\)/);
+  assert.ok(DB.statements[0].sql.includes("datetime(trim(deadline),"));
+  assert.ok(DB.statements[0].sql.includes("THEN '+5 hours'"));
+  assert.ok(DB.statements[0].sql.includes("< datetime('now')"));
   assert.match(DB.statements[0].sql, /date\(trim\(deadline\)\) IS NOT NULL/);
-  assert.match(DB.statements[0].sql, /datetime\(trim\(deadline\)\) IS NOT NULL/);
+  assert.ok(DB.statements[0].sql.includes("datetime(trim(deadline),"));
+  assert.ok(DB.statements[0].sql.includes(") IS NOT NULL"));
   assert.equal(DB.statements[0].params.length, 2);
 });
 
@@ -124,4 +127,14 @@ test("country aliases match source country codes and country-prefixed regions", 
 test("status OR branches remain grouped with other search filters", async () => {
   const { DB } = await query("closed", "France");
   assert.ok(DB.statements[0].sql.includes("AND (status = 'closed' OR (status = 'open' AND"));
+});
+
+
+test("legacy CanadaBuys timestamps without offsets are interpreted as UTC-0500", async () => {
+  const { DB } = await query("closed");
+  const sql = DB.statements[0].sql;
+  assert.ok(sql.includes("source = 'CanadaBuys'"));
+  assert.ok(sql.includes("THEN '+5 hours'"));
+  assert.ok(sql.includes("NOT GLOB '*[+-][0-9][0-9]:[0-9][0-9]'"));
+  assert.ok(sql.includes("NOT GLOB '*[+-][0-9][0-9][0-9][0-9]'"));
 });

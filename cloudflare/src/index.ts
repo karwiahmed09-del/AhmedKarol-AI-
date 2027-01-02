@@ -461,14 +461,24 @@ export default {
           conditions.push("source = ?");
           params.push(source);
         }
+        const deadlineInstant = `datetime(trim(deadline),
+          CASE
+            WHEN source = 'CanadaBuys'
+              AND upper(trim(deadline)) NOT LIKE '%Z'
+              AND trim(deadline) NOT GLOB '*[+-][0-9][0-9]:[0-9][0-9]'
+              AND trim(deadline) NOT GLOB '*[+-][0-9][0-9][0-9][0-9]'
+            THEN '+5 hours'
+            ELSE '+0 seconds'
+          END
+        )`;
         const expiredDeadline = `(
           (length(trim(deadline)) = 10
             AND date(trim(deadline)) IS NOT NULL
             AND date(trim(deadline)) < date('now'))
           OR
           (length(trim(deadline)) > 10
-            AND datetime(trim(deadline)) IS NOT NULL
-            AND datetime(trim(deadline)) < datetime('now'))
+            AND ${deadlineInstant} IS NOT NULL
+            AND ${deadlineInstant} < datetime('now'))
         )`;
         const missingOrInvalidDeadline = `(
           deadline IS NULL
