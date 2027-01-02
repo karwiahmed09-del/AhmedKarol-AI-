@@ -424,17 +424,48 @@ export default {
           conditions.push("source = ?");
           params.push(source);
         }
-        if (status === "all") {
-          conditions.push("status IN ('open', 'closed', 'completed', 'review_required')");
+        const expiredDeadline = `(
+          (length(trim(deadline)) = 10
+            AND date(trim(deadline)) IS NOT NULL
+            AND date(trim(deadline)) < date('now'))
+          OR
+          (length(trim(deadline)) > 10
+            AND datetime(trim(deadline)) IS NOT NULL
+            AND datetime(trim(deadline)) < datetime('now'))
+        )`;
+        const missingOrInvalidDeadline = `(
+          deadline IS NULL
+          OR trim(deadline) = ''
+          OR (length(trim(deadline)) = 10 AND date(trim(deadline)) IS NULL)
+          OR (length(trim(deadline)) > 10 AND datetime(trim(deadline)) IS NULL)
+          OR length(trim(deadline)) < 10
+        )`;
+
+        if (status === "open") {
+          conditions.push(`status = 'open' AND deadline IS NOT NULL
+            AND trim(deadline) <> ''
+            AND NOT ${expiredDeadline}
+            AND NOT ${missingOrInvalidDeadline}`);
+        } else if (status === "closed") {
+          conditions.push(`status = 'closed' OR (status = 'open' AND ${expiredDeadline})`);
+        } else if (status === "review_required") {
+          conditions.push(`status = 'review_required' OR (status = 'open' AND ${missingOrInvalidDeadline})`);
+        } else if (status === "completed") {
+          conditions.push("status = 'completed'");
         } else {
-          conditions.push("status = ?");
-          params.push(status);
+          conditions.push("status IN ('open', 'closed', 'completed', 'review_required')");
         }
         const where = conditions.join(" AND ");
+        const derivedStatus = `CASE
+          WHEN status = 'open' AND ${expiredDeadline} THEN 'closed'
+          WHEN status = 'open' AND ${missingOrInvalidDeadline} THEN 'review_required'
+          ELSE status
+        END`;
 
         const rows = await env.DB.prepare(
           `SELECT id, source, source_id, title, buyer, category, region,
-                  published_at, deadline, estimated_value, awardee, award_amount, award_currency, url, summary, status
+                  published_at, deadline, estimated_value, awardee, award_amount, award_currency, url, summary,
+                  ${derivedStatus} AS status
            FROM opportunities WHERE ${where}
            ORDER BY published_at DESC, id DESC LIMIT ? OFFSET ?`,
         ).bind(...params, limit + 1, offset).all();
