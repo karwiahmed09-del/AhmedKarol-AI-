@@ -167,7 +167,11 @@ test("only the uploader or organization admin can delete a document", async () =
     });
     const id = (await upload.json()).data.id;
     assert.equal((await call(db, "charlie", "DELETE", "org-alpha", id)).status, 404);
-    assert.equal((await call(db, "admin", "DELETE", "org-alpha", id)).status, 204);
+    const deletion = await call(db, "admin", "DELETE", "org-alpha", id);
+    assert.equal(deletion.status, 204);
+    assert.equal(deletion.headers.get("cache-control"), "private, no-store");
+    assert.equal(deletion.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(deletion.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
     assert.equal((await call(db, "alice", "GET", "org-alpha", id)).status, 404);
     assert.equal(sqlite.prepare("SELECT used_bytes FROM document_storage_quota WHERE id=1").get().used_bytes, 0);
   } finally { sqlite.close(); }
