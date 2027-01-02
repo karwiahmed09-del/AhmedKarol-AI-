@@ -58,7 +58,7 @@ function mockDatabase(initialState = {}) {
                 state.page_number = values[1];
                 state.window_start = values[2];
                 state.window_end = values[3];
-                state.lock_until = values.includes("TUNEPS") ? null : state.lock_until;
+                state.lock_until = sql.includes("lock_until = ?") ? values[4] : null;
                 return { meta: { changes: 1 } };
               }
               if (sql.includes("SET cursor = NULL, page_number = 1")) {
@@ -276,7 +276,7 @@ test("persists a fixed TUNEPS date window and resumes the next offset on the fol
       return Response.json({
         code: "200",
         payload: {
-          total: 200,
+          total: 400,
           data: Array.from({ length: 50 }, (_, index) => notice(payload.pagination.offSet + index + 1)),
         },
       });
