@@ -59,8 +59,8 @@ footer{text-align:center;color:#82919c;font-size:12px;padding:24px}
 <div class="disclaimer" id="disclaimer">هذا فحص آلي أولي للمساعدة على المراجعة، وليس قرار أهلية قانونياً. يجب التثبت من الإعلان وكراس الشروط الأصليين وكل الملاحق.</div>
 <div class="actions export-actions">
 <button id="printReport" type="button">طباعة / حفظ PDF</button>
-<button id="wordReport" type="button">تنزيل Word</button>
-<button id="csvReport" type="button">تنزيل CSV / Excel</button>
+<button id="wordReport" type="button">تنزيل تقرير HTML (يفتح في Word)</button>
+<button id="csvReport" type="button">تنزيل CSV (متوافق مع Excel)</button>
 <button id="download" type="button">تنزيل JSON</button>
 </div>
 </section>
@@ -112,8 +112,8 @@ byId("sample").addEventListener("click",()=>{byId("document").value="";byId("sou
 byId("analyze").addEventListener("click",analyze);
 byId("clear").addEventListener("click",()=>{byId("document").value="";byId("source").value="";byId("output").classList.add("hidden");byId("status").textContent="";lastReport=null;});
 byId("printReport").addEventListener("click",()=>{if(lastReport)window.print();});
-byId("csvReport").addEventListener("click",()=>{if(!lastReport)return;const rows=[["المعرف","التصنيف","الوصف","إلزامي محتمل","الدليل","الحالة"],...(lastReport.requirements||[]).map(r=>[r.id,r.category,r.description,r.mandatory?"نعم":"غير مؤكد",r.evidence?.excerpt,r.status])];const csv="\\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\\r\\n");download(new Blob([csv],{type:"text/csv;charset=utf-8"}),"bidlens-tender-requirements.csv");});
-byId("wordReport").addEventListener("click",()=>{if(!lastReport)return;const rows=(lastReport.requirements||[]).map(r=>"<tr><td>"+escapeHtml(r.id)+"</td><td>"+escapeHtml(r.category)+"</td><td>"+escapeHtml(r.description)+"</td><td>"+(r.mandatory?"نعم":"غير مؤكد")+"</td><td>"+escapeHtml(r.evidence?.excerpt)+"</td></tr>").join("");const doc="<!doctype html><html lang='ar' dir='rtl'><meta charset='utf-8'><h1>BidLens AI — تقرير فحص المناقصة</h1><p>"+escapeHtml(lastReport.document_name)+"</p><h2>آخر أجل: "+escapeHtml(lastReport.deadline||"غير محدد")+"</h2><table border='1' cellpadding='6'><tr><th>المعرف</th><th>التصنيف</th><th>الشرط</th><th>إلزامي محتمل</th><th>الدليل</th></tr>"+rows+"</table><h2>المخاطر</h2><ul>"+(lastReport.risks||[]).map(r=>"<li>"+escapeHtml(r.code)+" — "+escapeHtml(r.detail)+"</li>").join("")+"</ul><p>"+escapeHtml(lastReport.disclaimer)+"</p></html>";download(new Blob(["\\uFEFF",doc],{type:"application/msword;charset=utf-8"}),"bidlens-tender-report.doc");});
+byId("csvReport").addEventListener("click",()=>{if(!lastReport)return;const rows=[["النوع","المعرف","التصنيف/الرمز","الوصف","إلزامي محتمل","الدليل","الحالة"],...(lastReport.requirements||[]).map(r=>["متطلب",r.id,r.category,r.description,r.mandatory?"نعم":"غير مؤكد",r.evidence?.excerpt,r.status]),...(lastReport.risks||[]).map(r=>["خطر","",r.code,r.detail,"",r.evidence?.excerpt,r.severity])];const csv="\\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\\r\\n");download(new Blob([csv],{type:"text/csv;charset=utf-8"}),"bidlens-tender-requirements.csv");});
+byId("wordReport").addEventListener("click",()=>{if(!lastReport)return;const rows=(lastReport.requirements||[]).map(r=>"<tr><td>"+escapeHtml(r.id)+"</td><td>"+escapeHtml(r.category)+"</td><td>"+escapeHtml(r.description)+"</td><td>"+(r.mandatory?"نعم":"غير مؤكد")+"</td><td>"+escapeHtml(r.evidence?.excerpt)+"</td></tr>").join("");const doc="<!doctype html><html lang='ar' dir='rtl'><meta charset='utf-8'><h1>BidLens AI — تقرير فحص المناقصة</h1><p>"+escapeHtml(lastReport.document_name)+"</p><h2>آخر أجل: "+escapeHtml(lastReport.deadline||"غير محدد")+"</h2><table border='1' cellpadding='6'><tr><th>المعرف</th><th>التصنيف</th><th>الشرط</th><th>إلزامي محتمل</th><th>الدليل</th></tr>"+rows+"</table><h2>المخاطر</h2><ul>"+(lastReport.risks||[]).map(r=>"<li>"+escapeHtml(r.code)+" — "+escapeHtml(r.detail)+"</li>").join("")+"</ul><p>"+escapeHtml(lastReport.disclaimer)+"</p></html>";download(new Blob(["\\uFEFF",doc],{type:"text/html;charset=utf-8"}),"bidlens-tender-report.html");});
 byId("download").addEventListener("click",()=>{if(!lastReport)return;download(new Blob([JSON.stringify(lastReport,null,2)],{type:"application/json"}),"bidlens-tender-analysis.json");});
 })();
 </script></body></html>`;
