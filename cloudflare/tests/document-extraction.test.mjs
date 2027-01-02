@@ -27,6 +27,30 @@ function makeEmptyPdf() {
   return new TextEncoder().encode(pdf);
 }
 
+function makeMixedPdf() {
+  const textStream = "BT /F1 12 Tf 10 50 Td (Tender submission deadline and mandatory temporary guarantee.) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << /F1 6 0 R >> >> /Contents 4 0 R >>",
+    "<< /Length " + new TextEncoder().encode(textStream).length + " >>\nstream\n" + textStream + "\nendstream",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 7 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Length 0 >>\nstream\n\nendstream",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(new TextEncoder().encode(pdf).length);
+    pdf += (index + 1) + " 0 obj\n" + objects[index] + "\nendobj\n";
+  }
+  const xrefOffset = new TextEncoder().encode(pdf).length;
+  pdf += "xref\n0 8\n0000000000 65535 f \n";
+  for (const offset of offsets.slice(1)) pdf += String(offset).padStart(10, "0") + " 00000 n \n";
+  pdf += "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF";
+  return new TextEncoder().encode(pdf);
+}
+
 test("extracts UTF-8 CSV and preserves Arabic procurement text", async () => {
   const bytes = new TextEncoder().encode("lot,description\n1,ضمان وقتي إلزامي");
   const result = await extractDocumentText("notice.csv", bytes);
@@ -39,6 +63,29 @@ test("rejects empty, oversized and unsupported documents before parsing", async 
   await assert.rejects(() => extractDocumentText("empty.txt", new Uint8Array()), /DOCUMENT_EMPTY/);
   await assert.rejects(() => extractDocumentText("large.txt", new Uint8Array(25 * 1024 * 1024 + 1)), /DOCUMENT_PROCESSING_LIMIT_EXCEEDED/);
   await assert.rejects(() => extractDocumentText("notice.doc", new Uint8Array([1, 2, 3])), /DOCUMENT_FORMAT_UNSUPPORTED/);
+});
+
+test("runs OCR when a scanned page is mixed with an otherwise readable PDF", async () => {
+  const pdf = makeMixedPdf();
+  let called = false;
+  const ai = {
+    async run() {
+      called = true;
+      return {
+        answers: {
+          transcription: {
+            value: "[PAGE 1]\nTender submission deadline and mandatory temporary guarantee.\n[PAGE 2]\n[UNREADABLE]",
+          },
+        },
+        truncated: false,
+      };
+    },
+  };
+  const result = await extractDocumentText("mixed-notice.pdf", pdf, ai);
+  assert.equal(called, true);
+  assert.equal(result.ocrUsed, true);
+  assert.equal(result.pageCount, 2);
+  assert.match(result.text, /\[PAGE 2\]/);
 });
 
 test("sends scanned PDF bytes to Cloudflare Clairic and accepts usable transcription", async () => {
