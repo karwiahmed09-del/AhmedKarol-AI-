@@ -105,7 +105,7 @@ render(payload);byId("status").textContent="اكتمل الفحص. لم يتم �
 }catch(error){byId("status").textContent=error?.message||"تعذر التحليل؛ تحقق من الملف وحاول مجدداً.";}
 finally{byId("analyze").disabled=false;}
 }
-function csvCell(value){const text=String(value??"");const safe=/^[\\u0000-\\u0020]*[=+\\-@]/.test(text)?"'"+text:text;return '"'+safe.replace(/"/g,'""')+'"';}
+function csvCell(value){const text=String(value??"");const safe=/^[\u0000-\u0020]*[=+\-@]/.test(text)?"'"+text:text;return '"'+safe.replace(/"/g,'""')+'"';}
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 byId("sample").addEventListener("click",()=>{byId("document").value="";byId("source").value=sample;byId("status").textContent="تم إدراج نص تجريبي؛ اضغط «حلّل الوثيقة».";});
