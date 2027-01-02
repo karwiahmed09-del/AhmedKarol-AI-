@@ -165,8 +165,8 @@ test("fetches the newest TUNEPS pages with the public date-window POST contract"
   assert.deepEqual(requests.map((request) => request.payload.pagination.offSet), [0, 50, 100]);
   assert.ok(requests.every((request) => request.payload.pagination.limit === 50));
   assert.deepEqual(requests[0].payload.dataSearch, [
-    { key: "publicDt", value: "2026-12-25", specificSearch: ">=" },
-    { key: "publicDt", value: "2027-01-01", specificSearch: "<=" },
+    { key: "publicDt", value: "2026-12-25", specificSearch: ">" },
+    { key: "publicDt", value: "2027-01-01", specificSearch: "<" },
   ]);
   assert.deepEqual(requests[0].payload.sort, { nameCol: "publicDt", direction: "DESC nulls last" });
   assert.equal(result.status, "success");
