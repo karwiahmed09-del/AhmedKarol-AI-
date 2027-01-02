@@ -125,3 +125,13 @@ test("status OR branches remain grouped with other search filters", async () => 
   const { DB } = await query("closed", "France");
   assert.ok(DB.statements[0].sql.includes("AND (status = 'closed' OR (status = 'open' AND"));
 });
+
+
+test("legacy CanadaBuys timestamps without offsets are interpreted as UTC-0500", async () => {
+  const { DB } = await query("closed");
+  const sql = DB.statements[0].sql;
+  assert.ok(sql.includes("source = 'CanadaBuys'"));
+  assert.ok(sql.includes("THEN '+5 hours'"));
+  assert.ok(sql.includes("NOT GLOB '*[+-][0-9][0-9]:[0-9][0-9]'"));
+  assert.ok(sql.includes("NOT GLOB '*[+-][0-9][0-9][0-9][0-9]'"));
+});
