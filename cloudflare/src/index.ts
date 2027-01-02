@@ -125,6 +125,9 @@ function createAuth(env: Env) {
     secret: env.BETTER_AUTH_SECRET,
     baseURL: appUrl.origin,
     trustedOrigins: [appUrl.origin],
+    // Prevent a GitHub identity from silently attaching itself to an existing
+    // email/password account. New GitHub-only accounts remain supported.
+    account: { accountLinking: { disableImplicitLinking: true } },
     ...(githubOAuthConfigured ? { socialProviders: { github: { clientId: env.GITHUB_CLIENT_ID!, clientSecret: env.GITHUB_CLIENT_SECRET! } } } : {}),
     // Public sign-up stays disabled until the account recovery and verification
     // flow is configured and tested with a real mail provider.
