@@ -57,7 +57,7 @@ test("login page detects a missing Turnstile render API and exposes a bounded re
   assert.ok(body.includes('typeof window.turnstile.render==="function"'));
   assert.ok(body.includes("Date.now()-startedAt>=12000"));
   assert.ok(body.includes("إعادة تحميل التحقق الأمني"));
-  assert.ok(body.includes("تعذر تحميل خدمة التحقق الأمني خلال المهلة المحددة"));
+  assert.ok(body.includes("لم يتم تحميل خدمة التحقق الأمني خلال المهلة المحددة"));
   assert.ok(body.includes('script.addEventListener("error"'));
 });
 
