@@ -68,7 +68,7 @@ function notice(id, overrides = {}) {
     "buyer-name": { eng: "Public buyer" },
     "classification-cpv": ["33000000", "33000000"],
     "buyer-country": ["ROU"],
-    "place-performance-country-proc": ["ROU"],
+    "place-of-performance-country-proc": ["ROU"],
     "publication-date": "2026-12-20+01:00",
     "deadline-receipt-tender-date-lot": ["2027-01-08+02:00"],
     "estimated-value-proc": "1000.00",
@@ -175,6 +175,8 @@ test("TED sync calls the public Search API and refreshes stale source records", 
     assert.equal(requestBody.scope, "ACTIVE");
     assert.equal(requestBody.paginationMode, "ITERATION");
     assert.equal(requestBody.limit, 100);
+    assert.ok(requestBody.fields.includes("place-of-performance-country-proc"));
+    assert.equal(requestBody.fields.includes("place-performance-country-proc"), false);
     assert.equal(requestBody.onlyLatestVersions, true);
     assert.equal("iterationNextToken" in requestBody, false);
     assert.equal(row.deadline, "2027-01-08");
