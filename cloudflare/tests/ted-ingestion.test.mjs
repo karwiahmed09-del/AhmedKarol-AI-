@@ -372,3 +372,27 @@ test("TED sync lease prevents overlapping scheduled executions", async () => {
     sqlite.close();
   }
 });
+
+test("TED preserves the actionable API validation detail beyond the first 500 response characters", async () => {
+  const { db, sqlite } = realSqliteD1();
+  try {
+    const acceptedFields = "supported values are: " + Array.from({ length: 100 }, (_, index) => "supported-field-" + index).join(",");
+    const responseBody = JSON.stringify({
+      message: acceptedFields + "; unsupported value: unsupported-field-name",
+    });
+    assert.ok(responseBody.indexOf("unsupported-field-name") > 500);
+    await assert.rejects(
+      () => syncTedOpportunities(
+        db,
+        new Date("2026-12-27T12:00:00Z"),
+        async () => new Response(responseBody, { status: 400 }),
+        1,
+      ),
+      /unsupported-field-name/,
+    );
+    const state = sqlite.prepare("SELECT last_error FROM ted_sync_state WHERE id=1").get();
+    assert.match(state.last_error, /unsupported-field-name/);
+  } finally {
+    sqlite.close();
+  }
+});
