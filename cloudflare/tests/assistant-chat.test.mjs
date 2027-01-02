@@ -108,6 +108,49 @@ test("invalid and oversized conversations are rejected", async () => {
   assert.equal(tooLarge.status, 413);
 });
 
+test("rejects malformed JSON roots without throwing", async () => {
+  for (const value of ["null", "[]", '"string"', "42"]) {
+    const response = await handleAssistantChat(
+      new Request("https://dev.example/__bidlens-ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: value,
+      }),
+      databaseFor(),
+      { async run() { throw new Error("must not run"); } },
+      session,
+    );
+    assert.equal(response.status, 400, value);
+  }
+});
+
+test("bounds streamed request bodies before JSON parsing even without Content-Length", async () => {
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("x".repeat(32_001)));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const streamed = new Request("https://dev.example/__bidlens-ai/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    duplex: "half",
+  });
+  assert.equal(streamed.headers.has("content-length"), false);
+  const response = await handleAssistantChat(
+    streamed,
+    databaseFor(),
+    { async run() { throw new Error("must not run"); } },
+    session,
+  );
+  assert.equal(response.status, 413);
+  assert.equal(cancelled, true);
+});
+
 test("provider failures return a bounded error without leaking stack details", async () => {
   const response = await handleAssistantChat(
     request({ organization_id: "org-alpha", messages: [{ role: "user", content: "Hello" }] }),
@@ -118,7 +161,6 @@ test("provider failures return a bounded error without leaking stack details", a
   assert.equal(payload.error, "Workers AI inference failed.");
   assert.equal("detail" in payload, false);
 });
-
 
 test("assistant CORS reflects only the configured application origin", async () => {
   const allowed = await handleAssistantChat(
