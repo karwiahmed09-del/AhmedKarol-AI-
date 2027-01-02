@@ -108,3 +108,50 @@ test("limits concurrent upstream source runs to two while preserving every sourc
   assert.equal(result.failed_sources, 0);
   assert.equal(result.notices_processed, 10);
 });
+
+test("runs the daily source refresh in four disjoint bounded cohorts", async () => {
+  const groups = [
+    ["TED", "HAICOP", "WORLDBANK", "PNCP"],
+    ["TUNEPS", "BOAMP", "UK Find a Tender", "UK Contracts Finder"],
+    ["CanadaBuys"],
+    ["CanadaBuys Awards"],
+  ];
+  const calls = [];
+  const run = (source) => async () => {
+    calls.push(source);
+    return {
+      status: "success",
+      pages_processed: 1,
+      notices_processed: 1,
+      cycle_completed: true,
+      latest_window_complete: true,
+      date_completed: true,
+    };
+  };
+  const dependencies = {
+    ted: run("TED"),
+    haicop: run("HAICOP"),
+    worldbank: run("WORLDBANK"),
+    pncp: run("PNCP"),
+    tuneps: run("TUNEPS"),
+    boamp: run("BOAMP"),
+    canadaBuys: run("CanadaBuys"),
+    canadaBuysAwards: run("CanadaBuys Awards"),
+    findTender: run("UK Find a Tender"),
+    contractsFinder: run("UK Contracts Finder"),
+    closeExpired: async () => 0,
+  };
+
+  for (const group of groups) {
+    const result = await runGlobalCollectorCycle(
+      dependencies,
+      new Date("2027-01-02T15:00:00.000Z"),
+      group,
+    );
+    assert.deepEqual(result.sources.map((source) => source.source).sort(), [...group].sort());
+    assert.equal(result.successful_sources, group.length);
+    assert.equal(result.failed_sources, 0);
+  }
+
+  assert.deepEqual(calls.sort(), GLOBAL_PROCUREMENT_SOURCES.map((source) => source.id).sort());
+});
