@@ -63,7 +63,8 @@ function unsupportedTedProjectionFields(responseBody: string): string[] | null {
   const markerIndex = message.indexOf(marker);
   if (markerIndex < 0) return null;
 
-  const supportedText = message.slice(markerIndex + marker.length).trim().replace(/\\)$/, "");
+  const rawSupportedText = message.slice(markerIndex + marker.length).trim();
+  const supportedText = rawSupportedText.endsWith(")") ? rawSupportedText.slice(0, -1) : rawSupportedText;
   const supported = new Set(supportedText.split(",").map((field) => field.trim()).filter(Boolean));
   return TED_FIELDS.filter((field) => !supported.has(field));
 }
