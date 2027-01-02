@@ -265,6 +265,38 @@ test("learning processes bounded batches and resumes from remaining unlearned ro
 });
 
 
+test("default historical learning processes more than the previous 80-record ceiling", async () => {
+  const db = database();
+  try {
+    const insert = db.sqlite.prepare(
+      "INSERT INTO opportunities " +
+      "(id,source,source_id,title,buyer,category,region,published_at,deadline,url,summary,status) " +
+      "VALUES (?, 'TED', ?, ?, 'Public Buyer', 'IT services', 'Tunis', '2025-01-01', '2025-02-01', ?, 'Network services', 'closed')",
+    );
+    for (let id = 100; id < 190; id++) {
+      insert.run(
+        id,
+        `historical-${id}`,
+        `Historical IT services tender ${id}`,
+        `https://example.test/historical/${id}`,
+      );
+    }
+
+    const result = await learnHistoricalOpportunities(db, new Date("2026-12-31T20:00:00Z"));
+    assert.equal(result.processed, 92);
+    assert.equal(
+      db.sqlite.prepare("SELECT processed_count FROM intelligence_learning_state WHERE id=1").get().processed_count,
+      92,
+    );
+    assert.equal(
+      db.sqlite.prepare("SELECT COUNT(*) AS total FROM intelligence_observations").get().total,
+      92,
+    );
+  } finally {
+    db.sqlite.close();
+  }
+});
+
 test("learns outcome-specific patterns from verified award, unsuccessful and cancelled records", async () => {
   const db = database();
   try {
