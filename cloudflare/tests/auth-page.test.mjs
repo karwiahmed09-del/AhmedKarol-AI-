@@ -28,3 +28,26 @@ test("GitHub sign-in is shown only when OAuth is explicitly configured", async (
   assert.ok(enabled.includes("/api/auth/sign-in/social"));
   assert.match(enabled, /provider:"github"/);
 });
+
+
+import { AUTH_ACCOUNT_LINKING_OPTIONS, getGitHubSocialProvider, isGitHubOAuthConfigured } from "../src/auth-options.ts";
+
+test("GitHub OAuth is disabled when either credential is missing or blank", () => {
+  assert.equal(getGitHubSocialProvider({}), undefined);
+  assert.equal(getGitHubSocialProvider({ GITHUB_CLIENT_ID: "client-id" }), undefined);
+  assert.equal(getGitHubSocialProvider({ GITHUB_CLIENT_SECRET: "client-secret" }), undefined);
+  assert.equal(getGitHubSocialProvider({ GITHUB_CLIENT_ID: "   ", GITHUB_CLIENT_SECRET: "client-secret" }), undefined);
+  assert.equal(isGitHubOAuthConfigured({ GITHUB_CLIENT_ID: "client-id", GITHUB_CLIENT_SECRET: "   " }), false);
+});
+
+test("GitHub OAuth is configured only with both non-empty credentials", () => {
+  assert.deepEqual(
+    getGitHubSocialProvider({ GITHUB_CLIENT_ID: "  client-id ", GITHUB_CLIENT_SECRET: " secret " }),
+    { github: { clientId: "client-id", clientSecret: "secret" } },
+  );
+  assert.equal(isGitHubOAuthConfigured({ GITHUB_CLIENT_ID: "client-id", GITHUB_CLIENT_SECRET: "secret" }), true);
+});
+
+test("OAuth sign-in cannot implicitly link to an existing account", () => {
+  assert.deepEqual(AUTH_ACCOUNT_LINKING_OPTIONS, { disableImplicitLinking: true });
+});
