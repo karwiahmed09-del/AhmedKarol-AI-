@@ -228,6 +228,91 @@ test("handles an empty TUNEPS publication window as a completed cycle", async ()
   assert.equal(db.batches.length, 0);
 });
 
+test("retries a temporarily empty TUNEPS page at the same offset", async () => {
+  const db = mockDatabase();
+  const offsets = [];
+  const callsByOffset = new Map();
+  const result = await syncTunepsOpportunities(
+    db,
+    new Date("2027-01-01T12:00:00.000Z"),
+    async (_url, init) => {
+      const offset = JSON.parse(init?.body ?? "{}").pagination.offSet;
+      offsets.push(offset);
+      const count = callsByOffset.get(offset) ?? 0;
+      callsByOffset.set(offset, count + 1);
+      if (offset === 0 && count === 0) {
+        return Response.json({ code: "200", payload: { total: 60, data: [] } });
+      }
+      const length = offset === 0 ? 50 : 10;
+      return Response.json({
+        code: "200",
+        payload: { total: 60, data: Array.from({ length }, (_, index) => notice(offset + index + 1)) },
+      });
+    },
+  );
+  assert.deepEqual(offsets, [0, 0, 50]);
+  assert.equal(result.status, "success");
+  assert.equal(result.pages_processed, 2);
+  assert.equal(result.notices_processed, 60);
+  assert.equal(db.state.cursor, null);
+});
+
+test("restarts a resumed TUNEPS window when its advertised total shrinks below the saved offset", async () => {
+  const db = mockDatabase({
+    cursor: "50",
+    page_number: 2,
+    window_start: "2026-12-25",
+    window_end: "2027-01-01",
+  });
+  const offsets = [];
+  const result = await syncTunepsOpportunities(
+    db,
+    new Date("2027-01-02T12:00:00.000Z"),
+    async (_url, init) => {
+      const offset = JSON.parse(init?.body ?? "{}").pagination.offSet;
+      offsets.push(offset);
+      return Response.json({
+        code: "200",
+        payload: {
+          total: 40,
+          data: offset === 0 ? Array.from({ length: 40 }, (_, index) => notice(index + 1)) : [],
+        },
+      });
+    },
+  );
+  assert.deepEqual(offsets, [50, 0]);
+  assert.equal(result.status, "success");
+  assert.equal(result.notices_processed, 40);
+  assert.equal(result.latest_window_complete, true);
+  assert.equal(db.state.cursor, null);
+});
+
+test("keeps the TUNEPS cursor unchanged when an empty page remains empty after retries", async () => {
+  const db = mockDatabase({
+    cursor: "50",
+    page_number: 2,
+    window_start: "2026-12-25",
+    window_end: "2027-01-01",
+  });
+  const offsets = [];
+  await assert.rejects(
+    syncTunepsOpportunities(
+      db,
+      new Date("2027-01-02T12:00:00.000Z"),
+      async (_url, init) => {
+        offsets.push(JSON.parse(init?.body ?? "{}").pagination.offSet);
+        return Response.json({ code: "200", payload: { total: 100, data: [] } });
+      },
+    ),
+    /after retries before the saved offset/,
+  );
+  assert.deepEqual(offsets, [50, 50, 50]);
+  assert.equal(db.state.cursor, "50");
+  assert.equal(db.state.window_start, "2026-12-25");
+  assert.equal(db.state.window_end, "2027-01-01");
+  assert.equal(db.state.last_status, "error");
+});
+
 test("rejects invalid TUNEPS API payloads rather than marking a source complete", async () => {
   await assert.rejects(
     syncTunepsOpportunities(mockDatabase(), new Date("2027-01-01T12:00:00Z"), async () =>
