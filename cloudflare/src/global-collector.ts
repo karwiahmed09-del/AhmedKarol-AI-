@@ -141,42 +141,56 @@ export async function runGlobalCollectorCycle(
     { source: "UK Contracts Finder", run: dependencies.contractsFinder, isComplete: (result) => result.cycle_completed === true },
   ];
 
-  const sources = await Promise.all(connectors.map(async (connector): Promise<GlobalCollectorRun> => {
-    try {
-      const result = await connector.run();
-      let expired = 0;
-      if (connector.isComplete(result)) {
-        try {
-          expired = await dependencies.closeExpired(connector.source, now);
-        } catch (error) {
-          return {
-            source: connector.source,
-            status: "error",
-            pages_processed: result.pages_processed,
-            notices_processed: result.notices_processed,
-            expired_opportunities_closed: 0,
-            error: "Expiry reconciliation failed: " + errorMessage(error),
-          };
+  // Avoid launching all ten public portals at once. A small worker pool
+  // reduces synchronized request bursts that can trigger upstream 429/522
+  // responses, while still allowing independent sources to make progress.
+  const sources = new Array<GlobalCollectorRun>(connectors.length);
+  let nextConnectorIndex = 0;
+  const runNextConnector = async (): Promise<void> => {
+    while (true) {
+      const connectorIndex = nextConnectorIndex++;
+      if (connectorIndex >= connectors.length) return;
+      const connector = connectors[connectorIndex];
+      try {
+        const result = await connector.run();
+        let expired = 0;
+        if (connector.isComplete(result)) {
+          try {
+            expired = await dependencies.closeExpired(connector.source, now);
+          } catch (error) {
+            sources[connectorIndex] = {
+              source: connector.source,
+              status: "error",
+              pages_processed: result.pages_processed,
+              notices_processed: result.notices_processed,
+              expired_opportunities_closed: 0,
+              error: "Expiry reconciliation failed: " + errorMessage(error),
+            };
+            continue;
+          }
         }
+        sources[connectorIndex] = {
+          source: connector.source,
+          status: result.status,
+          pages_processed: result.pages_processed,
+          notices_processed: result.notices_processed,
+          expired_opportunities_closed: expired,
+        };
+      } catch (error) {
+        sources[connectorIndex] = {
+          source: connector.source,
+          status: "error",
+          pages_processed: 0,
+          notices_processed: 0,
+          expired_opportunities_closed: 0,
+          error: errorMessage(error),
+        };
       }
-      return {
-        source: connector.source,
-        status: result.status,
-        pages_processed: result.pages_processed,
-        notices_processed: result.notices_processed,
-        expired_opportunities_closed: expired,
-      };
-    } catch (error) {
-      return {
-        source: connector.source,
-        status: "error",
-        pages_processed: 0,
-        notices_processed: 0,
-        expired_opportunities_closed: 0,
-        error: errorMessage(error),
-      };
     }
-  }));
+  };
+
+  const concurrency = Math.min(2, connectors.length);
+  await Promise.all(Array.from({ length: concurrency }, () => runNextConnector()));
 
   return {
     event: "global_procurement_collector_cycle",
