@@ -117,6 +117,7 @@ function errorMessage(error: unknown): string {
 export async function runGlobalCollectorCycle(
   dependencies: GlobalCollectorDependencies,
   now = new Date(),
+  selectedSources?: readonly GlobalCollectorSource[],
 ): Promise<{
   event: "global_procurement_collector_cycle";
   sources: GlobalCollectorRun[];
@@ -141,16 +142,19 @@ export async function runGlobalCollectorCycle(
     { source: "UK Contracts Finder", run: dependencies.contractsFinder, isComplete: (result) => result.cycle_completed === true },
   ];
 
-  // Avoid launching all ten public portals at once. A small worker pool
-  // reduces synchronized request bursts that can trigger upstream 429/522
-  // responses, while still allowing independent sources to make progress.
-  const sources = new Array<GlobalCollectorRun>(connectors.length);
+  const selectedConnectors = selectedSources
+    ? connectors.filter((connector) => selectedSources.includes(connector.source))
+    : connectors;
+
+  // Keep each scheduled cohort small enough to stay within the Worker CPU
+  // budget. A bounded pool still protects each cohort from request bursts.
+  const sources = new Array<GlobalCollectorRun>(selectedConnectors.length);
   let nextConnectorIndex = 0;
   const runNextConnector = async (): Promise<void> => {
     while (true) {
       const connectorIndex = nextConnectorIndex++;
-      if (connectorIndex >= connectors.length) return;
-      const connector = connectors[connectorIndex];
+      if (connectorIndex >= selectedConnectors.length) return;
+      const connector = selectedConnectors[connectorIndex];
       try {
         const result = await connector.run();
         let expired = 0;
@@ -189,7 +193,7 @@ export async function runGlobalCollectorCycle(
     }
   };
 
-  const concurrency = Math.min(2, connectors.length);
+  const concurrency = Math.min(2, selectedConnectors.length);
   await Promise.all(Array.from({ length: concurrency }, () => runNextConnector()));
 
   return {
@@ -246,6 +250,7 @@ async function runTrackedSource(
 export async function runGlobalProcurementCollectors(
   db: D1Database,
   now = new Date(),
+  selectedSources?: readonly GlobalCollectorSource[],
 ): Promise<{
   event: "global_procurement_collector_cycle";
   sources: GlobalCollectorRun[];
@@ -265,5 +270,5 @@ export async function runGlobalProcurementCollectors(
     canadaBuys: () => runTrackedSource(db, "CanadaBuys", now, () => syncCanadaBuysOpportunities(db, now)),
     canadaBuysAwards: () => runTrackedSource(db, "CanadaBuys Awards", now, () => syncCanadaBuysAwards(db, now)),
     closeExpired: (source, at) => closeExpiredOpportunities(db, at, source),
-  }, now);
+  }, now, selectedSources);
 }

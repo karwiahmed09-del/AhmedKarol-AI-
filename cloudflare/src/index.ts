@@ -17,7 +17,7 @@ import { bidComparisonPage } from "./bid-comparison-page.ts";
 import { getHistoricalIntelligenceInsights, learnHistoricalOpportunities, learnHistoricalOutcomes } from "./intelligence-agent.ts";
 import { historicalIntelligencePage } from "./historical-intelligence-page.ts";
 import { getHaicopOutcomeSummary, syncHaicopAwardResults } from "./haicop-results.ts";
-import { runGlobalProcurementCollectors } from "./global-collector.ts";
+import { runGlobalProcurementCollectors, type GlobalCollectorSource } from "./global-collector.ts";
 
 export interface Env {
   DB: D1Database;
@@ -571,8 +571,8 @@ export default {
     return json({ error: "Not found" }, 404);
   },
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-    // A dedicated hourly development trigger advances only the HAICOP
-    // historical importer; it never launches the other source collectors.
+    // The hourly trigger is reserved for the historical award backfill and
+    // outcome learner; it does not start the global notice collectors.
     if (controller.cron === "15 * * * *") {
       let syncError: string | null = null;
       const syncPromise = syncHaicopAwardResults(env.DB).catch((error) => {
@@ -582,8 +582,6 @@ export default {
       });
       ctx.waitUntil(
         syncPromise.then(async (sync) => {
-          // Outcome learning must continue even when HAICOP's live catalogue is
-          // unavailable; the detail backfill may already have enriched D1 rows.
           const learning = await learnHistoricalOutcomes(env.DB);
           console.log(JSON.stringify({
             event: "haicop_award_results_incremental_cycle",
@@ -596,30 +594,41 @@ export default {
       );
       return;
     }
+
+    // Split the daily source refresh into four bounded cohorts. The CSV-based
+    // CanadaBuys imports each get their own invocation to avoid exhausting the
+    // scheduled Worker CPU budget while preserving independent source state.
+    const collectorCohorts: Record<string, readonly GlobalCollectorSource[]> = {
+      "0 15 * * *": ["TED", "HAICOP", "WORLDBANK", "PNCP"],
+      "10 15 * * *": ["TUNEPS", "BOAMP", "UK Find a Tender", "UK Contracts Finder"],
+      "20 15 * * *": ["CanadaBuys"],
+      "30 15 * * *": ["CanadaBuys Awards"],
+    };
+    const selectedSources = collectorCohorts[controller.cron];
+    if (!selectedSources) return;
+
+    // Run maintenance and historical learning once per day, not once per cohort.
+    if (controller.cron === "0 15 * * *") {
+      ctx.waitUntil(
+        pruneAuthRateLimits(env.DB).catch((error) => {
+          console.error("Authentication rate-limit cleanup failed", error);
+        }),
+      );
+      ctx.waitUntil(
+        learnHistoricalOpportunities(env.DB).then((result) => {
+          console.log(JSON.stringify({ event: "historical_intelligence_learning", ...result }));
+        }).catch((error) => {
+          console.error("Historical intelligence learning failed", error);
+        }),
+      );
+    }
+
     ctx.waitUntil(
-      pruneAuthRateLimits(env.DB).catch((error) => {
-        console.error("Authentication rate-limit cleanup failed", error);
-      }),
-    );
-    ctx.waitUntil(
-      learnHistoricalOpportunities(env.DB).then((result) => {
-        console.log(JSON.stringify({ event: "historical_intelligence_learning", ...result }));
-      }).catch((error) => {
-        console.error("Historical intelligence learning failed", error);
-      }),
-    );
-    // One coordinator owns all official notice connectors. Each source runs
-    // independently, so an upstream outage cannot suppress other countries.
-    ctx.waitUntil(
-      runGlobalProcurementCollectors(env.DB).then((result) => {
+      runGlobalProcurementCollectors(env.DB, new Date(controller.scheduledTime), selectedSources).then((result) => {
         console.log(JSON.stringify(result));
       }).catch((error) => {
-        console.error("Global procurement collector cycle failed", error);
+        console.error("Global procurement collector cohort failed", error);
       }),
     );
-    // Award-result synchronization is handled by the dedicated hourly cron
-    // above, avoiding a duplicate external-fetch burst during the daily cycle.
-
-
   },
 };

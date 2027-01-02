@@ -47,8 +47,12 @@ jobs:
         run: npx wrangler deploy --dry-run --config ../wrangler.production.toml
       - name: Verify Cloudflare development schedules stay within the free-tier cadence
         run: |
-          grep -Fq 'crons = ["0 15 * * *", "15 * * * *"]' ../wrangler.bidlens.toml
+          grep -Fq 'crons = ["0 15 * * *", "10 15 * * *", "20 15 * * *", "30 15 * * *", "15 * * * *"]' ../wrangler.bidlens.toml
           grep -Fq 'controller.cron === "15 * * * *"' src/index.ts
+          grep -Fq '"0 15 * * *": ["TED", "HAICOP", "WORLDBANK", "PNCP"]' src/index.ts
+          grep -Fq '"10 15 * * *": ["TUNEPS", "BOAMP", "UK Find a Tender", "UK Contracts Finder"]' src/index.ts
+          grep -Fq '"20 15 * * *": ["CanadaBuys"]' src/index.ts
+          grep -Fq '"30 15 * * *": ["CanadaBuys Awards"]' src/index.ts
       - name: Verify security headers are defined in Worker source
         run: |
           grep -q '"Cache-Control": "no-store"' src/index.ts

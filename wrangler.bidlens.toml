@@ -48,4 +48,4 @@ binding = "AI"
 # (normally 07:00–08:30 Eastern). The separate hourly trigger advances only
 # HAICOP outcomes so historical import stays within the D1 free write budget.
 [triggers]
-crons = ["0 15 * * *", "15 * * * *"]
+crons = ["0 15 * * *", "10 15 * * *", "20 15 * * *", "30 15 * * *", "15 * * * *"]
