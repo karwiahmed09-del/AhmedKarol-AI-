@@ -51,3 +51,18 @@ test("GitHub OAuth is configured only with both non-empty credentials", () => {
 test("OAuth sign-in cannot implicitly link to an existing account", () => {
   assert.deepEqual(AUTH_ACCOUNT_LINKING_OPTIONS, { disableImplicitLinking: true });
 });
+
+test("login page detects a missing Turnstile render API and exposes a bounded retry", async () => {
+  const body = await authPage("0x4AAAAAAHCZ_9tAMkEk-xsi").text();
+  assert.match(body, /typeof window\\.turnstile\\.render==="function"/);
+  assert.match(body, /Date\\.now\\(\\)-startedAt>=12000/);
+  assert.match(body, /إعادة تحميل التحقق الأمني/);
+  assert.match(body, /تعذر تحميل خدمة التحقق الأمني خلال المهلة المحددة/);
+  assert.match(body, /script\\.addEventListener\\("error"/);
+});
+
+test("login button is enabled only by the Turnstile token callback", async () => {
+  const body = await authPage("0x4AAAAAAHCZ_9tAMkEk-xsi").text();
+  assert.match(body, /callback:\\(\\)=>\\{status\\.textContent=.*submit\\.disabled=false/);
+  assert.match(body, /if\\(!token\\)\\{status\\.textContent=.*submit\\.disabled=true/);
+});
