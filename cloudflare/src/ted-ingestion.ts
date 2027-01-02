@@ -218,7 +218,7 @@ async function fetchTedPage(
           return { notices, totalNoticeCount, iterationNextToken: nextToken };
         }
 
-        const responseBody = (await response.text()).slice(0, 500);
+        const responseBody = (await response.text()).slice(0, 3_000);
         const retryable = [408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524].includes(response.status);
         const retryAfter = response.headers.get("retry-after") || "";
         lastError = new Error("TED Search API HTTP " + response.status +
@@ -246,7 +246,7 @@ async function fetchTedPage(
     await new Promise((resolve) => setTimeout(resolve, Math.min(60_000, retryDelay)));
   }
 
-  throw new Error("TED Search API request failed: " + String(lastError).slice(0, 700));
+  throw new Error("TED Search API request failed: " + String(lastError).slice(0, 3_500));
 }
 export async function syncTedOpportunities(
   db: D1Database,
@@ -391,7 +391,7 @@ export async function syncTedOpportunities(
     await db.prepare(
       "UPDATE ted_sync_state SET last_finished_at = ?, last_status = 'error', " +
       "last_error = ?, lock_until = NULL WHERE id = 1 AND last_started_at = ?"
-    ).bind(new Date().toISOString(), String(error).slice(0, 1000), startedAt).run();
+    ).bind(new Date().toISOString(), String(error).slice(0, 4_000), startedAt).run();
     throw error;
   }
 }
