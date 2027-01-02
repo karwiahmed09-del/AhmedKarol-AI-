@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { AUTH_ACCOUNT_LINKING_OPTIONS, getGitHubSocialProvider, isGitHubOAuthConfigured } from "./auth-options.ts";
 import { hashPassword, verifyPassword } from "./password-hashing.ts";
 import { listUserOrganizations, resolveOrganizationAccess } from "./tenant-authorization.ts";
 import { checkAuthPasswordRequest, isPasswordCompromised } from "./password-security.ts";
@@ -118,7 +119,7 @@ function createAuth(env: Env) {
     throw new Error("APP_URL_MUST_USE_HTTPS");
   }
 
-  const githubOAuthConfigured = Boolean(env.GITHUB_CLIENT_ID?.trim() && env.GITHUB_CLIENT_SECRET?.trim());
+  const githubSocialProvider = getGitHubSocialProvider(env);
 
   return betterAuth({
     database: env.DB,
@@ -127,8 +128,8 @@ function createAuth(env: Env) {
     trustedOrigins: [appUrl.origin],
     // Prevent a GitHub identity from silently attaching itself to an existing
     // email/password account. New GitHub-only accounts remain supported.
-    account: { accountLinking: { disableImplicitLinking: true } },
-    ...(githubOAuthConfigured ? { socialProviders: { github: { clientId: env.GITHUB_CLIENT_ID!, clientSecret: env.GITHUB_CLIENT_SECRET! } } } : {}),
+    account: { accountLinking: AUTH_ACCOUNT_LINKING_OPTIONS },
+    ...(githubSocialProvider ? { socialProviders: githubSocialProvider } : {}),
     // Public sign-up stays disabled until the account recovery and verification
     // flow is configured and tested with a real mail provider.
     emailAndPassword: {
@@ -178,7 +179,7 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/login") {
-      return authPage(env.TURNSTILE_SITEKEY ?? "", Boolean(env.GITHUB_CLIENT_ID?.trim() && env.GITHUB_CLIENT_SECRET?.trim()));
+      return authPage(env.TURNSTILE_SITEKEY ?? "", isGitHubOAuthConfigured(env));
     }
 
     if (request.method === "GET" && url.pathname === "/health/live") {
