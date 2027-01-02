@@ -255,7 +255,7 @@ test("private document responses allow only the configured application origin", 
 test("limits concurrent large uploads within one Worker isolate without lowering the 25 MiB limit", async () => {
   const { db, sqlite } = setup();
   try {
-    let releaseFirstRead;
+    let releaseFirstRead = () => {};
     let signalFirstRead;
     const firstReadBlocked = new Promise((resolve) => { signalFirstRead = resolve; });
     const body = new ReadableStream({
@@ -313,6 +313,35 @@ test("limits concurrent large uploads within one Worker isolate without lowering
       sqlite.prepare("SELECT COUNT(*) AS total FROM document_objects").get().total,
       1,
     );
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("releases the isolate upload slot after a validation failure", async () => {
+  const { db, sqlite } = setup();
+  try {
+    const rejected = await call(
+      db,
+      "alice",
+      "POST",
+      "org-alpha",
+      null,
+      new Uint8Array([1]),
+      { "content-type": "application/octet-stream", "x-file-name": "unsafe.exe" },
+    );
+    assert.equal(rejected.status, 415);
+
+    const accepted = await call(
+      db,
+      "alice",
+      "POST",
+      "org-alpha",
+      null,
+      new Uint8Array([2]),
+      { "content-type": "text/plain", "x-file-name": "safe.txt" },
+    );
+    assert.equal(accepted.status, 201);
   } finally {
     sqlite.close();
   }

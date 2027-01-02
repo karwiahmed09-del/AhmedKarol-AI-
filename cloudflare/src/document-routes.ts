@@ -215,7 +215,8 @@ export async function handlePrivateDocumentRequest(
           }
           if (reason === "EMPTY_DOCUMENT") return respond({ error: "Empty document" }, 400);
           return respond({ error: "Unable to store document" }, 503);
-        }      } finally {
+        }
+      } finally {
         activeDocumentUploads -= 1;
       }
     }
